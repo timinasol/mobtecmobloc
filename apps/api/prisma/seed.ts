@@ -1,9 +1,13 @@
 /**
- * Seed de desenvolvimento: 1 tenant, 1 admin, 1 cliente, 2 planos e 3 motos.
+ * Seed de desenvolvimento: 1 tenant, usuários de todos os perfis, 1 cliente, 2 planos e 3 motos.
  * Idempotente (upsert) — pode rodar várias vezes.
  *
  *   admin@mobloc.com.br   / mobloc123  (ADMIN)
- *   cliente@mobloc.com.br / mobloc123  (CLIENTE, CPF 529.982.247-25)
+ *   financeiro@, operacao@, atendimento@, vistoriador@mobloc.com.br / mobloc123
+ *   super@mobloc.com.br   / mobloc123  (SUPER_ADMIN — gestão SaaS)
+ *   cliente@mobloc.com.br / mobloc123  (CLIENTE, KYC aprovado, CPF 529.982.247-25)
+ *   App do cliente: empresa (tenantSlug) = "mobloc"
+ * Inclui ponto de retirada e a cerca "Área urbana de Uberlândia".
  */
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
@@ -25,13 +29,29 @@ async function main() {
   const tenant = await prisma.tenant.upsert({
     where: { cnpj: '12345678000190' },
     update: {},
-    create: { nome: 'Mobloc Locação de Motos Elétricas', cnpj: '12345678000190', configuracoes: TENANT_CONFIG_PADRAO },
+    create: { nome: 'Mobloc Locação de Motos Elétricas', cnpj: '12345678000190', slug: 'mobloc', configuracoes: TENANT_CONFIG_PADRAO },
   });
 
   const admin = await prisma.user.upsert({
     where: { tenantId_email: { tenantId: tenant.id, email: 'admin@mobloc.com.br' } },
     update: {},
     create: { tenantId: tenant.id, nome: 'Admin Mobloc', email: 'admin@mobloc.com.br', senhaHash, role: 'ADMIN', telefone: '34999990000' },
+  });
+
+  // Um usuário por perfil interno (mesma senha) — útil para testar o RBAC no painel.
+  for (const role of ['FINANCEIRO', 'OPERACAO', 'ATENDIMENTO', 'VISTORIADOR'] as const) {
+    const email = `${role.toLowerCase()}@mobloc.com.br`;
+    await prisma.user.upsert({
+      where: { tenantId_email: { tenantId: tenant.id, email } },
+      update: {},
+      create: { tenantId: tenant.id, nome: `${role.charAt(0)}${role.slice(1).toLowerCase()} Mobloc`, email, senhaHash, role },
+    });
+  }
+  const superAdminEmail = 'super@mobloc.com.br';
+  await prisma.user.upsert({
+    where: { tenantId_email: { tenantId: tenant.id, email: superAdminEmail } },
+    update: {},
+    create: { tenantId: tenant.id, nome: 'Super Admin (SaaS)', email: superAdminEmail, senhaHash, role: 'SUPER_ADMIN' },
   });
 
   const cliente = await prisma.user.upsert({
@@ -47,6 +67,44 @@ async function main() {
       role: 'CLIENTE',
     },
   });
+
+  await prisma.clienteProfile.upsert({
+    where: { userId: cliente.id },
+    update: {},
+    create: {
+      tenantId: tenant.id,
+      userId: cliente.id,
+      statusKyc: 'APROVADO',
+      analisadoEm: new Date(),
+      score: 700,
+      dataNascimento: new Date('1992-05-20'),
+      cep: '38400100',
+      logradouro: 'Av. João Naves de Ávila',
+      numero: '2121',
+      bairro: 'Santa Mônica',
+      cidade: 'Uberlândia',
+      uf: 'MG',
+      termosVersao: '2026-12',
+      consentimentoLgpdEm: new Date(),
+    },
+  });
+
+  const ponto = await prisma.pontoRetirada.upsert({
+    where: { id: 'seed-ponto-centro' },
+    update: {},
+    create: { id: 'seed-ponto-centro', tenantId: tenant.id, nome: 'Pátio Centro', endereco: 'Av. Afonso Pena, 1000 — Centro, Uberlândia/MG', lat: -18.9186, lng: -48.2772, telefone: '3432100000', horario: 'Seg–Sáb 8h–18h' },
+  });
+
+  // Cerca virtual: área urbana de Uberlândia (alerta ao sair).
+  const area = { type: 'Polygon', coordinates: [[[-48.36, -18.98], [-48.2, -18.98], [-48.2, -18.85], [-48.36, -18.85], [-48.36, -18.98]]] };
+  const existeCerca = await prisma.geofence.findFirst({ where: { tenantId: tenant.id, nome: 'Área urbana de Uberlândia' } });
+  if (!existeCerca) {
+    const json = JSON.stringify(area);
+    await prisma.$executeRaw`
+      INSERT INTO "geofences" ("id", "tenantId", "nome", "tipo", "acao", "geojson", "area", "ativo", "updatedAt")
+      VALUES ('seed-cerca-urbana', ${tenant.id}, 'Área urbana de Uberlândia', 'PERMITIDA', 'ALERTA', ${json}::jsonb,
+              ST_SetSRID(ST_GeomFromGeoJSON(${json}), 4326)::geography, true, NOW())`;
+  }
 
   const planos = [
     { id: 'seed-plano-semanal', nome: 'Semanal', tipo: 'SEMANAL', duracaoDias: 7, valorCentavos: 24900, caucaoCentavos: 30000 },
@@ -83,6 +141,10 @@ async function main() {
         velocidadeKmh: 0,
         ultimaComunicacaoEm: new Date(),
         hodometroKm: 120 * (i + 1),
+        autonomiaKm: m.modelo === 'Urban 2000' ? 70 : 100,
+        potenciaW: m.modelo === 'Urban 2000' ? 2000 : 3000,
+        pontoRetiradaId: ponto.id,
+        valorDiariaRefCentavos: 3990,
       },
     });
     await prisma.$executeRaw`

@@ -91,13 +91,144 @@ enum StatusComando {
   AGENDADO
 }
 
+enum TipoPagamento {
+  LOCACAO
+  RENOVACAO
+  RESERVA
+  CAUCAO
+  MULTA
+  AVARIA
+  OUTRO
+}
+
+enum StatusKyc {
+  PENDENTE
+  EM_ANALISE
+  APROVADO
+  REPROVADO
+}
+
+enum TipoDocumento {
+  SELFIE
+  RG_FRENTE
+  RG_VERSO
+  CNH
+  COMPROVANTE_RESIDENCIA
+  BOLETIM_OCORRENCIA
+  OUTRO
+}
+
+enum StatusReserva {
+  AGUARDANDO_PAGAMENTO
+  CONFIRMADA
+  CONVERTIDA
+  EXPIRADA
+  CANCELADA
+}
+
+enum TipoContrato {
+  CONTRATO
+  ADITIVO
+}
+
+enum StatusContrato {
+  PENDENTE
+  ASSINADO
+  CANCELADO
+}
+
+enum TipoGeofence {
+  PERMITIDA
+  PATIO
+  PROIBIDA
+}
+
+enum AcaoGeofence {
+  ALERTA
+  BLOQUEIO
+}
+
+enum TipoEventoGeofence {
+  ENTRADA
+  SAIDA
+}
+
+enum TipoAlerta {
+  SAIDA_CERCA
+  ENTRADA_AREA_PROIBIDA
+  BATERIA_BAIXA
+  RASTREADOR_OFFLINE
+  MOVIMENTO_SEM_LOCACAO
+  MOVIMENTO_COM_BLOQUEIO
+  BLOQUEIO_PENDENTE
+  INADIMPLENCIA
+  VIOLACAO
+}
+
+enum SeveridadeAlerta {
+  INFO
+  ATENCAO
+  CRITICO
+}
+
+enum TipoManutencao {
+  PREVENTIVA
+  CORRETIVA
+}
+
+enum StatusManutencao {
+  ABERTA
+  EM_ANDAMENTO
+  CONCLUIDA
+  CANCELADA
+}
+
+enum TipoSinistro {
+  ROUBO
+  FURTO
+  ACIDENTE
+  INCENDIO
+  OUTRO
+}
+
+enum StatusSinistro {
+  ABERTO
+  EM_ANALISE
+  ENCERRADO
+}
+
+enum CategoriaChamado {
+  PNEU
+  BATERIA
+  PANE
+  ACIDENTE
+  ROUBO_FURTO
+  OUTRO
+}
+
+enum StatusChamado {
+  ABERTO
+  EM_ATENDIMENTO
+  RESOLVIDO
+  CANCELADO
+}
+
+enum CanalNotificacao {
+  PUSH
+  EMAIL
+  WHATSAPP
+  SMS
+}
+
 // ─── Tenant / Usuários ────────────────────────────────────
 
 model Tenant {
   id            String   @id @default(cuid())
   nome          String
   cnpj          String   @unique
-  /// { toleranciaHoras, reservaHoras, bateriaMinima, rastreadorOnlineHoras }
+  /// Identificador público (usado pelo app do cliente para escolher a empresa)
+  slug          String   @unique
+  /// { toleranciaHoras, reservaHoras, bateriaMinima, rastreadorOnlineHoras, regua... }
   configuracoes Json     @default("{}")
   ativo         Boolean  @default(true)
   createdAt     DateTime @default(now())
@@ -112,6 +243,23 @@ model Tenant {
   logsRastreamento   LogRastreamento[]
   comandosRastreador ComandoRastreador[]
   auditLogs          AuditLog[]
+  clientes           ClienteProfile[]
+  documentos         Documento[]
+  cartoes            CartaoSalvo[]
+  reservas           Reserva[]
+  contratoTemplates  ContratoTemplate[]
+  contratos          Contrato[]
+  avarias            Avaria[]
+  geofences          Geofence[]
+  eventosGeofence    EventoGeofence[]
+  alertas            Alerta[]
+  manutencoes        Manutencao[]
+  sinistros          Sinistro[]
+  chamados           ChamadoSuporte[]
+  mensagens          MensagemChat[]
+  notificacoes       Notificacao[]
+  pontos             PontoRetirada[]
+  eventosGateway     EventoGateway[]
 
   @@map("tenants")
 }
@@ -130,11 +278,23 @@ model User {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  tenant             Tenant              @relation(fields: [tenantId], references: [id])
-  locacoes           Locacao[]           @relation("LocacaoCliente")
-  vistoriasRealizadas Vistoria[]         @relation("VistoriaVistoriador")
-  comandos           ComandoRastreador[]
-  auditLogs          AuditLog[]
+  tenant              Tenant               @relation(fields: [tenantId], references: [id])
+  locacoes            Locacao[]            @relation("LocacaoCliente")
+  vistoriasRealizadas Vistoria[]           @relation("VistoriaVistoriador")
+  comandos            ComandoRastreador[]
+  auditLogs           AuditLog[]
+  clienteProfile      ClienteProfile?      @relation("ProfileUser")
+  documentos          Documento[]
+  cartoes             CartaoSalvo[]
+  reservas            Reserva[]
+  assinaturas         AssinaturaContrato[]
+  chamadosAbertos     ChamadoSuporte[]     @relation("ChamadoCliente")
+  chamadosAtendidos   ChamadoSuporte[]     @relation("ChamadoAtendente")
+  mensagensCliente    MensagemChat[]       @relation("ChatCliente")
+  mensagensAutor      MensagemChat[]       @relation("ChatAutor")
+  notificacoes        Notificacao[]
+  /// Token Expo para push (app do cliente)
+  expoPushToken       String?
 
   @@unique([tenantId, email])
   @@unique([tenantId, cpf])
@@ -145,34 +305,51 @@ model User {
 // ─── Frota ────────────────────────────────────────────────
 
 model Moto {
-  id                  String     @id @default(cuid())
-  tenantId            String
+  id                     String                                @id @default(cuid())
+  tenantId               String
   /// Número do chassi (VIN, 17 caracteres) — identificador principal (não há placa)
-  chassi              String
-  numeroMotor         String
-  modelo              String
-  marca               String
-  cor                 String
-  ano                 Int
+  chassi                 String
+  numeroMotor            String
+  modelo                 String
+  marca                  String
+  cor                    String
+  ano                    Int
   /// IMEI do rastreador — único globalmente (o webhook localiza a moto por ele)
-  imeiRastreador      String?    @unique
+  imeiRastreador         String?                               @unique
   /// ID do device no Traccar
-  trackerDeviceId     Int?
-  status              StatusMoto @default(DISPONIVEL)
-  bateriaAtual        Int?
-  ultimaLat           Decimal?   @db.Decimal(10, 7)
-  ultimaLng           Decimal?   @db.Decimal(10, 7)
-  ultimaPosicaoGeo    Unsupported("geography(Point,4326)")?
-  ignicao             Boolean?
-  velocidadeKmh       Float?
-  ultimaComunicacaoEm DateTime?
-  bloqueada           Boolean    @default(false)
-  hodometroKm         Float      @default(0)
-  createdAt           DateTime   @default(now())
-  updatedAt           DateTime   @updatedAt
-  deletedAt           DateTime?
+  trackerDeviceId        Int?
+  status                 StatusMoto                            @default(DISPONIVEL)
+  bateriaAtual           Int?
+  ultimaLat              Decimal?                              @db.Decimal(10, 7)
+  ultimaLng              Decimal?                              @db.Decimal(10, 7)
+  ultimaPosicaoGeo       Unsupported("geography(Point,4326)")?
+  ignicao                Boolean?
+  velocidadeKmh          Float?
+  ultimaComunicacaoEm    DateTime?
+  bloqueada              Boolean                               @default(false)
+  hodometroKm            Float                                 @default(0)
+  autonomiaKm            Int?
+  potenciaW              Int?
+  numeroSerieBateria     String?
+  /// Curva de bateria usada na conversão volts → % (LITIO_72V, LITIO_60V)
+  modeloBateria          String                                @default("LITIO_72V")
+  /// [{ url, key, legenda }]
+  fotos                  Json                                  @default("[]")
+  pontoRetiradaId        String?
+  valorDiariaRefCentavos Int?
+  createdAt              DateTime                              @default(now())
+  updatedAt              DateTime                              @updatedAt
+  deletedAt              DateTime?
 
-  tenant             Tenant              @relation(fields: [tenantId], references: [id])
+  tenant             Tenant               @relation(fields: [tenantId], references: [id])
+  pontoRetirada      PontoRetirada?       @relation(fields: [pontoRetiradaId], references: [id])
+  reservas           Reserva[]
+  eventosGeofence    EventoGeofence[]
+  alertas            Alerta[]
+  manutencoes        Manutencao[]
+  sinistros          Sinistro[]
+  chamados           ChamadoSuporte[]
+  estadosGeofence    MotoGeofenceEstado[]
   locacoes           Locacao[]
   vistorias          Vistoria[]
   logsRastreamento   LogRastreamento[]
@@ -236,6 +413,10 @@ model Locacao {
   renovacoes    Locacao[]   @relation("Renovacoes")
   pagamentos    Pagamento[]
   vistorias     Vistoria[]
+  contratos     Contrato[]
+  avarias       Avaria[]
+  sinistros     Sinistro[]
+  reserva       Reserva?
 
   @@index([tenantId, status])
   @@index([tenantId, clienteId])
@@ -245,22 +426,38 @@ model Locacao {
 }
 
 model Pagamento {
-  id             String          @id @default(cuid())
-  tenantId       String
-  locacaoId      String
-  valorCentavos  Int
-  vencimento     DateTime
-  pagoEm         DateTime?
-  metodo         MetodoPagamento
-  status         StatusPagamento @default(PENDENTE)
-  /// ID da cobrança no gateway (Asaas / Mercado Pago / Pagar.me — Fase 2)
-  gatewayId      String?         @unique
-  gatewayPayload Json?
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  id                   String          @id @default(cuid())
+  tenantId             String
+  locacaoId            String?
+  reservaId            String?
+  tipo                 TipoPagamento   @default(LOCACAO)
+  descricao            String?
+  valorCentavos        Int
+  valorPagoCentavos    Int?
+  vencimento           DateTime
+  pagoEm               DateTime?
+  metodo               MetodoPagamento
+  status               StatusPagamento @default(PENDENTE)
+  /// ID do pedido (order) no gateway — Pagar.me: or_xxx
+  gatewayId            String?         @unique
+  /// ID da cobrança (charge) no gateway — Pagar.me: ch_xxx
+  gatewayChargeId      String?         @unique
+  gatewayPayload       Json?
+  pixQrCode            String?
+  pixQrCodeUrl         String?
+  boletoUrl            String?
+  boletoLinhaDigitavel String?
+  cobrancaExpiraEm     DateTime?
+  estornadoEm          DateTime?
+  baixaManualPorId     String?
+  observacao           String?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
 
-  tenant  Tenant  @relation(fields: [tenantId], references: [id])
-  locacao Locacao @relation(fields: [locacaoId], references: [id])
+  tenant  Tenant   @relation(fields: [tenantId], references: [id])
+  locacao Locacao? @relation(fields: [locacaoId], references: [id])
+  reserva Reserva? @relation(fields: [reservaId], references: [id])
+  avarias Avaria[]
 
   @@index([tenantId, status, vencimento])
   @@index([locacaoId])
@@ -292,6 +489,8 @@ model Vistoria {
   moto        Moto           @relation(fields: [motoId], references: [id])
   vistoriador User           @relation("VistoriaVistoriador", fields: [vistoriadorId], references: [id])
   fotos       VistoriaFoto[]
+  avarias     Avaria[]
+  observacoes String?
 
   @@unique([locacaoId, tipo])
   @@index([tenantId, motoId])
@@ -302,6 +501,8 @@ model VistoriaFoto {
   id         String   @id @default(cuid())
   vistoriaId String
   url        String
+  /// Chave no storage (S3/MinIO)
+  storageKey String?
   /// FRENTE, TRASEIRA, LATERAL_ESQUERDA, LATERAL_DIREITA, PAINEL, CHASSI, ...
   posicao    String
   createdAt  DateTime @default(now())
@@ -363,17 +564,17 @@ model ComandoRastreador {
 // ─── Auditoria ────────────────────────────────────────────
 
 model AuditLog {
-  id        String   @id @default(cuid())
-  tenantId  String
+  id         String   @id @default(cuid())
+  tenantId   String
   /// null = ação do sistema
-  usuarioId String?
-  acao      String
-  entidade  String
+  usuarioId  String?
+  acao       String
+  entidade   String
   entidadeId String
-  antes     Json?
-  depois    Json?
-  ip        String?
-  criadoEm  DateTime @default(now())
+  antes      Json?
+  depois     Json?
+  ip         String?
+  criadoEm   DateTime @default(now())
 
   tenant  Tenant @relation(fields: [tenantId], references: [id])
   usuario User?  @relation(fields: [usuarioId], references: [id])
@@ -381,4 +582,429 @@ model AuditLog {
   @@index([tenantId, entidade, entidadeId])
   @@index([tenantId, criadoEm])
   @@map("audit_logs")
+}
+
+// ─── Fase 2: clientes, KYC, cartões, eventos do gateway ───
+
+model ClienteProfile {
+  id                  String    @id @default(cuid())
+  tenantId            String
+  userId              String    @unique
+  dataNascimento      DateTime?
+  cep                 String?
+  logradouro          String?
+  numero              String?
+  complemento         String?
+  bairro              String?
+  cidade              String?
+  uf                  String?
+  cnhNumero           String?
+  cnhValidade         DateTime?
+  statusKyc           StatusKyc @default(PENDENTE)
+  motivoReprovacao    String?
+  analisadoPorId      String?
+  analisadoEm         DateTime?
+  /// Score interno 0–1000
+  score               Int       @default(500)
+  listaRestritiva     Boolean   @default(false)
+  motivoRestricao     String?
+  termosVersao        String?
+  consentimentoLgpdEm DateTime?
+  /// ID do cliente no gateway de pagamento (Pagar.me: cus_xxx)
+  gatewayCustomerId   String?
+  anonimizadoEm       DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation("ProfileUser", fields: [userId], references: [id])
+
+  @@index([tenantId, statusKyc])
+  @@map("cliente_profiles")
+}
+
+model Documento {
+  id            String        @id @default(cuid())
+  tenantId      String
+  userId        String
+  tipo          TipoDocumento
+  storageKey    String
+  mimeType      String
+  tamanhoBytes  Int
+  hashSha256    String
+  /// Conteúdo criptografado (AES-256-GCM) antes de ir ao storage — LGPD
+  criptografado Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  deletedAt     DateTime?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@index([tenantId, userId])
+  @@map("documentos")
+}
+
+model CartaoSalvo {
+  id            String    @id @default(cuid())
+  tenantId      String
+  userId        String
+  /// Pagar.me: card_xxx (o número nunca passa pela nossa API)
+  gatewayCardId String
+  bandeira      String?
+  ultimos4      String?
+  validadeMes   Int?
+  validadeAno   Int?
+  principal     Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  deletedAt     DateTime?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@unique([tenantId, gatewayCardId])
+  @@map("cartoes_salvos")
+}
+
+/// Webhooks do gateway já processados (idempotência)
+model EventoGateway {
+  id         String   @id
+  tenantId   String?
+  tipo       String
+  payload    Json
+  processado Boolean  @default(false)
+  erro       String?
+  recebidoEm DateTime @default(now())
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id])
+
+  @@map("eventos_gateway")
+}
+
+// ─── Fase 3: reservas, contratos, avarias ───
+
+model Reserva {
+  id        String        @id @default(cuid())
+  tenantId  String
+  clienteId String
+  motoId    String
+  planoId   String
+  status    StatusReserva @default(AGUARDANDO_PAGAMENTO)
+  expiraEm  DateTime
+  locacaoId String?       @unique
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  tenant     Tenant      @relation(fields: [tenantId], references: [id])
+  cliente    User        @relation(fields: [clienteId], references: [id])
+  moto       Moto        @relation(fields: [motoId], references: [id])
+  locacao    Locacao?    @relation(fields: [locacaoId], references: [id])
+  pagamentos Pagamento[]
+
+  @@index([tenantId, status, expiraEm])
+  @@map("reservas")
+}
+
+model ContratoTemplate {
+  id        String       @id @default(cuid())
+  tenantId  String
+  nome      String
+  tipo      TipoContrato @default(CONTRATO)
+  versao    Int
+  /// Texto com variáveis {{cliente.nome}}, {{moto.chassi}}, ...
+  conteudo  String
+  ativo     Boolean      @default(true)
+  createdAt DateTime     @default(now())
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id])
+  contratos Contrato[]
+
+  @@unique([tenantId, tipo, versao])
+  @@map("contrato_templates")
+}
+
+model Contrato {
+  id                  String         @id @default(cuid())
+  tenantId            String
+  locacaoId           String
+  templateId          String
+  tipo                TipoContrato
+  status              StatusContrato @default(PENDENTE)
+  conteudoRenderizado String
+  /// PDF original (sem assinatura)
+  pdfKey              String
+  hashSha256          String
+  /// PDF final imutável (com a página de evidências)
+  pdfAssinadoKey      String?
+  hashAssinadoSha256  String?
+  assinadoEm          DateTime?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  tenant     Tenant              @relation(fields: [tenantId], references: [id])
+  locacao    Locacao             @relation(fields: [locacaoId], references: [id])
+  template   ContratoTemplate    @relation(fields: [templateId], references: [id])
+  assinatura AssinaturaContrato?
+
+  @@index([tenantId, locacaoId])
+  @@map("contratos")
+}
+
+model AssinaturaContrato {
+  id                String   @id @default(cuid())
+  contratoId        String   @unique
+  userId            String
+  hashDocumento     String
+  ip                String?
+  userAgent         String?
+  dispositivo       String?
+  lat               Decimal? @db.Decimal(10, 7)
+  lng               Decimal? @db.Decimal(10, 7)
+  assinaturaKey     String
+  selfieKey         String?
+  leituraCompletaEm DateTime
+  assinadoEm        DateTime @default(now())
+
+  contrato Contrato @relation(fields: [contratoId], references: [id])
+  user     User     @relation(fields: [userId], references: [id])
+
+  @@map("assinaturas_contrato")
+}
+
+model Avaria {
+  id            String   @id @default(cuid())
+  tenantId      String
+  vistoriaId    String
+  locacaoId     String
+  item          String
+  descricao     String
+  valorCentavos Int
+  pagamentoId   String?
+  createdAt     DateTime @default(now())
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id])
+  vistoria  Vistoria   @relation(fields: [vistoriaId], references: [id])
+  locacao   Locacao    @relation(fields: [locacaoId], references: [id])
+  pagamento Pagamento? @relation(fields: [pagamentoId], references: [id])
+
+  @@index([tenantId, locacaoId])
+  @@map("avarias")
+}
+
+// ─── Fase 6: cercas, alertas, operação, atendimento ───
+
+model PontoRetirada {
+  id        String   @id @default(cuid())
+  tenantId  String
+  nome      String
+  endereco  String
+  lat       Decimal  @db.Decimal(10, 7)
+  lng       Decimal  @db.Decimal(10, 7)
+  telefone  String?
+  horario   String?
+  ativo     Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  motos  Moto[]
+
+  @@map("pontos_retirada")
+}
+
+model Geofence {
+  id        String                                 @id @default(cuid())
+  tenantId  String
+  nome      String
+  tipo      TipoGeofence
+  acao      AcaoGeofence                           @default(ALERTA)
+  /// Polígono GeoJSON original (para o painel desenhar)
+  geojson   Json
+  area      Unsupported("geography(Polygon,4326)")
+  ativo     Boolean                                @default(true)
+  createdAt DateTime                               @default(now())
+  updatedAt DateTime                               @updatedAt
+
+  tenant  Tenant               @relation(fields: [tenantId], references: [id])
+  eventos EventoGeofence[]
+  estados MotoGeofenceEstado[]
+
+  @@index([tenantId, ativo])
+  @@map("geofences")
+}
+
+model MotoGeofenceEstado {
+  motoId       String
+  geofenceId   String
+  dentro       Boolean
+  atualizadoEm DateTime @updatedAt
+
+  moto     Moto     @relation(fields: [motoId], references: [id], onDelete: Cascade)
+  geofence Geofence @relation(fields: [geofenceId], references: [id], onDelete: Cascade)
+
+  @@id([motoId, geofenceId])
+  @@map("moto_geofence_estado")
+}
+
+model EventoGeofence {
+  id         String             @id @default(cuid())
+  tenantId   String
+  geofenceId String
+  motoId     String
+  tipo       TipoEventoGeofence
+  lat        Decimal            @db.Decimal(10, 7)
+  lng        Decimal            @db.Decimal(10, 7)
+  ocorridoEm DateTime
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id])
+  geofence Geofence @relation(fields: [geofenceId], references: [id], onDelete: Cascade)
+  moto     Moto     @relation(fields: [motoId], references: [id])
+
+  @@index([tenantId, ocorridoEm])
+  @@map("eventos_geofence")
+}
+
+model Alerta {
+  id             String           @id @default(cuid())
+  tenantId       String
+  motoId         String?
+  tipo           TipoAlerta
+  severidade     SeveridadeAlerta @default(ATENCAO)
+  mensagem       String
+  dados          Json?
+  resolvido      Boolean          @default(false)
+  resolvidoPorId String?
+  resolvidoEm    DateTime?
+  criadoEm       DateTime         @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  moto   Moto?  @relation(fields: [motoId], references: [id])
+
+  @@index([tenantId, resolvido, criadoEm])
+  @@index([motoId, tipo, resolvido])
+  @@map("alertas")
+}
+
+model Manutencao {
+  id                 String           @id @default(cuid())
+  tenantId           String
+  motoId             String
+  tipo               TipoManutencao
+  status             StatusManutencao @default(ABERTA)
+  descricao          String
+  oficina            String?
+  custoCentavos      Int              @default(0)
+  /// [{ nome, quantidade, valorCentavos }]
+  pecas              Json             @default("[]")
+  hodometroKm        Float?
+  /// Próxima preventiva
+  proximaKm          Float?
+  proximaData        DateTime?
+  statusAnteriorMoto StatusMoto?
+  abertaEm           DateTime         @default(now())
+  concluidaEm        DateTime?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  moto   Moto   @relation(fields: [motoId], references: [id])
+
+  @@index([tenantId, status])
+  @@map("manutencoes")
+}
+
+model Sinistro {
+  id                String         @id @default(cuid())
+  tenantId          String
+  motoId            String
+  locacaoId         String?
+  tipo              TipoSinistro
+  status            StatusSinistro @default(ABERTO)
+  descricao         String
+  boletimOcorrencia String?
+  /// [{ key, url, nome }]
+  anexos            Json           @default("[]")
+  impactoCentavos   Int            @default(0)
+  ocorridoEm        DateTime
+  encerradoEm       DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id])
+  moto    Moto     @relation(fields: [motoId], references: [id])
+  locacao Locacao? @relation(fields: [locacaoId], references: [id])
+
+  @@index([tenantId, status])
+  @@map("sinistros")
+}
+
+model ChamadoSuporte {
+  id          String           @id @default(cuid())
+  tenantId    String
+  clienteId   String
+  motoId      String?
+  categoria   CategoriaChamado
+  descricao   String
+  /// [{ key, url }]
+  fotos       Json             @default("[]")
+  lat         Decimal?         @db.Decimal(10, 7)
+  lng         Decimal?         @db.Decimal(10, 7)
+  status      StatusChamado    @default(ABERTO)
+  atendenteId String?
+  resposta    String?
+  slaAte      DateTime
+  resolvidoEm DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id])
+  cliente   User   @relation("ChamadoCliente", fields: [clienteId], references: [id])
+  atendente User?  @relation("ChamadoAtendente", fields: [atendenteId], references: [id])
+  moto      Moto?  @relation(fields: [motoId], references: [id])
+
+  @@index([tenantId, status, slaAte])
+  @@map("chamados_suporte")
+}
+
+/// Uma conversa por cliente; mensagens do cliente e dos atendentes.
+model MensagemChat {
+  id          String    @id @default(cuid())
+  tenantId    String
+  clienteId   String
+  autorId     String
+  deAtendente Boolean
+  texto       String
+  anexoKey    String?
+  lidaEm      DateTime?
+  criadaEm    DateTime  @default(now())
+
+  tenant  Tenant @relation(fields: [tenantId], references: [id])
+  cliente User   @relation("ChatCliente", fields: [clienteId], references: [id])
+  autor   User   @relation("ChatAutor", fields: [autorId], references: [id])
+
+  @@index([tenantId, clienteId, criadaEm])
+  @@map("mensagens_chat")
+}
+
+model Notificacao {
+  id          String           @id @default(cuid())
+  tenantId    String
+  userId      String
+  tipo        String
+  titulo      String
+  corpo       String
+  dados       Json?
+  canal       CanalNotificacao @default(PUSH)
+  /// Evita reenvio (ex.: "lembrete-D-2:<pagamentoId>")
+  chaveDedupe String?
+  enviadaEm   DateTime?
+  erro        String?
+  lidaEm      DateTime?
+  criadaEm    DateTime         @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@unique([tenantId, chaveDedupe])
+  @@index([userId, criadaEm])
+  @@map("notificacoes")
 }
