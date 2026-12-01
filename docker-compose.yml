@@ -30,8 +30,12 @@ services:
       timeout: 3s
       retries: 10
 
+  # Opcional: a imagem minio/minio deixou de ser baixável no Docker Hub.
+  # Em dev use STORAGE_PROVIDER=memory (padrão do .env.example). Para testar S3 local,
+  # troque a imagem por uma que você tenha acesso e rode: docker compose --profile s3 up -d
   minio:
     image: minio/minio:latest
+    profiles: ["s3"]
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:

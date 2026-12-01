@@ -26,7 +26,7 @@ mobloc/
 │  │              régua de cobrança, CPF, vistoria, template de contrato)
 │  ├─ ui/         tokens de design + logos
 │  └─ config/     tsconfig base + ESLint
-├─ docker-compose.yml        dev: postgis 16-3.4, redis 7, minio
+├─ docker-compose.yml        dev: postgis 16-3.4, redis 7 (minio opcional, --profile s3)
 ├─ docker-compose.prod.yml   produção: migrate, api, worker, admin, postgres, redis
 ├─ .github/workflows/ci.yml  lint, typecheck, migrations com PostGIS real, testes, builds
 └─ scripts/backup-postgres.sh

@@ -22,7 +22,7 @@ Node.js **22**, **pnpm 10** (`corepack enable`), Docker.
 ```bash
 cp apps/api/.env.example apps/api/.env
 cp apps/admin/.env.example apps/admin/.env.local
-docker compose up -d                 # PostGIS, Redis, MinIO
+docker compose up -d                 # PostGIS e Redis (S3 opcional: --profile s3)
 pnpm i
 pnpm db:migrate
 pnpm db:seed
