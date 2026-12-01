@@ -12,6 +12,9 @@ import {
 } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { LocacaoService } from './service';
+import { ContratoService } from '@/modules/contratos/service';
+import { encerrarLocacaoSchema, trocarMotoSchema } from '@mobloc/shared';
+import { z } from 'zod';
 
 const erros = {
   400: errorResponseSchema,
@@ -28,9 +31,10 @@ export const locacaoRoutes: FastifyPluginAsyncZod = async (app) => {
   // O cliente (app) também lê, mas apenas as próprias locações.
   const ler = app.requireRole(...ROLES_INTERNOS, Role.CLIENTE);
 
+  const contratos = new ContratoService(app.prisma, app.storage);
   const svc = (req: Parameters<typeof requestContext>[0]) => {
     const ctx = requestContext(req);
-    return { ctx, service: new LocacaoService(ctx.db, ctx.tenantId) };
+    return { ctx, service: new LocacaoService(ctx.db, ctx.tenantId, { contratos, log: req.log }) };
   };
 
   app.post(
@@ -108,6 +112,41 @@ export const locacaoRoutes: FastifyPluginAsyncZod = async (app) => {
     async (req, reply) => {
       const { ctx, service } = svc(req);
       return reply.status(201).send(await service.renovar(req.params.id, req.body, ctx.audit));
+    },
+  );
+
+  app.post(
+    '/:id/cancelar',
+    { preHandler: operar, schema: { tags: ['Locações'], summary: 'Cancelar locação não iniciada (libera moto, cancela cobranças)', security, params: idParamSchema, body: encerrarLocacaoSchema } },
+    async (req) => {
+      const { ctx, service } = svc(req);
+      return service.cancelar(req.params.id, req.body.motivo, ctx.audit);
+    },
+  );
+
+  app.post(
+    '/:id/trocar-moto',
+    { preHandler: app.requireRole(Role.ADMIN, Role.OPERACAO), schema: { tags: ['Locações'], summary: 'Trocar a moto de uma locação ativa', security, params: idParamSchema, body: trocarMotoSchema } },
+    async (req) => {
+      const { ctx, service } = svc(req);
+      return service.trocarMoto(req.params.id, req.body.novaMotoId, req.body.motivo, ctx.audit);
+    },
+  );
+};
+
+/** Renovação pelo app do cliente. */
+export const meLocacaoRoutes: FastifyPluginAsyncZod = async (app) => {
+  const contratos = new ContratoService(app.prisma, app.storage);
+  app.post(
+    '/locacoes/:id/renovar',
+    {
+      preHandler: app.requireRole(Role.CLIENTE),
+      schema: { tags: ['App do cliente'], summary: 'Renovar minha locação (gera aditivo + fatura)', security, params: idParamSchema, body: z.object({ planoId: z.string().optional(), metodoPagamento: z.enum(['PIX', 'CARTAO', 'BOLETO']).default('PIX') }) },
+    },
+    async (req, reply) => {
+      const ctx = requestContext(req);
+      const service = new LocacaoService(ctx.db, ctx.tenantId, { contratos, log: req.log });
+      return reply.status(201).send(await service.renovar(req.params.id, req.body, ctx.audit, { clienteId: ctx.userId }));
     },
   );
 };

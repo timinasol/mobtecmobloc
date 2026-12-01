@@ -6,7 +6,13 @@ import { toSkipTake } from '@/lib/pagination';
 /** Status em que a locação "ocupa" a moto. */
 export const STATUS_LOCACAO_ABERTA: StatusLocacao[] = ['PENDENTE_ASSINATURA', 'PENDENTE_VISTORIA', 'ATIVA', 'VENCIDA'];
 
-const include = { pagamentos: { orderBy: { vencimento: 'asc' } } } satisfies Prisma.LocacaoInclude;
+const include = {
+  pagamentos: { orderBy: { vencimento: 'asc' }, omit: { gatewayPayload: true } },
+  cliente: { select: { id: true, nome: true, cpf: true, telefone: true } },
+  moto: { select: { id: true, chassi: true, modelo: true, cor: true, bloqueada: true, status: true } },
+  plano: { select: { id: true, nome: true, tipo: true } },
+  contratos: { select: { id: true, tipo: true, status: true, assinadoEm: true } },
+} satisfies Prisma.LocacaoInclude;
 
 export class LocacaoRepository {
   constructor(
@@ -44,6 +50,22 @@ export class LocacaoRepository {
 
   findMoto(id: string) {
     return this.db.moto.findFirst({ where: { id, tenantId: this.tenantId, deletedAt: null } });
+  }
+
+  findPerfil(userId: string) {
+    return this.db.clienteProfile.findFirst({ where: { userId, tenantId: this.tenantId } });
+  }
+
+  findReserva(id: string) {
+    return this.db.reserva.findFirst({ where: { id, tenantId: this.tenantId } });
+  }
+
+  vincularPagamentosReserva(reservaId: string, locacaoId: string) {
+    return this.db.pagamento.updateMany({ where: { reservaId, tenantId: this.tenantId }, data: { locacaoId } });
+  }
+
+  converterReserva(reservaId: string, locacaoId: string) {
+    return this.db.reserva.update({ where: { id: reservaId, tenantId: this.tenantId }, data: { status: 'CONVERTIDA', locacaoId } });
   }
 
   findTenant() {

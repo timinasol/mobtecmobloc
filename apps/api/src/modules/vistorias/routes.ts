@@ -1,0 +1,41 @@
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import { CHECKLIST_PADRAO, FOTOS_OBRIGATORIAS, idParamSchema, Role, vistoriaCreateSchema, vistoriaListQuerySchema } from '@mobloc/shared';
+import { requestContext } from '@/lib/request-context';
+import { security } from '@/lib/route-schemas';
+import { buildMeta, toSkipTake } from '@/lib/pagination';
+import { VistoriaService } from './service';
+
+export const vistoriaRoutes: FastifyPluginAsyncZod = async (app) => {
+  const tags = ['Vistorias'];
+  const vistoriar = app.requireRole(Role.ADMIN, Role.OPERACAO, Role.VISTORIADOR);
+  const ler = app.requireRole(Role.ADMIN, Role.OPERACAO, Role.VISTORIADOR, Role.ATENDIMENTO, Role.FINANCEIRO);
+
+  app.get('/checklist-padrao', { preHandler: ler, schema: { tags, summary: 'Checklist e fotos obrigatórias', security } }, async () => ({ checklist: CHECKLIST_PADRAO, fotosObrigatorias: FOTOS_OBRIGATORIAS }));
+
+  app.get('/', { preHandler: ler, schema: { tags, summary: 'Listar vistorias', security, querystring: vistoriaListQuerySchema } }, async (req) => {
+    const { db, tenantId } = requestContext(req);
+    const where = { tenantId, ...(req.query.motoId ? { motoId: req.query.motoId } : {}), ...(req.query.locacaoId ? { locacaoId: req.query.locacaoId } : {}), ...(req.query.tipo ? { tipo: req.query.tipo } : {}) };
+    const [data, total] = await Promise.all([
+      db.vistoria.findMany({ where, include: { moto: { select: { chassi: true, modelo: true } }, vistoriador: { select: { nome: true } }, _count: { select: { avarias: true, fotos: true } } }, orderBy: { realizadaEm: 'desc' }, ...toSkipTake(req.query) }),
+      db.vistoria.count({ where }),
+    ]);
+    return { data, meta: buildMeta(req.query, total) };
+  });
+
+  app.post('/', { preHandler: vistoriar, schema: { tags, summary: 'Registrar vistoria de ENTREGA ou DEVOLUÇÃO (chassi conferido + fotos + checklist + assinatura)', security, body: vistoriaCreateSchema } }, async (req, reply) => {
+    const ctx = requestContext(req);
+    const r = await new VistoriaService(ctx.db, ctx.tenantId, app.storage).registrar(req.body, ctx.userId, ctx.audit);
+    return reply.status(201).send(r);
+  });
+
+  app.get('/locacao/:id/comparacao', { preHandler: ler, schema: { tags, summary: 'Comparar entrega × devolução (fotos, checklist, km)', security, params: idParamSchema } }, async (req) => {
+    const ctx = requestContext(req);
+    return new VistoriaService(ctx.db, ctx.tenantId, app.storage).comparar(req.params.id);
+  });
+
+  app.get('/avarias', { preHandler: ler, schema: { tags, summary: 'Avarias registradas', security, querystring: z.object({ locacaoId: z.string().optional() }) } }, async (req) => {
+    const { db, tenantId } = requestContext(req);
+    return db.avaria.findMany({ where: { tenantId, ...(req.query.locacaoId ? { locacaoId: req.query.locacaoId } : {}) }, include: { pagamento: { select: { id: true, status: true } } }, orderBy: { createdAt: 'desc' }, take: 200 });
+  });
+};
