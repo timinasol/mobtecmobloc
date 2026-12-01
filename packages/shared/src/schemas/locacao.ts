@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { StatusLocacao, StatusPagamento, MetodoPagamento } from '../enums';
+import { StatusLocacao, StatusPagamento, MetodoPagamento, TipoPagamento } from '../enums';
 import { paginacaoQuerySchema, paginado } from './common';
 
 export const locacaoCreateSchema = z.object({
@@ -31,13 +31,25 @@ export type LocacaoListQuery = z.infer<typeof locacaoListQuerySchema>;
 
 export const pagamentoResponseSchema = z.object({
   id: z.string(),
-  locacaoId: z.string(),
+  locacaoId: z.string().nullable(),
+  reservaId: z.string().nullable().optional(),
+  tipo: z.nativeEnum(TipoPagamento).optional(),
+  descricao: z.string().nullable().optional(),
   valorCentavos: z.number().int(),
+  valorPagoCentavos: z.number().int().nullable().optional(),
   vencimento: z.date(),
   pagoEm: z.date().nullable(),
   metodo: z.nativeEnum(MetodoPagamento),
   status: z.nativeEnum(StatusPagamento),
+  pixQrCode: z.string().nullable().optional(),
+  pixQrCodeUrl: z.string().nullable().optional(),
+  boletoUrl: z.string().nullable().optional(),
+  boletoLinhaDigitavel: z.string().nullable().optional(),
+  cobrancaExpiraEm: z.date().nullable().optional(),
+  estornadoEm: z.date().nullable().optional(),
+  createdAt: z.date().optional(),
 });
+export type PagamentoResponse = z.infer<typeof pagamentoResponseSchema>;
 
 export const locacaoResponseSchema = z.object({
   id: z.string(),
@@ -56,6 +68,11 @@ export const locacaoResponseSchema = z.object({
   createdAt: z.date(),
   updatedAt: z.date(),
   pagamentos: z.array(pagamentoResponseSchema).optional(),
+  cliente: z.object({ id: z.string(), nome: z.string(), cpf: z.string().nullable(), telefone: z.string().nullable() }).optional(),
+  moto: z.object({ id: z.string(), chassi: z.string(), modelo: z.string(), cor: z.string(), bloqueada: z.boolean(), status: z.string() }).optional(),
+  plano: z.object({ id: z.string(), nome: z.string(), tipo: z.string() }).optional(),
+  contratos: z.array(z.object({ id: z.string(), tipo: z.string(), status: z.string(), assinadoEm: z.date().nullable() })).optional(),
+  pagamentosAEstornar: z.array(z.string()).optional(),
 });
 export type LocacaoResponse = z.infer<typeof locacaoResponseSchema>;
 

@@ -1,0 +1,154 @@
+import { z } from 'zod';
+import { MetodoPagamento, Role, StatusKyc, StatusPagamento, TipoDocumento, TipoPagamento, TipoPlano } from '../enums';
+import { isCpfValido, normalizarCpf } from '../cpf';
+import { paginacaoQuerySchema } from './common';
+
+export const cpfSchema = z
+  .string()
+  .transform(normalizarCpf)
+  .refine(isCpfValido, { message: 'CPF inválido' });
+
+export const senhaSchema = z.string().min(8, 'A senha deve ter ao menos 8 caracteres').max(128);
+
+// ─── Usuários (RBAC) ───
+export const usuarioCreateSchema = z.object({
+  nome: z.string().trim().min(2).max(120),
+  email: z.string().trim().toLowerCase().email(),
+  cpf: cpfSchema.optional(),
+  telefone: z.string().trim().max(20).optional(),
+  senha: senhaSchema,
+  role: z.nativeEnum(Role).refine((r) => r !== 'CLIENTE', 'Use o cadastro de clientes para CLIENTE'),
+});
+export const usuarioUpdateSchema = z
+  .object({
+    nome: z.string().trim().min(2).max(120),
+    telefone: z.string().trim().max(20).nullable(),
+    role: z.nativeEnum(Role),
+    ativo: z.boolean(),
+    senha: senhaSchema,
+  })
+  .partial();
+export const usuarioListQuerySchema = paginacaoQuerySchema.extend({
+  role: z.nativeEnum(Role).optional(),
+  busca: z.string().trim().optional(),
+});
+
+// ─── Cadastro do cliente (app) ───
+export const enderecoSchema = z.object({
+  cep: z.string().regex(/^\d{5}-?\d{3}$/, 'CEP inválido').transform((s) => s.replace('-', '')),
+  logradouro: z.string().trim().min(2),
+  numero: z.string().trim().min(1),
+  complemento: z.string().trim().optional(),
+  bairro: z.string().trim().min(2),
+  cidade: z.string().trim().min(2),
+  uf: z.string().trim().length(2).transform((s) => s.toUpperCase()),
+});
+
+export const cadastroClienteSchema = z.object({
+  tenantSlug: z.string().trim().min(2),
+  nome: z.string().trim().min(3).max(120),
+  email: z.string().trim().toLowerCase().email(),
+  cpf: cpfSchema,
+  telefone: z.string().trim().min(10).max(20),
+  senha: senhaSchema,
+  dataNascimento: z.coerce.date(),
+  endereco: enderecoSchema,
+  cnhNumero: z.string().trim().max(20).optional(),
+  cnhValidade: z.coerce.date().optional(),
+  aceiteTermos: z.literal(true, { errorMap: () => ({ message: 'É preciso aceitar os termos' }) }),
+  termosVersao: z.string().default('2026-12'),
+});
+export type CadastroClienteInput = z.infer<typeof cadastroClienteSchema>;
+
+export const recuperarSenhaSchema = z.object({ tenantSlug: z.string().min(2), login: z.string().min(3) });
+export const redefinirSenhaSchema = z.object({ token: z.string().min(10), senha: senhaSchema });
+export const trocarSenhaSchema = z.object({ senhaAtual: z.string().min(1), novaSenha: senhaSchema });
+
+export const perfilUpdateSchema = z
+  .object({
+    nome: z.string().trim().min(3).max(120),
+    telefone: z.string().trim().min(10).max(20),
+    endereco: enderecoSchema,
+    expoPushToken: z.string().max(200).nullable(),
+  })
+  .partial();
+
+// ─── KYC ───
+export const kycDecisaoSchema = z
+  .object({
+    decisao: z.enum(['APROVADO', 'REPROVADO']),
+    motivo: z.string().trim().min(3).max(500).optional(),
+    score: z.number().int().min(0).max(1000).optional(),
+  })
+  .refine((d) => d.decisao === 'APROVADO' || !!d.motivo, { message: 'Motivo obrigatório ao reprovar', path: ['motivo'] });
+export const listaRestritivaSchema = z.object({ restrito: z.boolean(), motivo: z.string().trim().min(3).max(500) });
+export const clienteListQuerySchema = paginacaoQuerySchema.extend({
+  statusKyc: z.nativeEnum(StatusKyc).optional(),
+  busca: z.string().trim().optional(),
+  listaRestritiva: z.coerce.boolean().optional(),
+});
+export const documentoTipoSchema = z.nativeEnum(TipoDocumento);
+
+// ─── Planos ───
+export const planoCreateSchema = z.object({
+  nome: z.string().trim().min(2).max(80),
+  tipo: z.nativeEnum(TipoPlano),
+  duracaoDias: z.number().int().min(1).max(366),
+  valorCentavos: z.number().int().min(0),
+  caucaoCentavos: z.number().int().min(0).default(0),
+  franquiaKm: z.number().int().min(1).nullable().optional(),
+  ativo: z.boolean().default(true),
+});
+export const planoUpdateSchema = planoCreateSchema.partial();
+
+// ─── Pagamentos ───
+export const cobrarSchema = z
+  .object({
+    metodo: z.enum(['PIX', 'BOLETO', 'CARTAO']),
+    /** Token gerado no app/painel com a chave PÚBLICA do gateway (o número do cartão nunca chega à API). */
+    cardToken: z.string().min(5).optional(),
+    cartaoId: z.string().optional(),
+    salvarCartao: z.boolean().default(false),
+    parcelas: z.number().int().min(1).max(12).default(1),
+  })
+  .refine((c) => c.metodo !== 'CARTAO' || c.cardToken || c.cartaoId, {
+    message: 'Informe cardToken ou cartaoId para pagamento com cartão',
+    path: ['cardToken'],
+  });
+export type CobrarInput = z.infer<typeof cobrarSchema>;
+
+export const baixaManualSchema = z.object({
+  metodo: z.nativeEnum(MetodoPagamento),
+  valorPagoCentavos: z.number().int().min(1).optional(),
+  pagoEm: z.coerce.date().optional(),
+  observacao: z.string().trim().min(3).max(500),
+});
+export const estornoSchema = z.object({ motivo: z.string().trim().min(3).max(500), valorCentavos: z.number().int().min(1).optional() });
+export const pagamentoAvulsoSchema = z.object({
+  locacaoId: z.string(),
+  tipo: z.nativeEnum(TipoPagamento),
+  descricao: z.string().trim().min(3).max(200),
+  valorCentavos: z.number().int().min(1),
+  vencimento: z.coerce.date(),
+  metodo: z.nativeEnum(MetodoPagamento).default('PIX'),
+});
+export const pagamentoListQuerySchema = paginacaoQuerySchema.extend({
+  status: z.nativeEnum(StatusPagamento).optional(),
+  tipo: z.nativeEnum(TipoPagamento).optional(),
+  locacaoId: z.string().optional(),
+  clienteId: z.string().optional(),
+  vencimentoDe: z.coerce.date().optional(),
+  vencimentoAte: z.coerce.date().optional(),
+});
+export const configuracoesUpdateSchema = z
+  .object({
+    toleranciaHoras: z.number().int().min(0).max(720),
+    reservaHoras: z.number().int().min(1).max(720),
+    bateriaMinima: z.number().int().min(0).max(100),
+    rastreadorOnlineHoras: z.number().int().min(1).max(720),
+    lembretesDiasAntes: z.array(z.number().int().min(0).max(10)).max(5),
+    bloqueioAutomatico: z.boolean(),
+    slaChamadoHoras: z.number().int().min(1).max(168),
+    pixExpiraHoras: z.number().int().min(1).max(720),
+  })
+  .partial();

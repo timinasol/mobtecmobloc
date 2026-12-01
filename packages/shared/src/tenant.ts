@@ -2,6 +2,10 @@ import { z } from 'zod';
 
 /** Configurações operacionais por tenant (coluna `Tenant.configuracoes`, Json). */
 export const tenantConfiguracoesSchema = z.object({
+  lembretesDiasAntes: z.array(z.number().int().min(0).max(10)).default([2, 0]),
+  bloqueioAutomatico: z.boolean().default(true),
+  slaChamadoHoras: z.number().int().min(1).default(4),
+  pixExpiraHoras: z.number().int().min(1).default(24),
   toleranciaHoras: z.number().int().min(0).default(24),
   reservaHoras: z.number().int().min(1).default(24),
   bateriaMinima: z.number().int().min(0).max(100).default(20),

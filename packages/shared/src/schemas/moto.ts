@@ -27,6 +27,13 @@ export const motoCreateSchema = z.object({
   ano: z.number().int().min(2000).max(2100),
   imeiRastreador: imeiSchema.optional(),
   hodometroKm: z.number().nonnegative().default(0),
+  autonomiaKm: z.number().int().positive().optional(),
+  potenciaW: z.number().int().positive().optional(),
+  numeroSerieBateria: z.string().trim().max(60).optional(),
+  modeloBateria: z.enum(['LITIO_72V', 'LITIO_60V']).default('LITIO_72V'),
+  pontoRetiradaId: z.string().optional(),
+  valorDiariaRefCentavos: z.number().int().min(0).optional(),
+  fotos: z.array(z.object({ storageKey: z.string(), legenda: z.string().optional() })).max(20).optional(),
 });
 export type MotoCreateInput = z.infer<typeof motoCreateSchema>;
 
@@ -49,6 +56,7 @@ export const motoListQuerySchema = paginacaoQuerySchema.extend({
   cor: z.string().trim().optional(),
   /** Busca parcial por chassi ou IMEI. */
   busca: z.string().trim().optional(),
+  pontoRetiradaId: z.string().optional(),
 });
 export type MotoListQuery = z.infer<typeof motoListQuerySchema>;
 
@@ -78,6 +86,13 @@ export const motoResponseSchema = z.object({
   ultimaComunicacaoEm: z.date().nullable(),
   bloqueada: z.boolean(),
   hodometroKm: z.number(),
+  autonomiaKm: z.number().int().nullable().optional(),
+  potenciaW: z.number().int().nullable().optional(),
+  numeroSerieBateria: z.string().nullable().optional(),
+  modeloBateria: z.string().optional(),
+  pontoRetiradaId: z.string().nullable().optional(),
+  valorDiariaRefCentavos: z.number().int().nullable().optional(),
+  fotos: z.array(z.object({ storageKey: z.string(), url: z.string().optional(), legenda: z.string().optional() })).optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });

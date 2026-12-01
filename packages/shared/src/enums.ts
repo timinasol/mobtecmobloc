@@ -86,3 +86,48 @@ export const ROLES_INTERNOS: readonly Role[] = [
   Role.ATENDIMENTO,
   Role.VISTORIADOR,
 ];
+
+const e = <T extends string>(...v: T[]) => Object.fromEntries(v.map((k) => [k, k])) as { [K in T]: K };
+
+export const TipoPagamento = e('LOCACAO', 'RENOVACAO', 'RESERVA', 'CAUCAO', 'MULTA', 'AVARIA', 'OUTRO');
+export type TipoPagamento = keyof typeof TipoPagamento;
+export const StatusKyc = e('PENDENTE', 'EM_ANALISE', 'APROVADO', 'REPROVADO');
+export type StatusKyc = keyof typeof StatusKyc;
+export const TipoDocumento = e('SELFIE', 'RG_FRENTE', 'RG_VERSO', 'CNH', 'COMPROVANTE_RESIDENCIA', 'BOLETIM_OCORRENCIA', 'OUTRO');
+export type TipoDocumento = keyof typeof TipoDocumento;
+export const StatusReserva = e('AGUARDANDO_PAGAMENTO', 'CONFIRMADA', 'CONVERTIDA', 'EXPIRADA', 'CANCELADA');
+export type StatusReserva = keyof typeof StatusReserva;
+export const TipoContrato = e('CONTRATO', 'ADITIVO');
+export type TipoContrato = keyof typeof TipoContrato;
+export const StatusContrato = e('PENDENTE', 'ASSINADO', 'CANCELADO');
+export type StatusContrato = keyof typeof StatusContrato;
+export const TipoGeofence = e('PERMITIDA', 'PATIO', 'PROIBIDA');
+export type TipoGeofence = keyof typeof TipoGeofence;
+export const AcaoGeofence = e('ALERTA', 'BLOQUEIO');
+export type AcaoGeofence = keyof typeof AcaoGeofence;
+export const TipoAlerta = e(
+  'SAIDA_CERCA',
+  'ENTRADA_AREA_PROIBIDA',
+  'BATERIA_BAIXA',
+  'RASTREADOR_OFFLINE',
+  'MOVIMENTO_SEM_LOCACAO',
+  'MOVIMENTO_COM_BLOQUEIO',
+  'BLOQUEIO_PENDENTE',
+  'INADIMPLENCIA',
+  'VIOLACAO',
+);
+export type TipoAlerta = keyof typeof TipoAlerta;
+export const SeveridadeAlerta = e('INFO', 'ATENCAO', 'CRITICO');
+export type SeveridadeAlerta = keyof typeof SeveridadeAlerta;
+export const TipoManutencao = e('PREVENTIVA', 'CORRETIVA');
+export type TipoManutencao = keyof typeof TipoManutencao;
+export const StatusManutencao = e('ABERTA', 'EM_ANDAMENTO', 'CONCLUIDA', 'CANCELADA');
+export type StatusManutencao = keyof typeof StatusManutencao;
+export const TipoSinistro = e('ROUBO', 'FURTO', 'ACIDENTE', 'INCENDIO', 'OUTRO');
+export type TipoSinistro = keyof typeof TipoSinistro;
+export const StatusSinistro = e('ABERTO', 'EM_ANALISE', 'ENCERRADO');
+export type StatusSinistro = keyof typeof StatusSinistro;
+export const CategoriaChamado = e('PNEU', 'BATERIA', 'PANE', 'ACIDENTE', 'ROUBO_FURTO', 'OUTRO');
+export type CategoriaChamado = keyof typeof CategoriaChamado;
+export const StatusChamado = e('ABERTO', 'EM_ATENDIMENTO', 'RESOLVIDO', 'CANCELADO');
+export type StatusChamado = keyof typeof StatusChamado;
