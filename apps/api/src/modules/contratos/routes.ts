@@ -1,0 +1,61 @@
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import { assinarContratoSchema, contratoTemplateCreateSchema, idParamSchema, Role, ROLES_INTERNOS } from '@mobloc/shared';
+import { requestContext } from '@/lib/request-context';
+import { security } from '@/lib/route-schemas';
+import { ContratoService } from './service';
+
+export const contratoRoutes: FastifyPluginAsyncZod = async (app) => {
+  const tags = ['Contratos'];
+  const service = new ContratoService(app.prisma, app.storage);
+  const ler = app.requireRole(...ROLES_INTERNOS);
+
+  app.get('/templates', { preHandler: app.requireRole(Role.ADMIN), schema: { tags, summary: 'Templates de contrato (todas as versões)', security } }, async (req) => {
+    const { db, tenantId } = requestContext(req);
+    await service.templateAtivo(tenantId, 'CONTRATO');
+    await service.templateAtivo(tenantId, 'ADITIVO');
+    return db.contratoTemplate.findMany({ where: { tenantId }, orderBy: [{ tipo: 'asc' }, { versao: 'desc' }] });
+  });
+
+  app.post('/templates', { preHandler: app.requireRole(Role.ADMIN), schema: { tags, summary: 'Publicar nova versão de template (variáveis {{...}})', security, body: contratoTemplateCreateSchema } }, async (req, reply) => {
+    const ctx = requestContext(req);
+    return reply.status(201).send(await service.novaVersaoTemplate(ctx.tenantId, req.body, ctx.audit));
+  });
+
+  app.get('/', { preHandler: ler, schema: { tags, summary: 'Listar contratos', security, querystring: z.object({ locacaoId: z.string().optional(), status: z.enum(['PENDENTE', 'ASSINADO', 'CANCELADO']).optional() }) } }, async (req) => {
+    const { db, tenantId } = requestContext(req);
+    return db.contrato.findMany({
+      where: { tenantId, ...(req.query.locacaoId ? { locacaoId: req.query.locacaoId } : {}), ...(req.query.status ? { status: req.query.status } : {}) },
+      select: { id: true, tipo: true, status: true, hashSha256: true, hashAssinadoSha256: true, assinadoEm: true, createdAt: true, locacaoId: true, template: { select: { versao: true, nome: true } }, assinatura: { select: { ip: true, dispositivo: true, lat: true, lng: true, assinadoEm: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+  });
+
+  app.get('/:id/pdf', { preHandler: ler, schema: { tags, summary: 'URL temporária do PDF (assinado, se houver)', security, params: idParamSchema } }, async (req) => service.urlPdf(req.user.tenantId, req.params.id));
+
+  app.post('/locacao/:id/gerar', { preHandler: app.requireRole(Role.ADMIN, Role.OPERACAO, Role.ATENDIMENTO), schema: { tags, summary: 'Gerar (ou regerar) o contrato de uma locação', security, params: idParamSchema } }, async (req) => service.gerarParaLocacao(req.user.tenantId, req.params.id));
+};
+
+/** Contratos no app do cliente. */
+export const meContratoRoutes: FastifyPluginAsyncZod = async (app) => {
+  const tags = ['App do cliente'];
+  const service = new ContratoService(app.prisma, app.storage);
+  const cliente = app.requireRole(Role.CLIENTE);
+
+  app.get('/contratos', { preHandler: cliente, schema: { tags, summary: 'Meus contratos e aditivos', security } }, async (req) => {
+    const { db, tenantId, userId } = requestContext(req);
+    return db.contrato.findMany({
+      where: { tenantId, locacao: { clienteId: userId } },
+      select: { id: true, tipo: true, status: true, assinadoEm: true, createdAt: true, conteudoRenderizado: true, locacao: { select: { id: true, dataInicio: true, dataFim: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+  });
+
+  app.get('/contratos/:id/pdf', { preHandler: cliente, schema: { tags, summary: 'Baixar PDF do contrato', security, params: idParamSchema } }, async (req) => service.urlPdf(req.user.tenantId, req.params.id, req.user.sub));
+
+  app.post('/contratos/:id/assinar', { preHandler: cliente, schema: { tags, summary: 'Assinar contrato no app (leitura completa + aceite + desenho de assinatura/selfie)', security, params: idParamSchema, body: assinarContratoSchema } }, async (req) => {
+    const ctx = requestContext(req);
+    return service.assinar(ctx.tenantId, req.params.id, ctx.userId, { ...req.body, ip: req.ip, userAgent: req.headers['user-agent'] ?? null });
+  });
+};
