@@ -1,0 +1,168 @@
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import { calcularProgressoLocacao, documentoTipoSchema, perfilUpdateSchema, Role } from '@mobloc/shared';
+import { requestContext } from '@/lib/request-context';
+import { erros, security } from '@/lib/route-schemas';
+import { BusinessRuleError, NotFoundError, ValidationError } from '@/lib/errors';
+import { sha256 } from '@/lib/crypto';
+import { gerarStorageKey, TIPOS_PERMITIDOS } from '@/lib/storage-keys';
+import { registrarAuditoria } from '@/modules/audit/audit.service';
+import { LgpdService } from './lgpd.service';
+
+/** Rotas do próprio cliente (App Android/iOS). */
+export const meRoutes: FastifyPluginAsyncZod = async (app) => {
+  const tags = ['App do cliente'];
+  const cliente = app.requireRole(Role.CLIENTE);
+  const qualquer = app.authenticate;
+
+  app.get('/', { preHandler: qualquer, schema: { tags, summary: 'Dados do usuário logado', security } }, async (req) => {
+    const { db, userId, tenantId } = requestContext(req);
+    const user = await db.user.findFirst({
+      where: { id: userId, tenantId },
+      select: {
+        id: true,
+        nome: true,
+        email: true,
+        cpf: true,
+        telefone: true,
+        role: true,
+        tenantId: true,
+        clienteProfile: {
+          select: { statusKyc: true, motivoReprovacao: true, dataNascimento: true, cep: true, logradouro: true, numero: true, complemento: true, bairro: true, cidade: true, uf: true, cnhNumero: true, cnhValidade: true },
+        },
+        tenant: { select: { nome: true, slug: true } },
+      },
+    });
+    if (!user) throw new NotFoundError('Usuário');
+    return user;
+  });
+
+  app.patch('/', { preHandler: qualquer, schema: { tags, summary: 'Atualizar dados, endereço e token de push', security, body: perfilUpdateSchema } }, async (req) => {
+    const { db, userId, tenantId } = requestContext(req);
+    const { endereco, ...dados } = req.body;
+    await db.user.update({ where: { id: userId, tenantId }, data: dados });
+    if (endereco) await db.clienteProfile.updateMany({ where: { userId, tenantId }, data: endereco });
+    return { ok: true };
+  });
+
+  // ─── Documentos (KYC) ───
+  app.get('/documentos', { preHandler: cliente, schema: { tags, summary: 'Meus documentos enviados', security } }, async (req) => {
+    const { db, userId, tenantId } = requestContext(req);
+    return db.documento.findMany({ where: { userId, tenantId, deletedAt: null }, select: { id: true, tipo: true, createdAt: true, tamanhoBytes: true } });
+  });
+
+  app.post(
+    '/documentos',
+    {
+      preHandler: cliente,
+      schema: { tags, summary: 'Enviar documento KYC (selfie, RG, CNH, comprovante) — multipart `file`; armazenado criptografado', security, consumes: ['multipart/form-data'], querystring: z.object({ tipo: documentoTipoSchema }), response: { 201: z.object({ id: z.string(), tipo: z.string() }), ...erros } },
+    },
+    async (req, reply) => {
+      const ctx = requestContext(req);
+      const file = await req.file();
+      if (!file) throw new ValidationError('Envie o arquivo no campo `file`');
+      if (!TIPOS_PERMITIDOS.includes(file.mimetype)) throw new ValidationError(`Tipo não permitido: ${file.mimetype}`);
+      const buffer = await file.toBuffer();
+      const key = gerarStorageKey(ctx.tenantId, `documentos/${ctx.userId}`, file.mimetype) + '.enc';
+      await app.storage.put(key, app.cipher.encrypt(buffer), 'application/octet-stream');
+      // Substitui o documento anterior do mesmo tipo.
+      await ctx.db.documento.updateMany({ where: { userId: ctx.userId, tenantId: ctx.tenantId, tipo: req.query.tipo, deletedAt: null }, data: { deletedAt: new Date() } });
+      const doc = await ctx.db.documento.create({
+        data: { tenantId: ctx.tenantId, userId: ctx.userId, tipo: req.query.tipo, storageKey: key, mimeType: file.mimetype, tamanhoBytes: buffer.length, hashSha256: sha256(buffer), criptografado: true },
+      });
+      return reply.status(201).send({ id: doc.id, tipo: doc.tipo });
+    },
+  );
+
+  app.post('/kyc/enviar', { preHandler: cliente, schema: { tags, summary: 'Enviar cadastro para análise (exige selfie + RG ou CNH)', security } }, async (req) => {
+    const ctx = requestContext(req);
+    const docs = await ctx.db.documento.findMany({ where: { userId: ctx.userId, tenantId: ctx.tenantId, deletedAt: null }, select: { tipo: true } });
+    const tipos = new Set(docs.map((d) => d.tipo));
+    const faltando = [!tipos.has('SELFIE') && 'SELFIE', !(tipos.has('RG_FRENTE') || tipos.has('CNH')) && 'RG_FRENTE ou CNH'].filter(Boolean);
+    if (faltando.length) throw new BusinessRuleError('Documentos obrigatórios ausentes', 'DOCUMENTOS_PENDENTES', { faltando });
+    const perfil = await ctx.db.clienteProfile.findFirst({ where: { userId: ctx.userId, tenantId: ctx.tenantId } });
+    if (!perfil) throw new NotFoundError('Perfil');
+    if (perfil.statusKyc === 'APROVADO') return { statusKyc: 'APROVADO' };
+    await ctx.db.clienteProfile.update({ where: { id: perfil.id, tenantId: ctx.tenantId }, data: { statusKyc: 'EM_ANALISE', motivoReprovacao: null } });
+    await registrarAuditoria(ctx.db, ctx.audit, { acao: 'KYC_ENVIADO', entidade: 'ClienteProfile', entidadeId: perfil.id });
+    await app.notifier.notificarEquipe(ctx.tenantId, ['ADMIN', 'ATENDIMENTO'], {
+      tipo: 'KYC_PENDENTE',
+      titulo: 'Novo cadastro para análise',
+      corpo: `${req.user.nome} enviou documentos para análise de KYC.`,
+      dados: { clienteId: ctx.userId },
+      chaveDedupe: `kyc:${perfil.id}:${Date.now()}`,
+    });
+    return { statusKyc: 'EM_ANALISE' };
+  });
+
+  // ─── Minha moto ───
+  app.get('/locacao-atual', { preHandler: cliente, schema: { tags, summary: 'Minha moto: locação vigente, bateria, plano e barra de vida útil', security } }, async (req) => {
+    const { db, userId, tenantId } = requestContext(req);
+    const loc = await db.locacao.findFirst({
+      where: { clienteId: userId, tenantId, deletedAt: null, status: { in: ['PENDENTE_ASSINATURA', 'PENDENTE_VISTORIA', 'ATIVA', 'VENCIDA'] }, locacaoOrigemId: null },
+      orderBy: { dataInicio: 'desc' },
+      include: {
+        plano: { select: { nome: true, tipo: true, duracaoDias: true, valorCentavos: true } },
+        moto: { select: { id: true, modelo: true, marca: true, cor: true, chassi: true, bateriaAtual: true, bloqueada: true, status: true, autonomiaKm: true, fotos: true, ultimaComunicacaoEm: true } },
+        renovacoes: { where: { status: { not: 'CANCELADA' } }, select: { id: true, dataInicio: true, dataFim: true, status: true, statusPagamento: true } },
+        pagamentos: { where: { status: { in: ['PENDENTE', 'ATRASADO'] } }, orderBy: { vencimento: 'asc' } },
+        contratos: { select: { id: true, tipo: true, status: true } },
+      },
+    });
+    // Considera renovações para o fim efetivo da locação.
+    if (!loc) {
+      const renovacao = await db.locacao.findFirst({
+        where: { clienteId: userId, tenantId, deletedAt: null, status: { in: ['ATIVA', 'VENCIDA', 'PENDENTE_ASSINATURA'] } },
+        orderBy: { dataInicio: 'desc' },
+        include: { plano: true, moto: true, pagamentos: { where: { status: { in: ['PENDENTE', 'ATRASADO'] } } }, contratos: { select: { id: true, tipo: true, status: true } } },
+      });
+      if (!renovacao) return { locacao: null };
+      return { locacao: renovacao, progresso: calcularProgressoLocacao(renovacao.dataInicio, renovacao.dataFim), chassiMascarado: '•••' + renovacao.moto.chassi.slice(-6) };
+    }
+    const fimEfetivo = loc.renovacoes.filter((r) => r.status === 'ATIVA').reduce((d, r) => (r.dataFim > d ? r.dataFim : d), loc.dataFim);
+    const progresso = calcularProgressoLocacao(loc.dataInicio, fimEfetivo);
+    const pendentes = loc.pagamentos;
+    const situacao = loc.moto.bloqueada ? 'BLOQUEADA' : pendentes.some((p) => p.status === 'ATRASADO') ? 'ATRASADA' : progresso.vencendo ? 'VENCENDO' : loc.status === 'ATIVA' ? 'ATIVA' : loc.status;
+    return { locacao: { ...loc, dataFimEfetiva: fimEfetivo }, progresso, situacao, chassiMascarado: '•••' + loc.moto.chassi.slice(-6) };
+  });
+
+  app.get('/locacoes', { preHandler: cliente, schema: { tags, summary: 'Histórico de locações', security } }, async (req) => {
+    const { db, userId, tenantId } = requestContext(req);
+    return db.locacao.findMany({ where: { clienteId: userId, tenantId, deletedAt: null }, orderBy: { createdAt: 'desc' }, include: { plano: { select: { nome: true } }, moto: { select: { modelo: true, cor: true } } } });
+  });
+
+  app.get('/vistorias', { preHandler: cliente, schema: { tags, summary: 'Minhas vistorias (entrega/devolução) com fotos e checklist', security } }, async (req) => {
+    const { db, userId, tenantId } = requestContext(req);
+    const vistorias = await db.vistoria.findMany({ where: { tenantId, locacao: { clienteId: userId } }, include: { fotos: true, avarias: true }, orderBy: { realizadaEm: 'desc' } });
+    return Promise.all(
+      vistorias.map(async (v) => ({ ...v, fotos: await Promise.all(v.fotos.map(async (f) => ({ ...f, url: f.storageKey ? await app.storage.signedUrl(f.storageKey) : f.url }))) })),
+    );
+  });
+
+  // ─── Notificações ───
+  app.get('/notificacoes', { preHandler: qualquer, schema: { tags, summary: 'Minhas notificações', security, querystring: z.object({ naoLidas: z.coerce.boolean().default(false) }) } }, async (req) => {
+    const { db, userId, tenantId } = requestContext(req);
+    return db.notificacao.findMany({ where: { userId, tenantId, ...(req.query.naoLidas ? { lidaEm: null } : {}) }, orderBy: { criadaEm: 'desc' }, take: 100 });
+  });
+
+  app.post('/notificacoes/lidas', { preHandler: qualquer, schema: { tags, summary: 'Marcar notificações como lidas', security, body: z.object({ ids: z.array(z.string()).optional() }) } }, async (req) => {
+    const { db, userId, tenantId } = requestContext(req);
+    const r = await db.notificacao.updateMany({ where: { userId, tenantId, lidaEm: null, ...(req.body.ids ? { id: { in: req.body.ids } } : {}) }, data: { lidaEm: new Date() } });
+    return { atualizadas: r.count };
+  });
+
+  // ─── LGPD ───
+  const lgpd = new LgpdService(app.prisma);
+  app.get('/lgpd/exportar', { preHandler: cliente, schema: { tags, summary: 'Exportar meus dados pessoais (LGPD art. 18)', security } }, async (req, reply) => {
+    const ctx = requestContext(req);
+    const dados = await lgpd.exportar(ctx.tenantId, ctx.userId);
+    await registrarAuditoria(ctx.db, ctx.audit, { acao: 'LGPD_EXPORTACAO', entidade: 'User', entidadeId: ctx.userId });
+    return reply.header('Content-Disposition', 'attachment; filename="meus-dados-mobloc.json"').send(dados);
+  });
+
+  app.delete('/', { preHandler: cliente, schema: { tags, summary: 'Excluir minha conta (anonimização LGPD)', security, body: z.object({ confirmar: z.literal(true) }) } }, async (req) => {
+    const ctx = requestContext(req);
+    await lgpd.anonimizar(ctx.tenantId, ctx.userId, ctx.audit, app.storage);
+    return { ok: true };
+  });
+};
