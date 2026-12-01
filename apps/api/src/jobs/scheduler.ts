@@ -24,9 +24,33 @@ function conexao(redisUrl: string): ConnectionOptions {
  * Registra as tarefas repetitivas no BullMQ e sobe o worker.
  * Lock/retry/backoff ficam a cargo do BullMQ; as tarefas são idempotentes.
  */
-export async function iniciarAgendador(redisUrl: string, tarefas: TarefasAgendadas, log: FastifyBaseLogger) {
+export async function iniciarAgendador(
+  redisUrl: string,
+  tarefas: TarefasAgendadas,
+  log: FastifyBaseLogger,
+  opts: { timeoutConexaoMs?: number } = {},
+) {
   const connection = conexao(redisUrl);
   const queue = new Queue(FILA, { connection, defaultJobOptions: { removeOnComplete: 200, removeOnFail: 500, attempts: 3, backoff: { type: 'exponential', delay: 10_000 } } });
+  // Com maxRetriesPerRequest=null o BullMQ espera o Redis para sempre; sem esse limite,
+  // um Redis fora do ar travaria a inicialização sem nenhuma mensagem.
+  queue.on('error', () => undefined);
+  const timeoutMs = opts.timeoutConexaoMs ?? 5_000;
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      queue.waitUntilReady(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`Redis indisponível em ${redisUrl} (sem resposta em ${timeoutMs} ms)`)), timeoutMs);
+      }),
+    ]);
+  } catch (err) {
+    // Não aguarda: com o Redis fora, o fechamento também ficaria pendurado.
+    void queue.disconnect().catch(() => undefined);
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
   for (const [nome, cron] of Object.entries(AGENDA)) {
     await queue.upsertJobScheduler(nome, { pattern: cron }, { name: nome });
   }
