@@ -1,0 +1,80 @@
+import type { Prisma, StatusLocacao } from '@prisma/client';
+import type { LocacaoListQuery } from '@mobloc/shared';
+import type { TenantTx } from '@/lib/prisma';
+import { toSkipTake } from '@/lib/pagination';
+
+/** Status em que a locação "ocupa" a moto. */
+export const STATUS_LOCACAO_ABERTA: StatusLocacao[] = ['PENDENTE_ASSINATURA', 'PENDENTE_VISTORIA', 'ATIVA', 'VENCIDA'];
+
+const include = { pagamentos: { orderBy: { vencimento: 'asc' } } } satisfies Prisma.LocacaoInclude;
+
+export class LocacaoRepository {
+  constructor(
+    private readonly db: TenantTx,
+    private readonly tenantId: string,
+  ) {}
+
+  findById(id: string) {
+    return this.db.locacao.findFirst({ where: { id, tenantId: this.tenantId, deletedAt: null }, include });
+  }
+
+  async list(q: LocacaoListQuery) {
+    const where: Prisma.LocacaoWhereInput = {
+      tenantId: this.tenantId,
+      deletedAt: null,
+      ...(q.status ? { status: q.status } : {}),
+      ...(q.statusPagamento ? { statusPagamento: q.statusPagamento } : {}),
+      ...(q.clienteId ? { clienteId: q.clienteId } : {}),
+      ...(q.motoId ? { motoId: q.motoId } : {}),
+    };
+    const [data, total] = await Promise.all([
+      this.db.locacao.findMany({ where, include, orderBy: { createdAt: 'desc' }, ...toSkipTake(q) }),
+      this.db.locacao.count({ where }),
+    ]);
+    return { data, total };
+  }
+
+  findCliente(id: string) {
+    return this.db.user.findFirst({ where: { id, tenantId: this.tenantId, deletedAt: null } });
+  }
+
+  findPlano(id: string) {
+    return this.db.plano.findFirst({ where: { id, tenantId: this.tenantId, deletedAt: null } });
+  }
+
+  findMoto(id: string) {
+    return this.db.moto.findFirst({ where: { id, tenantId: this.tenantId, deletedAt: null } });
+  }
+
+  findTenant() {
+    return this.db.tenant.findUnique({ where: { id: this.tenantId } });
+  }
+
+  contarAbertasDaMoto(motoId: string) {
+    return this.db.locacao.count({
+      where: { motoId, tenantId: this.tenantId, deletedAt: null, status: { in: STATUS_LOCACAO_ABERTA } },
+    });
+  }
+
+  contarRenovacoesPendentes(origemId: string) {
+    return this.db.locacao.count({
+      where: { locacaoOrigemId: origemId, tenantId: this.tenantId, deletedAt: null, status: { notIn: ['CANCELADA'] } },
+    });
+  }
+
+  create(data: Omit<Prisma.LocacaoUncheckedCreateInput, 'tenantId'>) {
+    return this.db.locacao.create({ data: { ...data, tenantId: this.tenantId } });
+  }
+
+  createPagamento(data: Omit<Prisma.PagamentoUncheckedCreateInput, 'tenantId'>) {
+    return this.db.pagamento.create({ data: { ...data, tenantId: this.tenantId } });
+  }
+
+  async reservarMoto(motoId: string): Promise<boolean> {
+    const r = await this.db.moto.updateMany({
+      where: { id: motoId, tenantId: this.tenantId, status: 'DISPONIVEL', deletedAt: null },
+      data: { status: 'RESERVADA' },
+    });
+    return r.count === 1;
+  }
+}
