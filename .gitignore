@@ -7,3 +7,8 @@ dist
 coverage
 *.log
 .DS_Store
+.next
+next-env.d.ts
+*.tsbuildinfo
+.env.local
+.expo

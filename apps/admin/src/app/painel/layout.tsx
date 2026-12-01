@@ -1,0 +1,28 @@
+'use client';
+import { useRouter } from 'next/navigation';
+import { useEffect, type ReactNode } from 'react';
+import { Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { Sidebar } from '@/components/layout/sidebar';
+import { useAuth } from '@/lib/auth';
+import { useRealtime } from '@/lib/realtime';
+
+export default function PainelLayout({ children }: { children: ReactNode }) {
+  const { usuario, carregando } = useAuth();
+  const router = useRouter();
+  useEffect(() => {
+    if (!carregando && !usuario) router.replace('/login');
+  }, [carregando, usuario, router]);
+  // Alertas críticos chegam em tempo real em qualquer tela.
+  useRealtime<{ mensagem: string; severidade: string }>('alerta', (a) => {
+    if (a.severidade === 'CRITICO') toast.error(a.mensagem, { duration: 10_000 });
+    else toast.warning(a.mensagem);
+  });
+  if (carregando || !usuario) return <div className="flex h-screen items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-brand-blue" /></div>;
+  return (
+    <div className="flex">
+      <Sidebar />
+      <main className="h-screen flex-1 overflow-y-auto p-8">{children}</main>
+    </div>
+  );
+}

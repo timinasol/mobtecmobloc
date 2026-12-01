@@ -1,0 +1,14 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+body {
+  @apply bg-bg text-brand-navy antialiased;
+}
+.leaflet-container {
+  @apply rounded-xl;
+  font-family: inherit;
+}

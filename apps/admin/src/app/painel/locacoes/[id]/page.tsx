@@ -1,0 +1,126 @@
+'use client';
+import Link from 'next/link';
+import { use, useState } from 'react';
+import { FileText } from 'lucide-react';
+import type { LocacaoResponse } from '@mobloc/shared';
+import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
+import { Card, CardTitle, Field, Info, PageHeader, Select, Textarea } from '@/components/ui/primitives';
+import { Tabela } from '@/components/ui/table';
+import { Status } from '@/components/status';
+import { CobrarDialog } from '@/components/cobrar';
+import { post, useAcao, useGet } from '@/hooks/use-api';
+import { api } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { brl, data, dataHora } from '@/lib/utils';
+
+export default function LocacaoDetalhe({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const { pode } = useAuth();
+  const { data: l } = useGet<LocacaoResponse>(`/locacoes/${id}`);
+  const [cancelar, setCancelar] = useState(false);
+  const [trocar, setTrocar] = useState(false);
+  const [cobrar, setCobrar] = useState<string | null>(null);
+  const renovar = useAcao(() => post(`/locacoes/${id}/renovar`, {}), { sucesso: 'Renovação criada (aditivo + fatura)' });
+  const gerarContrato = useAcao(() => post(`/contratos/locacao/${id}/gerar`), { sucesso: 'Contrato gerado' });
+  if (!l) return null;
+
+  async function abrirPdf(contratoId: string) {
+    const r = await api<{ url: string }>(`/contratos/${contratoId}/pdf`);
+    window.open(r.url, '_blank');
+  }
+
+  return (
+    <>
+      <PageHeader
+        titulo={`Locação · ${l.cliente?.nome ?? ''}`}
+        descricao={`${l.moto?.modelo} · ${l.moto?.chassi}`}
+        acoes={pode('ADMIN', 'OPERACAO', 'ATENDIMENTO') && (
+          <>
+            {(l.status === 'ATIVA' || l.status === 'VENCIDA') && <Button variant="secondary" loading={renovar.isPending} onClick={() => renovar.mutate(undefined)}>Renovar</Button>}
+            {(l.status === 'ATIVA' || l.status === 'VENCIDA') && <Button variant="outline" onClick={() => setTrocar(true)}>Trocar moto</Button>}
+            {(l.status === 'ATIVA' || l.status === 'VENCIDA' || l.status === 'PENDENTE_VISTORIA') && <Link href={`/painel/vistorias/nova?locacao=${id}`}><Button variant="outline">Registrar vistoria</Button></Link>}
+            {(l.status === 'PENDENTE_ASSINATURA' || l.status === 'PENDENTE_VISTORIA') && <Button variant="danger" onClick={() => setCancelar(true)}>Cancelar</Button>}
+          </>
+        )}
+      />
+      <div className="grid gap-6 xl:grid-cols-3">
+        <Card>
+          <CardTitle>Resumo</CardTitle>
+          <dl className="grid grid-cols-2 gap-3">
+            <Info rotulo="Status"><Status valor={l.status} /></Info>
+            <Info rotulo="Pagamento"><Status valor={l.statusPagamento} /></Info>
+            <Info rotulo="Plano">{l.plano?.nome}</Info>
+            <Info rotulo="Valor">{brl(l.valorCentavos)}</Info>
+            <Info rotulo="Caução">{brl(l.caucaoCentavos)}</Info>
+            <Info rotulo="Início">{dataHora(l.dataInicio)}</Info>
+            <Info rotulo="Fim">{dataHora(l.dataFim)}</Info>
+            <Info rotulo="Moto">{l.moto && <Link className="text-brand-blue" href={`/painel/frota/${l.moto.id}`}>{l.moto.chassi}</Link>}</Info>
+          </dl>
+          {l.locacaoOrigemId && <p className="mt-3 text-sm">Renovação de <Link className="text-brand-blue" href={`/painel/locacoes/${l.locacaoOrigemId}`}>locação anterior</Link></p>}
+          {l.observacoes && <p className="mt-3 text-sm text-muted">{l.observacoes}</p>}
+        </Card>
+        <Card>
+          <CardTitle>Contratos</CardTitle>
+          {l.contratos?.length ? l.contratos.map((c) => (
+            <button key={c.id} onClick={() => abrirPdf(c.id)} className="mb-2 flex w-full items-center gap-3 rounded-lg border border-border p-3 text-left text-sm hover:bg-bg">
+              <FileText className="h-5 w-5 text-brand-blue" /> {c.tipo === 'CONTRATO' ? 'Contrato' : 'Aditivo'} <span className="ml-auto"><Status valor={c.status} /></span>
+            </button>
+          )) : (
+            <div className="text-sm text-muted">Nenhum contrato. <Button size="sm" variant="outline" loading={gerarContrato.isPending} onClick={() => gerarContrato.mutate(undefined)}>Gerar</Button></div>
+          )}
+          <p className="mt-2 text-xs text-muted">O cliente assina pelo app (leitura completa + assinatura + evidências).</p>
+        </Card>
+        <Card>
+          <CardTitle>Fluxo</CardTitle>
+          <ol className="space-y-2 text-sm">
+            {[
+              ['Pagamento inicial', l.pagamentos?.[0]?.status === 'PAGO'],
+              ['Contrato assinado', l.contratos?.some((c) => c.status === 'ASSINADO')],
+              ['Vistoria de entrega', ['ATIVA', 'VENCIDA', 'ENCERRADA'].includes(l.status)],
+              ['Devolução', l.status === 'ENCERRADA'],
+            ].map(([t, ok]) => <li key={String(t)} className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${ok ? 'bg-success' : 'bg-slate-300'}`} />{t}</li>)}
+          </ol>
+        </Card>
+      </div>
+      <CardTitle className="mt-6">Pagamentos</CardTitle>
+      <Tabela linhas={l.pagamentos} chave={(p) => p.id} colunas={[
+        { titulo: 'Tipo', render: (p) => p.tipo },
+        { titulo: 'Vencimento', render: (p) => data(p.vencimento) },
+        { titulo: 'Valor', render: (p) => brl(p.valorCentavos) },
+        { titulo: 'Método', render: (p) => p.metodo },
+        { titulo: 'Status', render: (p) => <Status valor={p.status} /> },
+        { titulo: 'Pago em', render: (p) => dataHora(p.pagoEm) },
+        { titulo: '', render: (p) => (p.status === 'PENDENTE' || p.status === 'ATRASADO') && pode('ADMIN', 'FINANCEIRO', 'ATENDIMENTO') ? <Button size="sm" variant="outline" onClick={() => setCobrar(p.id)}>Cobrar</Button> : null },
+      ]} />
+      <CancelarDialog id={id} aberto={cancelar} onFechar={() => setCancelar(false)} />
+      <TrocarMotoDialog id={id} aberto={trocar} onFechar={() => setTrocar(false)} />
+      <CobrarDialog pagamentoId={cobrar} onFechar={() => setCobrar(null)} />
+    </>
+  );
+}
+
+function CancelarDialog({ id, aberto, onFechar }: { id: string; aberto: boolean; onFechar: () => void }) {
+  const [motivo, setMotivo] = useState('');
+  const acao = useAcao(() => post(`/locacoes/${id}/cancelar`, { motivo }), { sucesso: 'Locação cancelada, moto liberada', onSucesso: onFechar });
+  return (
+    <Dialog aberto={aberto} onFechar={onFechar} titulo="Cancelar locação">
+      <Field label="Motivo"><Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} /></Field>
+      <p className="mt-2 text-xs text-muted">Cobranças em aberto são canceladas. Pagamentos já confirmados aparecem para estorno no Financeiro.</p>
+      <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={onFechar}>Voltar</Button><Button variant="danger" disabled={motivo.length < 3} loading={acao.isPending} onClick={() => acao.mutate(undefined)}>Cancelar locação</Button></div>
+    </Dialog>
+  );
+}
+
+function TrocarMotoDialog({ id, aberto, onFechar }: { id: string; aberto: boolean; onFechar: () => void }) {
+  const [f, setF] = useState({ novaMotoId: '', motivo: '' });
+  const motos = useGet<{ data: Array<{ id: string; chassi: string; modelo: string }> }>(aberto ? '/motos' : null, { status: 'DISPONIVEL', pageSize: 100 });
+  const acao = useAcao(() => post(`/locacoes/${id}/trocar-moto`, f), { sucesso: 'Moto trocada; anterior foi para manutenção', onSucesso: onFechar });
+  return (
+    <Dialog aberto={aberto} onFechar={onFechar} titulo="Trocar moto">
+      <Field label="Nova moto"><Select value={f.novaMotoId} onChange={(e) => setF({ ...f, novaMotoId: e.target.value })}><option value="">Selecione</option>{motos.data?.data.map((m) => <option key={m.id} value={m.id}>{m.modelo} · {m.chassi}</option>)}</Select></Field>
+      <Field label="Motivo" className="mt-3"><Textarea value={f.motivo} onChange={(e) => setF({ ...f, motivo: e.target.value })} /></Field>
+      <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={onFechar}>Cancelar</Button><Button disabled={!f.novaMotoId || f.motivo.length < 3} loading={acao.isPending} onClick={() => acao.mutate(undefined)}>Trocar</Button></div>
+    </Dialog>
+  );
+}

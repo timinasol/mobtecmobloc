@@ -1,0 +1,53 @@
+'use client';
+import { useState } from 'react';
+import { Plus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
+import { Field, Input, PageHeader, Select } from '@/components/ui/primitives';
+import { Tabela } from '@/components/ui/table';
+import { Badge } from '@/components/ui/primitives';
+import { patch, post, useAcao, useGet } from '@/hooks/use-api';
+import { brl, reaisParaCentavos } from '@/lib/utils';
+
+interface Plano { id: string; nome: string; tipo: string; duracaoDias: number; valorCentavos: number; caucaoCentavos: number; franquiaKm: number | null; ativo: boolean }
+const DIAS: Record<string, number> = { DIARIO: 1, SEMANAL: 7, QUINZENAL: 15, MENSAL: 30, PERSONALIZADO: 10 };
+
+export default function PlanosPage() {
+  const { data, isLoading } = useGet<Plano[]>('/planos', { incluirInativos: true });
+  const [editar, setEditar] = useState<Plano | 'novo' | null>(null);
+  return (
+    <>
+      <PageHeader titulo="Planos e preços" descricao="Alterações de valores ficam registradas na auditoria" acoes={<Button onClick={() => setEditar('novo')}><Plus className="h-4 w-4" /> Novo plano</Button>} />
+      <Tabela carregando={isLoading} linhas={data} chave={(p) => p.id} onClick={setEditar} colunas={[
+        { titulo: 'Nome', render: (p) => p.nome },
+        { titulo: 'Tipo', render: (p) => p.tipo },
+        { titulo: 'Duração', render: (p) => `${p.duracaoDias} dia(s)` },
+        { titulo: 'Valor', render: (p) => brl(p.valorCentavos) },
+        { titulo: 'Caução', render: (p) => brl(p.caucaoCentavos) },
+        { titulo: 'Franquia', render: (p) => (p.franquiaKm ? `${p.franquiaKm} km` : 'livre') },
+        { titulo: 'Situação', render: (p) => <Badge tom={p.ativo ? 'verde' : 'neutro'}>{p.ativo ? 'ativo' : 'inativo'}</Badge> },
+      ]} />
+      {editar && <PlanoDialog plano={editar === 'novo' ? null : editar} onFechar={() => setEditar(null)} />}
+    </>
+  );
+}
+
+function PlanoDialog({ plano, onFechar }: { plano: Plano | null; onFechar: () => void }) {
+  const [f, setF] = useState({ nome: plano?.nome ?? '', tipo: plano?.tipo ?? 'SEMANAL', duracaoDias: String(plano?.duracaoDias ?? 7), valor: plano ? (plano.valorCentavos / 100).toFixed(2).replace('.', ',') : '', caucao: plano ? (plano.caucaoCentavos / 100).toFixed(2).replace('.', ',') : '', franquiaKm: plano?.franquiaKm ? String(plano.franquiaKm) : '', ativo: plano?.ativo ?? true });
+  const body = () => ({ nome: f.nome, tipo: f.tipo, duracaoDias: Number(f.duracaoDias), valorCentavos: reaisParaCentavos(f.valor), caucaoCentavos: reaisParaCentavos(f.caucao || '0'), franquiaKm: f.franquiaKm ? Number(f.franquiaKm) : null, ativo: f.ativo });
+  const acao = useAcao(() => (plano ? patch(`/planos/${plano.id}`, body()) : post('/planos', body())), { sucesso: 'Plano salvo', onSucesso: onFechar });
+  return (
+    <Dialog aberto onFechar={onFechar} titulo={plano ? 'Editar plano' : 'Novo plano'}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Nome" className="sm:col-span-2"><Input value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} /></Field>
+        <Field label="Tipo"><Select value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value, duracaoDias: String(DIAS[e.target.value]) })}>{Object.keys(DIAS).map((t) => <option key={t}>{t}</option>)}</Select></Field>
+        <Field label="Duração (dias)"><Input type="number" value={f.duracaoDias} onChange={(e) => setF({ ...f, duracaoDias: e.target.value })} /></Field>
+        <Field label="Valor (R$)"><Input value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value })} placeholder="249,00" /></Field>
+        <Field label="Caução (R$)"><Input value={f.caucao} onChange={(e) => setF({ ...f, caucao: e.target.value })} /></Field>
+        <Field label="Franquia (km, vazio = livre)"><Input type="number" value={f.franquiaKm} onChange={(e) => setF({ ...f, franquiaKm: e.target.value })} /></Field>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.ativo} onChange={(e) => setF({ ...f, ativo: e.target.checked })} /> Ativo</label>
+      </div>
+      <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={onFechar}>Cancelar</Button><Button loading={acao.isPending} disabled={!f.nome || !f.valor} onClick={() => acao.mutate(undefined)}>Salvar</Button></div>
+    </Dialog>
+  );
+}
