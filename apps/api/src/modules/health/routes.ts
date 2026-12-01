@@ -23,25 +23,26 @@ export const healthRoutes: FastifyPluginAsyncZod = async (app) => {
       config: { rateLimit: false },
       schema: {
         tags: ['Saúde'],
-        summary: 'Saúde da API, banco e Redis',
+        summary: 'Saúde da API, banco, Redis e storage',
         response: {
-          200: z.object({ status: z.enum(['ok', 'degraded', 'down']), uptimeS: z.number(), checks: z.object({ api: check, database: check, redis: check }) }),
-          503: z.object({ status: z.enum(['ok', 'degraded', 'down']), uptimeS: z.number(), checks: z.object({ api: check, database: check, redis: check }) }),
+          200: z.object({ status: z.enum(['ok', 'degraded', 'down']), uptimeS: z.number(), checks: z.object({ api: check, database: check, redis: check, storage: check }) }),
+          503: z.object({ status: z.enum(['ok', 'degraded', 'down']), uptimeS: z.number(), checks: z.object({ api: check, database: check, redis: check, storage: check }) }),
         },
       },
     },
     async (_req, reply) => {
-      const [database, redis] = await Promise.all([
+      const [database, redis, storage] = await Promise.all([
         medir(() => app.prisma.$queryRaw`SELECT 1`),
         medir(async () => {
           if (app.redis.status === 'wait' || app.redis.status === 'end') await app.redis.connect();
           return app.redis.ping();
         }),
+        medir(() => app.storage.ping()),
       ]);
-      const status = database.status === 'down' ? 'down' : redis.status === 'down' ? 'degraded' : 'ok';
+      const status = database.status === 'down' ? 'down' : redis.status === 'down' || storage.status === 'down' ? 'degraded' : 'ok';
       return reply
         .status(status === 'down' ? 503 : 200)
-        .send({ status, uptimeS: Math.round(process.uptime()), checks: { api: { status: 'up' }, database, redis } });
+        .send({ status, uptimeS: Math.round(process.uptime()), checks: { api: { status: 'up' }, database, redis, storage } });
     },
   );
 };
