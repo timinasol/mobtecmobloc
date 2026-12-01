@@ -69,12 +69,23 @@ export const envSchema = z
     APP_URL: z.string().url().default('http://localhost:3000'),
     METRICS_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
 
+    /** Swagger em /docs (desligue em produção se a API for pública). */
+    DOCS_ENABLED: booleanish.default(true),
+
     /** Desliga o rate limit (testes). */
     RATE_LIMIT_DISABLED: booleanish.default(false),
   })
   .superRefine((env, ctx) => {
     if (env.PAYMENT_PROVIDER === 'pagarme' && !env.PAGARME_SECRET_KEY) {
       ctx.addIssue({ code: 'custom', path: ['PAGARME_SECRET_KEY'], message: 'Obrigatório quando PAYMENT_PROVIDER=pagarme' });
+    }
+    if (env.NODE_ENV === 'production') {
+      if (env.CORS_ORIGIN === '*') ctx.addIssue({ code: 'custom', path: ['CORS_ORIGIN'], message: 'Em produção defina as origens permitidas (painel)' });
+      if (env.JWT_SECRET.length < 32 || env.JWT_SECRET.startsWith('troque')) ctx.addIssue({ code: 'custom', path: ['JWT_SECRET'], message: 'Use um segredo forte (≥ 32 caracteres) em produção' });
+      if (env.TRACKER_WEBHOOK_SECRET.startsWith('troque')) ctx.addIssue({ code: 'custom', path: ['TRACKER_WEBHOOK_SECRET'], message: 'Troque o segredo padrão do webhook' });
+      if (env.PAYMENT_PROVIDER === 'pagarme' && !(env.PAGARME_WEBHOOK_USER && env.PAGARME_WEBHOOK_PASSWORD)) {
+        ctx.addIssue({ code: 'custom', path: ['PAGARME_WEBHOOK_USER'], message: 'Configure o Basic Auth do webhook da Pagar.me em produção' });
+      }
     }
     if (env.NODE_ENV === 'production' && !env.DOCUMENT_ENCRYPTION_KEY) {
       ctx.addIssue({ code: 'custom', path: ['DOCUMENT_ENCRYPTION_KEY'], message: 'Obrigatório em produção (LGPD)' });

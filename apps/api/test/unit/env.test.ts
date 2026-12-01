@@ -23,4 +23,10 @@ describe('validação de env', () => {
   it('rejeita segredos curtos', () => {
     expect(() => loadEnv({ ...base, JWT_SECRET: 'curto' })).toThrow(/JWT_SECRET/);
   });
+
+  it('endurece a configuração em produção', () => {
+    expect(() => loadEnv({ ...base, NODE_ENV: 'production' })).toThrow(/CORS_ORIGIN[\s\S]*DOCUMENT_ENCRYPTION_KEY/);
+    const ok = loadEnv({ ...base, NODE_ENV: 'production', CORS_ORIGIN: 'https://painel.mobloc.com.br', DOCUMENT_ENCRYPTION_KEY: Buffer.alloc(32).toString('base64') });
+    expect(ok.NODE_ENV).toBe('production');
+  });
 });

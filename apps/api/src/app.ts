@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
 import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import type { PrismaClient } from '@prisma/client';
@@ -72,6 +73,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
           },
     trustProxy: true,
     bodyLimit: 12 * 1024 * 1024,
+    // Correlação de logs: aceita o x-request-id do proxy/load balancer.
+    requestIdHeader: 'x-request-id',
+    genReqId: () => crypto.randomUUID(),
   }).withTypeProvider<ZodTypeProvider>();
 
   app.setValidatorCompiler(validatorCompiler);
@@ -85,10 +89,13 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
 
   await app.register(contextPlugin, { env, prisma, redis, tracker, payment, storage, events: opts.events, notificationTransports: opts.notificationTransports });
   await app.register(errorHandlerPlugin);
+  // Cabeçalhos de segurança (CSP desligada: a API só serve JSON e o Swagger UI usa scripts inline).
+  await app.register(helmet, { contentSecurityPolicy: false, crossOriginResourcePolicy: { policy: 'cross-origin' } });
   await app.register(cors, { origin: env.CORS_ORIGIN === '*' ? true : env.CORS_ORIGIN.split(',').map((s) => s.trim()), credentials: true });
   if (!env.RATE_LIMIT_DISABLED) await app.register(rateLimit, { max: 300, timeWindow: '1 minute' });
   await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
-  await app.register(swaggerPlugin);
+  // Em produção o Swagger pode ser desligado (DOCS_ENABLED=false).
+  if (env.DOCS_ENABLED) await app.register(swaggerPlugin);
   await app.register(authPlugin);
   await app.register(metricsPlugin);
   if (opts.realtime !== false) await app.register(realtimePlugin);

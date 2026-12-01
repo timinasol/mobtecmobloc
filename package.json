@@ -2,7 +2,9 @@
   "name": "mobloc",
   "private": true,
   "packageManager": "pnpm@10.28.0",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "turbo run dev --filter=@mobloc/api",
     "build": "turbo run build",
@@ -13,7 +15,11 @@
     "db:migrate": "pnpm --filter @mobloc/api db:migrate",
     "db:deploy": "pnpm --filter @mobloc/api db:deploy",
     "db:seed": "pnpm --filter @mobloc/api db:seed",
-    "db:studio": "pnpm --filter @mobloc/api db:studio"
+    "db:studio": "pnpm --filter @mobloc/api db:studio",
+    "dev:admin": "pnpm --filter @mobloc/admin dev",
+    "dev:mobile": "pnpm --filter @mobloc/mobile dev",
+    "dev:all": "turbo run dev --filter=@mobloc/api --filter=@mobloc/admin",
+    "worker": "pnpm --filter @mobloc/api worker"
   },
   "devDependencies": {
     "prettier": "^3.6.2",
@@ -21,6 +27,12 @@
     "typescript": "~5.9.3"
   },
   "pnpm": {
-    "onlyBuiltDependencies": ["@prisma/client", "@prisma/engines", "prisma", "esbuild", "bcrypt"]
+    "onlyBuiltDependencies": [
+      "@prisma/client",
+      "@prisma/engines",
+      "prisma",
+      "esbuild",
+      "bcrypt"
+    ]
   }
 }
