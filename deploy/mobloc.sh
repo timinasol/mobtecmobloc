@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Atalhos de operação da produção. Rode da raiz do repositório na VPS.
+#   ./deploy/mobloc.sh up            build, migrations e sobe tudo
+#   ./deploy/mobloc.sh update        git pull + up
+#   ./deploy/mobloc.sh admin         cria a empresa e o administrador (1ª vez)
+#   ./deploy/mobloc.sh status|logs [serviço]|restart [serviço]|down
+#   ./deploy/mobloc.sh backup        dump do banco + arquivos em ./backups
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ -f .env.prod ] || { echo "Falta o .env.prod (rode ./deploy/install.sh)"; exit 1; }
+dc() { docker compose --env-file .env.prod -f docker-compose.prod.yml "$@"; }
+
+case "${1:-}" in
+  up)      dc build && dc up -d && dc ps ;;
+  update)  git pull --ff-only && dc build && dc up -d && dc ps ;;
+  status)  dc ps ;;
+  logs)    dc logs -f --tail=200 "${@:2}" ;;
+  restart) dc restart "${@:2}" ;;
+  down)    dc down ;;
+  admin)
+    read -rp "CNPJ da empresa (só números): " CNPJ
+    read -rp "Nome do administrador: " NOME
+    read -rp "E-mail do administrador: " EMAIL
+    read -rsp "Senha (mín. 12 caracteres): " SENHA; echo
+    dc run --rm -e BOOTSTRAP_TENANT_CNPJ="$CNPJ" -e BOOTSTRAP_ADMIN_NOME="$NOME" \
+      -e BOOTSTRAP_ADMIN_EMAIL="$EMAIL" -e BOOTSTRAP_ADMIN_SENHA="$SENHA" \
+      -e BOOTSTRAP_TENANT_SLUG="$(grep -E '^TENANT_SLUG=' .env.prod | cut -d= -f2-)" \
+      api node dist/bootstrap.js ;;
+  backup)
+    mkdir -p backups; ts=$(date +%Y%m%d-%H%M%S)
+    dc exec -T postgres pg_dump -U mobloc -d mobloc -Fc > "backups/db-$ts.dump"
+    dc run --rm --no-deps -v "$PWD/backups:/backups" --entrypoint sh api -c "tar czf /backups/arquivos-$ts.tgz -C /data storage"
+    find backups -type f -mtime +14 -delete
+    echo "Backup em backups/ (db-$ts.dump, arquivos-$ts.tgz)" ;;
+  *) sed -n '2,8p' "$0"; exit 1 ;;
+esac

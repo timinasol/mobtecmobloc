@@ -41,7 +41,7 @@ modules/<modulo>/routes.ts      schema Zod (entrada/saída) + Swagger + guard de
 integrations/                   Ports & Adapters
   tracker/       TrackerService  → TraccarTrackerService | MockTrackerService     (TRACKER_PROVIDER)
   payment/       PaymentGateway  → PagarmeGateway | MockPaymentGateway            (PAYMENT_PROVIDER)
-  storage/       StorageService  → S3StorageService (MinIO/S3) | MemoryStorage    (STORAGE_PROVIDER)
+  storage/       StorageService  → S3StorageService | LocalStorage (disco) | Memory (STORAGE_PROVIDER)
   notification/  NotificationService (push Expo, e-mail, WhatsApp)               (NOTIFICATION_PROVIDER)
   signature/     SignatureProvider → ClicksignProvider | Mock | null (interno)   (SIGNATURE_PROVIDER)
 jobs/            TarefasAgendadas (funções idempotentes) + scheduler BullMQ; worker.ts = processo dedicado
@@ -130,7 +130,7 @@ Por tenant (`/admin/configuracoes`): tolerância, bloqueio automático, lembrete
 | `chamados:sla` | 15 min | avisa SLA estourado |
 
 ## 8. Operação
-- Produção: `docker-compose.prod.yml` (etapa `migrate` → `api` + `worker` + `admin`). API sem estado; escale horizontalmente (Socket.IO multi-instância exigirá o adapter Redis — ponto de extensão).
+- Produção: ver [`DEPLOY.md`](./DEPLOY.md) — `docker-compose.prod.yml` (Caddy HTTPS → `admin` + `api`; `migrate` → `api` + `worker`), `deploy/mobloc.sh`. API sem estado; escale horizontalmente (Socket.IO multi-instância exigirá o adapter Redis — ponto de extensão).
 - Observabilidade: logs pino com `x-request-id`; `/health` (banco, Redis, storage); `/metrics` Prometheus (Bearer `METRICS_TOKEN`).
 - Backup: `scripts/backup-postgres.sh` (pg_dump → S3 com retenção), agendar diariamente.
 - CI: `.github/workflows/ci.yml` roda as migrations em **PostGIS real**, testes e builds (API, painel, bundle Android).

@@ -1,21 +1,61 @@
-# Produção (exemplo). Use um Postgres/Redis gerenciados se preferir e ajuste as URLs.
-# Variáveis: crie um arquivo `.env.prod` a partir de apps/api/.env.example (NODE_ENV=production).
+# Produção numa VPS única: Caddy (HTTPS) → site/painel (Next.js) e API (Fastify) + worker,
+# PostGIS e Redis. Configuração em .env.prod (modelo: deploy/env.prod.example).
+#
+#   ./deploy/mobloc.sh up        # build + migrations + subir tudo
+#   ./deploy/mobloc.sh logs api  # acompanhar logs
 name: mobloc-prod
 
+x-api-env: &api-env
+  env_file: .env.prod
+  environment:
+    NODE_ENV: production
+    DATABASE_URL: postgresql://mobloc:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env.prod}@postgres:5432/mobloc?schema=public
+    REDIS_URL: redis://redis:6379
+    PUBLIC_API_URL: https://${API_DOMAIN:?defina API_DOMAIN no .env.prod}
+    APP_URL: https://${PAINEL_DOMAIN:?defina PAINEL_DOMAIN no .env.prod}
+    CORS_ORIGIN: https://${SITE_DOMAIN:?defina SITE_DOMAIN no .env.prod},https://${PAINEL_DOMAIN}
+    STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
+    STORAGE_LOCAL_DIR: /data/storage
+
 services:
+  caddy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN}
+      PAINEL_DOMAIN: ${PAINEL_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?defina ACME_EMAIL no .env.prod}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on: [api, admin]
+    restart: unless-stopped
+
   migrate:
     image: mobloc-api:latest
     build: { context: ., dockerfile: apps/api/Dockerfile }
-    env_file: .env.prod
+    <<: *api-env
     command: ["npx", "prisma", "migrate", "deploy"]
     depends_on: { postgres: { condition: service_healthy } }
     restart: "no"
 
   api:
     image: mobloc-api:latest
-    env_file: .env.prod
-    environment: { JOBS_IN_PROCESS: "false" }
-    ports: ["3333:3333"]
+    <<: *api-env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://mobloc:${POSTGRES_PASSWORD}@postgres:5432/mobloc?schema=public
+      REDIS_URL: redis://redis:6379
+      PUBLIC_API_URL: https://${API_DOMAIN}
+      APP_URL: https://${PAINEL_DOMAIN}
+      CORS_ORIGIN: https://${SITE_DOMAIN},https://${PAINEL_DOMAIN}
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
+      STORAGE_LOCAL_DIR: /data/storage
+      JOBS_IN_PROCESS: "false"
+    volumes: [storage:/data/storage]
+    expose: ["3333"]
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -23,8 +63,9 @@ services:
 
   worker:
     image: mobloc-api:latest
-    env_file: .env.prod
+    <<: *api-env
     command: ["node", "dist/worker.js"]
+    volumes: [storage:/data/storage]
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -35,13 +76,15 @@ services:
     build:
       context: .
       dockerfile: apps/admin/Dockerfile
-      args: { NEXT_PUBLIC_API_URL: "${PUBLIC_API_URL:-https://api.mobloc.com.br}" }
-    ports: ["3000:3000"]
+      args:
+        NEXT_PUBLIC_API_URL: https://${API_DOMAIN}
+        NEXT_PUBLIC_TENANT_SLUG: ${TENANT_SLUG:-mobloc}
+    expose: ["3000"]
     restart: unless-stopped
 
   postgres:
     image: postgis/postgis:16-3.4
-    environment: { POSTGRES_USER: mobloc, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}", POSTGRES_DB: mobloc }
+    environment: { POSTGRES_USER: mobloc, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}", POSTGRES_DB: mobloc }
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U mobloc -d mobloc"], interval: 5s, timeout: 5s, retries: 10 }
     restart: unless-stopped
@@ -56,3 +99,6 @@ services:
 volumes:
   pgdata:
   redisdata:
+  storage:
+  caddydata:
+  caddyconfig:

@@ -46,6 +46,7 @@ import { adminRoutes } from '@/modules/admin/routes';
 import { webhookRoutes } from '@/modules/webhooks/routes';
 import { webhookAssinaturaRoutes } from '@/modules/contratos/webhook';
 import { healthRoutes } from '@/modules/health/routes';
+import { arquivoRoutes } from '@/modules/arquivos/routes';
 import { publicRoutes } from '@/modules/public/routes';
 
 export interface BuildAppOptions {
@@ -109,6 +110,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(
     async (v1) => {
       await v1.register(publicRoutes, { prefix: '/public' });
+      await v1.register(arquivoRoutes, { prefix: '/arquivos' });
       await v1.register(authRoutes, { prefix: '/auth' });
       await v1.register(meRoutes, { prefix: '/me' });
       await v1.register(mePagamentoRoutes, { prefix: '/me' });

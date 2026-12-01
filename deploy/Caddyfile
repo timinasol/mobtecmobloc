@@ -1,0 +1,28 @@
+# Proxy reverso com HTTPS automático (Let's Encrypt).
+# Os domínios vêm do .env.prod (SITE_DOMAIN, PAINEL_DOMAIN, API_DOMAIN, ACME_EMAIL).
+{
+	email {$ACME_EMAIL}
+}
+
+# Site institucional
+{$SITE_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy admin:3000
+}
+
+# Plataforma de gestão (mesmo app Next.js; a raiz abre o painel)
+{$PAINEL_DOMAIN} {
+	encode zstd gzip
+	@raiz path /
+	redir @raiz /painel 302
+	reverse_proxy admin:3000
+}
+
+# API (REST, Socket.IO, webhooks do Traccar/Pagar.me/Clicksign)
+{$API_DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 15MB
+	}
+	reverse_proxy api:3333
+}

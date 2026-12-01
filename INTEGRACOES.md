@@ -161,7 +161,7 @@ Sem `real`, as notificações ficam registradas no banco (histórico no app) e n
 
 ## 5. Armazenamento (S3/MinIO)
 
-`STORAGE_PROVIDER=s3` + `S3_*` em produção (AWS S3, Cloudflare R2, Wasabi etc.). Em dev o padrão é `STORAGE_PROVIDER=memory`: a imagem `minio/minio` deixou de ser baixável no Docker Hub, então o serviço `minio` do `docker compose` ficou opcional (`--profile s3`, com uma imagem a que você tenha acesso).
+Na VPS o padrão é `STORAGE_PROVIDER=local` (disco, volume `storage`, links assinados em `/api/v1/arquivos`). Para escalar, `STORAGE_PROVIDER=s3` + `S3_*` (AWS S3, Cloudflare R2, Wasabi etc.). Em dev o padrão é `STORAGE_PROVIDER=memory`: a imagem `minio/minio` deixou de ser baixável no Docker Hub, então o serviço `minio` do `docker compose` ficou opcional (`--profile s3`, com uma imagem a que você tenha acesso).
 Gere `DOCUMENT_ENCRYPTION_KEY` com `openssl rand -base64 32` (obrigatório em produção — documentos do KYC são criptografados com AES-256-GCM).
 
 ---

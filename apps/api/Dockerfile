@@ -28,6 +28,8 @@ RUN apk add --no-cache openssl && addgroup -S mobloc && adduser -S mobloc -G mob
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build --chown=mobloc:mobloc /out ./
+# Arquivos do STORAGE_PROVIDER=local (montar um volume aqui).
+RUN mkdir -p /data/storage && chown -R mobloc:mobloc /data
 USER mobloc
 EXPOSE 3333
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD wget -qO- http://127.0.0.1:3333/health || exit 1

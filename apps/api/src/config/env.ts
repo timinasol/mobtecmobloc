@@ -60,7 +60,11 @@ export const envSchema = z
     CLICKSIGN_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
 
     // ─── Armazenamento ───
-    STORAGE_PROVIDER: z.enum(['s3', 'memory']).default('s3'),
+    STORAGE_PROVIDER: z.enum(['s3', 'local', 'memory']).default('s3'),
+    /** Diretório dos arquivos quando STORAGE_PROVIDER=local (volume Docker em produção). */
+    STORAGE_LOCAL_DIR: z.string().default('./storage'),
+    /** URL pública da API (links de download do armazenamento local). */
+    PUBLIC_API_URL: z.string().url().default('http://localhost:3333'),
     S3_FORCE_PATH_STYLE: booleanish.default(true),
     S3_PUBLIC_URL: z.preprocess(emptyToUndefined, z.string().url().optional()),
     /** 32 bytes em base64 — criptografia AES-256-GCM dos documentos pessoais (LGPD). */
@@ -103,6 +107,9 @@ export const envSchema = z
       if (env.PAYMENT_PROVIDER === 'pagarme' && !(env.PAGARME_WEBHOOK_USER && env.PAGARME_WEBHOOK_PASSWORD)) {
         ctx.addIssue({ code: 'custom', path: ['PAGARME_WEBHOOK_USER'], message: 'Configure o Basic Auth do webhook da Pagar.me em produção' });
       }
+    }
+    if (env.NODE_ENV === 'production' && env.STORAGE_PROVIDER === 'memory') {
+      ctx.addIssue({ code: 'custom', path: ['STORAGE_PROVIDER'], message: 'Em produção use local ou s3 (memory perde os arquivos ao reiniciar)' });
     }
     if (env.NODE_ENV === 'production' && !env.DOCUMENT_ENCRYPTION_KEY) {
       ctx.addIssue({ code: 'custom', path: ['DOCUMENT_ENCRYPTION_KEY'], message: 'Obrigatório em produção (LGPD)' });
