@@ -28,7 +28,8 @@ async function main() {
 
   const tenant = await prisma.tenant.upsert({
     where: { cnpj: '12345678000190' },
-    update: {},
+    // Bancos criados antes da migration 2 têm slug = id (backfill): garante o slug público.
+    update: { slug: 'mobloc' },
     create: { nome: 'Mobloc Locação de Motos Elétricas', cnpj: '12345678000190', slug: 'mobloc', configuracoes: TENANT_CONFIG_PADRAO },
   });
 
@@ -89,7 +90,7 @@ async function main() {
     },
   });
 
-  const ponto = await prisma.pontoRetirada.upsert({
+  const pontoCentro = await prisma.pontoRetirada.upsert({
     where: { id: 'seed-ponto-centro' },
     update: {},
     create: { id: 'seed-ponto-centro', tenantId: tenant.id, nome: 'Pátio Centro', endereco: 'Av. Afonso Pena, 1000 — Centro, Uberlândia/MG', lat: -18.9186, lng: -48.2772, telefone: '3432100000', horario: 'Seg–Sáb 8h–18h' },
@@ -143,7 +144,7 @@ async function main() {
         hodometroKm: 120 * (i + 1),
         autonomiaKm: m.modelo === 'Urban 2000' ? 70 : 100,
         potenciaW: m.modelo === 'Urban 2000' ? 2000 : 3000,
-        pontoRetiradaId: ponto.id,
+        pontoRetiradaId: pontoCentro.id,
         valorDiariaRefCentavos: 3990,
       },
     });
