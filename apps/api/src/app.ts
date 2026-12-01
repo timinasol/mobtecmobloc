@@ -8,14 +8,39 @@ import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fas
 import type { Env } from '@/config/env';
 import { createPrismaClient } from '@/lib/prisma';
 import { createRedis } from '@/lib/redis';
+import type { EventBus } from '@/lib/events';
 import { createTrackerService, type TrackerService } from '@/integrations/tracker';
+import { createPaymentGateway, type PaymentGateway } from '@/integrations/payment';
+import { createStorageService, type StorageService } from '@/integrations/storage';
+import type { NotificationTransports } from '@/integrations/notification';
 import contextPlugin from '@/plugins/context';
 import errorHandlerPlugin from '@/plugins/error-handler';
 import authPlugin from '@/plugins/auth';
 import swaggerPlugin from '@/plugins/swagger';
+import realtimePlugin from '@/plugins/realtime';
+import metricsPlugin from '@/plugins/metrics';
 import { authRoutes } from '@/modules/auth/routes';
+import { usuarioRoutes } from '@/modules/usuarios/routes';
+import { clienteRoutes } from '@/modules/clientes/routes';
+import { meRoutes } from '@/modules/me/routes';
+import { planoRoutes } from '@/modules/planos/routes';
 import { motoRoutes } from '@/modules/motos/routes';
-import { locacaoRoutes } from '@/modules/locacoes/routes';
+import { locacaoRoutes, meLocacaoRoutes } from '@/modules/locacoes/routes';
+import { pagamentoRoutes, mePagamentoRoutes, webhookPagamentoRoutes } from '@/modules/pagamentos/routes';
+import { contratoRoutes, meContratoRoutes } from '@/modules/contratos/routes';
+import { reservaRoutes, meReservaRoutes } from '@/modules/reservas/routes';
+import { vistoriaRoutes } from '@/modules/vistorias/routes';
+import { uploadRoutes } from '@/modules/uploads/routes';
+import { geofenceRoutes } from '@/modules/geofences/routes';
+import { alertaRoutes } from '@/modules/alertas/routes';
+import { rastreamentoRoutes } from '@/modules/rastreamento/routes';
+import { manutencaoRoutes } from '@/modules/manutencoes/routes';
+import { sinistroRoutes } from '@/modules/sinistros/routes';
+import { pontoRoutes } from '@/modules/pontos/routes';
+import { suporteRoutes, meSuporteRoutes } from '@/modules/suporte/routes';
+import { dashboardRoutes } from '@/modules/dashboard/routes';
+import { relatorioRoutes } from '@/modules/relatorios/routes';
+import { adminRoutes } from '@/modules/admin/routes';
 import { webhookRoutes } from '@/modules/webhooks/routes';
 import { healthRoutes } from '@/modules/health/routes';
 
@@ -24,7 +49,13 @@ export interface BuildAppOptions {
   prisma?: PrismaClient;
   redis?: Redis;
   tracker?: TrackerService;
+  payment?: PaymentGateway;
+  storage?: StorageService;
+  events?: EventBus;
+  notificationTransports?: NotificationTransports;
   logger?: boolean;
+  /** Socket.IO (desligado nos testes de rota). */
+  realtime?: boolean;
 }
 
 export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> {
@@ -39,7 +70,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
             ...(env.NODE_ENV === 'development' ? { transport: { target: 'pino-pretty', options: { translateTime: 'SYS:HH:MM:ss' } } } : {}),
           },
     trustProxy: true,
-    bodyLimit: 2 * 1024 * 1024,
+    bodyLimit: 12 * 1024 * 1024,
   }).withTypeProvider<ZodTypeProvider>();
 
   app.setValidatorCompiler(validatorCompiler);
@@ -48,27 +79,51 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   const prisma = opts.prisma ?? createPrismaClient(env.DATABASE_URL);
   const redis = opts.redis ?? createRedis(env.REDIS_URL);
   const tracker = opts.tracker ?? createTrackerService(env);
+  const payment = opts.payment ?? createPaymentGateway(env);
+  const storage = opts.storage ?? createStorageService(env);
 
-  await app.register(contextPlugin, { env, prisma, redis, tracker });
+  await app.register(contextPlugin, { env, prisma, redis, tracker, payment, storage, events: opts.events, notificationTransports: opts.notificationTransports });
   await app.register(errorHandlerPlugin);
-  await app.register(cors, {
-    origin: env.CORS_ORIGIN === '*' ? true : env.CORS_ORIGIN.split(',').map((s) => s.trim()),
-    credentials: true,
-  });
-  if (!env.RATE_LIMIT_DISABLED) {
-    await app.register(rateLimit, { max: 300, timeWindow: '1 minute' });
-  }
-  await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024 } });
+  await app.register(cors, { origin: env.CORS_ORIGIN === '*' ? true : env.CORS_ORIGIN.split(',').map((s) => s.trim()), credentials: true });
+  if (!env.RATE_LIMIT_DISABLED) await app.register(rateLimit, { max: 300, timeWindow: '1 minute' });
+  await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
   await app.register(swaggerPlugin);
   await app.register(authPlugin);
+  await app.register(metricsPlugin);
+  if (opts.realtime !== false) await app.register(realtimePlugin);
 
   await app.register(healthRoutes);
   await app.register(
     async (v1) => {
       await v1.register(authRoutes, { prefix: '/auth' });
+      await v1.register(meRoutes, { prefix: '/me' });
+      await v1.register(mePagamentoRoutes, { prefix: '/me' });
+      await v1.register(meContratoRoutes, { prefix: '/me' });
+      await v1.register(meReservaRoutes, { prefix: '/me' });
+      await v1.register(meSuporteRoutes, { prefix: '/me' });
+      await v1.register(meLocacaoRoutes, { prefix: '/me' });
+      await v1.register(usuarioRoutes, { prefix: '/usuarios' });
+      await v1.register(clienteRoutes, { prefix: '/clientes' });
+      await v1.register(planoRoutes, { prefix: '/planos' });
       await v1.register(motoRoutes, { prefix: '/motos' });
       await v1.register(locacaoRoutes, { prefix: '/locacoes' });
+      await v1.register(pagamentoRoutes, { prefix: '/pagamentos' });
+      await v1.register(contratoRoutes, { prefix: '/contratos' });
+      await v1.register(reservaRoutes, { prefix: '/reservas' });
+      await v1.register(vistoriaRoutes, { prefix: '/vistorias' });
+      await v1.register(uploadRoutes, { prefix: '/uploads' });
+      await v1.register(geofenceRoutes, { prefix: '/geofences' });
+      await v1.register(alertaRoutes, { prefix: '/alertas' });
+      await v1.register(rastreamentoRoutes, { prefix: '/rastreamento' });
+      await v1.register(manutencaoRoutes, { prefix: '/manutencoes' });
+      await v1.register(sinistroRoutes, { prefix: '/sinistros' });
+      await v1.register(pontoRoutes, { prefix: '/pontos' });
+      await v1.register(suporteRoutes, { prefix: '/atendimento' });
+      await v1.register(dashboardRoutes, { prefix: '/dashboard' });
+      await v1.register(relatorioRoutes, { prefix: '/relatorios' });
+      await v1.register(adminRoutes, { prefix: '/admin' });
       await v1.register(webhookRoutes, { prefix: '/webhooks' });
+      await v1.register(webhookPagamentoRoutes, { prefix: '/webhooks' });
     },
     { prefix: '/api/v1' },
   );
