@@ -1,0 +1,41 @@
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { FlatList, Image, Pressable, Text, View } from 'react-native';
+import { Card, Carregando, Campo, Tela, Titulo, Vazio, s } from '@/components/ui';
+import { useGet } from '@/lib/hooks';
+import { brl, cores } from '@/lib/theme';
+
+export interface MotoDisponivel { id: string; modelo: string; marca: string; cor: string; ano: number; autonomiaKm: number | null; potenciaW: number | null; bateriaAtual: number | null; valorDiariaRefCentavos: number | null; fotos: Array<{ url?: string }>; pontoRetirada: { nome: string; endereco: string } | null }
+
+export default function Motos() {
+  const [busca, setBusca] = useState('');
+  const { data, isLoading } = useGet<MotoDisponivel[]>('/me/motos-disponiveis', { modelo: busca || undefined });
+  return (
+    <Tela scroll={false}>
+      <Titulo sub="Escolha, reserve ou alugue agora">Motos disponíveis</Titulo>
+      <Campo rotulo="Buscar modelo" value={busca} onChangeText={setBusca} placeholder="Ex.: Volt" />
+      {isLoading ? <Carregando /> : (
+        <FlatList
+          data={data}
+          keyExtractor={(m) => m.id}
+          ListEmptyComponent={<Vazio texto="Nenhuma moto disponível agora." />}
+          renderItem={({ item: m }) => (
+            <Pressable onPress={() => router.push({ pathname: '/(app)/moto/[id]', params: { id: m.id, json: JSON.stringify(m) } })}>
+              <Card style={{ flexDirection: 'row', gap: 14 }}>
+                <View style={{ width: 84, height: 84, borderRadius: 12, backgroundColor: cores.bg, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+                  {m.fotos[0]?.url ? <Image source={{ uri: m.fotos[0].url }} style={{ width: 84, height: 84 }} /> : <Text style={{ fontSize: 34 }}>🛵</Text>}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.valor}>{m.marca} {m.modelo}</Text>
+                  <Text style={s.sub}>{m.cor} · {m.ano}{m.autonomiaKm ? ` · ${m.autonomiaKm} km` : ''}</Text>
+                  <Text style={s.sub}>⚡ {m.bateriaAtual ?? '—'}% {m.pontoRetirada ? `· ${m.pontoRetirada.nome}` : ''}</Text>
+                  {!!m.valorDiariaRefCentavos && <Text style={[s.valor, { color: cores.azul, marginTop: 4 }]}>a partir de {brl(m.valorDiariaRefCentavos)}/dia</Text>}
+                </View>
+              </Card>
+            </Pressable>
+          )}
+        />
+      )}
+    </Tela>
+  );
+}

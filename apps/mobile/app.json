@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "Mobloc",
+    "slug": "mobloc",
+    "scheme": "mobloc",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": { "image": "./assets/splash.png", "resizeMode": "contain", "backgroundColor": "#F7F7F7" },
+    "ios": {
+      "bundleIdentifier": "br.com.mobloc.app",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSCameraUsageDescription": "Usamos a câmera para a selfie do cadastro, fotos de documentos e chamados de suporte.",
+        "NSPhotoLibraryUsageDescription": "Usamos suas fotos para anexar documentos e imagens aos chamados.",
+        "NSLocationWhenInUseUsageDescription": "Sua localização é enviada junto com chamados de suporte e registrada na assinatura do contrato.",
+        "NSFaceIDUsageDescription": "Use o Face ID para entrar no app com segurança."
+      }
+    },
+    "android": {
+      "package": "br.com.mobloc.app",
+      "adaptiveIcon": { "foregroundImage": "./assets/adaptive-icon.png", "backgroundColor": "#FFFFFF" },
+      "permissions": ["CAMERA", "ACCESS_FINE_LOCATION", "USE_BIOMETRIC", "POST_NOTIFICATIONS"]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-local-authentication",
+      ["expo-notifications", { "color": "#2E66A5" }],
+      ["expo-location", { "locationWhenInUsePermission": "Sua localização é enviada junto com chamados de suporte." }],
+      ["expo-image-picker", { "cameraPermission": "Usamos a câmera para selfie, documentos e fotos de chamados." }]
+    ],
+    "experiments": { "typedRoutes": false },
+    "extra": {
+      "apiUrl": "http://localhost:3333",
+      "tenantSlug": "mobloc",
+      "eas": { "projectId": "TODO-preencher-apos-eas-init" }
+    }
+  }
+}
