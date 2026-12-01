@@ -5,20 +5,37 @@ import { buildApp } from '@/app';
 import { loadEnv } from '@/config/env';
 import { createPrismaClient } from '@/lib/prisma';
 import { MockTrackerService } from '@/integrations/tracker';
+import { MockPaymentGateway } from '@/integrations/payment';
+import { MemoryStorageService } from '@/integrations/storage';
+import { EventBus } from '@/lib/events';
+import type { NotificationTransports } from '@/integrations/notification';
 
 export interface TestContext {
   app: FastifyInstance;
   prisma: PrismaClient;
   tracker: MockTrackerService;
+  payment: MockPaymentGateway;
+  storage: MemoryStorageService;
+  events: EventBus;
+  enviados: Array<{ canal: string; destino: string; titulo: string }>;
 }
 
 export async function createTestContext(): Promise<TestContext> {
   const env = loadEnv();
   const prisma = createPrismaClient(env.DATABASE_URL, []);
   const tracker = new MockTrackerService();
-  const app = await buildApp({ env, prisma, tracker, logger: false });
+  const payment = new MockPaymentGateway();
+  const storage = new MemoryStorageService();
+  const events = new EventBus();
+  const enviados: TestContext['enviados'] = [];
+  const notificationTransports: NotificationTransports = {
+    push: async (destino, titulo) => void enviados.push({ canal: 'PUSH', destino, titulo }),
+    email: async (destino, titulo) => void enviados.push({ canal: 'EMAIL', destino, titulo }),
+    whatsapp: async (destino, titulo) => void enviados.push({ canal: 'WHATSAPP', destino, titulo }),
+  };
+  const app = await buildApp({ env, prisma, tracker, payment, storage, events, notificationTransports, logger: false, realtime: false });
   await app.ready();
-  return { app, prisma, tracker };
+  return { app, prisma, tracker, payment, storage, events, enviados };
 }
 
 export async function closeTestContext(ctx: TestContext) {
@@ -27,6 +44,25 @@ export async function closeTestContext(ctx: TestContext) {
 }
 
 const TABELAS = [
+  'eventos_gateway',
+  'notificacoes',
+  'mensagens_chat',
+  'chamados_suporte',
+  'sinistros',
+  'manutencoes',
+  'alertas',
+  'eventos_geofence',
+  'moto_geofence_estado',
+  'geofences',
+  'avarias',
+  'assinaturas_contrato',
+  'contratos',
+  'contrato_templates',
+  'reservas',
+  'cartoes_salvos',
+  'documentos',
+  'cliente_profiles',
+  'pontos_retirada',
   'audit_logs',
   'comandos_rastreador',
   'logs_rastreamento',
@@ -60,13 +96,16 @@ export async function seedBase(ctx: TestContext, nome = 'Mobloc Teste') {
   const { prisma, app } = ctx;
   const n = next();
   const tenant = await prisma.tenant.create({
-    data: { nome, cnpj: String(10_000_000_000_000 + n), configuracoes: { rastreadorOnlineHoras: 24, bateriaMinima: 20 } },
+    data: { nome, cnpj: String(10_000_000_000_000 + n), slug: `tenant-${n}`, configuracoes: { rastreadorOnlineHoras: 24, bateriaMinima: 20 } },
   });
   const admin = await prisma.user.create({
     data: { tenantId: tenant.id, nome: 'Admin', email: `admin${n}@teste.com`, senhaHash: 'x', role: Role.ADMIN },
   });
   const cliente = await prisma.user.create({
-    data: { tenantId: tenant.id, nome: 'Cliente', email: `cliente${n}@teste.com`, cpf: String(n).padStart(11, '0'), senhaHash: 'x', role: Role.CLIENTE },
+    data: { tenantId: tenant.id, nome: 'Cliente', email: `cliente${n}@teste.com`, cpf: String(n).padStart(11, '0'), senhaHash: 'x', role: Role.CLIENTE, telefone: '34999998888', expoPushToken: 'ExponentPushToken[teste]' },
+  });
+  await prisma.clienteProfile.create({
+    data: { tenantId: tenant.id, userId: cliente.id, statusKyc: 'APROVADO', logradouro: 'Av. Rondon Pacheco', numero: '100', bairro: 'Centro', cidade: 'Uberlândia', uf: 'MG', cep: '38400000' },
   });
   const plano = await prisma.plano.create({
     data: { tenantId: tenant.id, nome: 'Semanal', tipo: 'SEMANAL', duracaoDias: 7, valorCentavos: 24900, caucaoCentavos: 30000 },
@@ -107,3 +146,30 @@ export async function criarMoto(
 }
 
 export const auth = (token: string) => ({ authorization: `Bearer ${token}` });
+
+/** PNG 1×1 válido (assinatura/selfie nos testes). */
+export const PNG_B64 =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+
+/** Corpo multipart/form-data com um arquivo no campo `file`. */
+export function multipart(conteudo: Buffer, contentType = 'image/png', nome = 'foto.png') {
+  const boundary = '----mobloc' + Math.random().toString(16).slice(2);
+  const payload = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${nome}"\r\nContent-Type: ${contentType}\r\n\r\n`),
+    conteudo,
+    Buffer.from(`\r\n--${boundary}--\r\n`),
+  ]);
+  return { payload, headers: { 'content-type': `multipart/form-data; boundary=${boundary}` } };
+}
+
+export const PNG_BUF = Buffer.from(PNG_B64.split(',')[1]!, 'base64');
+
+export async function uploadFoto(ctx: TestContext, token: string, pasta = 'vistorias') {
+  const mp = multipart(PNG_BUF);
+  const res = await ctx.app.inject({ method: 'POST', url: `/api/v1/uploads?pasta=${pasta}`, headers: { ...auth(token), ...mp.headers }, payload: mp.payload });
+  if (res.statusCode !== 201) throw new Error(`upload falhou: ${res.body}`);
+  return res.json().storageKey as string;
+}
+
+export const CHECKLIST_OK = ['PNEUS', 'FREIOS', 'FAROIS', 'RETROVISORES', 'CARENAGEM', 'BATERIA', 'CARREGADOR', 'CHAVE', 'ACESSORIOS'].map((item) => ({ item, ok: true }));
+export const POSICOES = ['FRENTE', 'TRASEIRA', 'LATERAL_ESQUERDA', 'LATERAL_DIREITA', 'PAINEL', 'CHASSI'];
