@@ -1,0 +1,170 @@
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import {
+  baixaManualSchema,
+  cobrarSchema,
+  estornoSchema,
+  idParamSchema,
+  pagamentoAvulsoSchema,
+  pagamentoListQuerySchema,
+  pagamentoResponseSchema,
+  Role,
+  ROLES_INTERNOS,
+} from '@mobloc/shared';
+import { requestContext } from '@/lib/request-context';
+import { erros, security } from '@/lib/route-schemas';
+import { buildMeta, toSkipTake } from '@/lib/pagination';
+import { NotFoundError, UnauthorizedError } from '@/lib/errors';
+import { registrarAuditoria } from '@/modules/audit/audit.service';
+import { BloqueioService } from '@/modules/rastreamento/bloqueio.service';
+import { PagamentoService } from './service';
+
+export function criarPagamentoService(app: Parameters<FastifyPluginAsyncZod>[0]) {
+  return new PagamentoService({
+    prisma: app.prisma,
+    gateway: app.payment,
+    notifier: app.notifier,
+    events: app.events,
+    log: app.log,
+    bloqueio: new BloqueioService(app.prisma, app.tracker, app.log, { blockMaxSpeedKmh: app.env.BLOCK_MAX_SPEED_KMH, notifier: app.notifier, events: app.events }),
+  });
+}
+
+/** Financeiro (painel) e pagamentos do próprio cliente (app). */
+export const pagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
+  const tags = ['Financeiro'];
+  const service = criarPagamentoService(app);
+  const financeiro = app.requireRole(Role.ADMIN, Role.FINANCEIRO);
+  const ler = app.requireRole(...ROLES_INTERNOS);
+
+  app.get('/config-publica', { preHandler: app.authenticate, schema: { tags, summary: 'Chave pública do gateway (tokenização de cartão no app/painel)', security } }, async () => ({
+    provider: app.payment.provider,
+    publicKey: app.env.PAGARME_PUBLIC_KEY ?? null,
+  }));
+
+  app.get('/', { preHandler: ler, schema: { tags, summary: 'Listar pagamentos (faturas)', security, querystring: pagamentoListQuerySchema } }, async (req) => {
+    const { db, tenantId } = requestContext(req);
+    const q = req.query;
+    const where = {
+      tenantId,
+      ...(q.status ? { status: q.status } : {}),
+      ...(q.tipo ? { tipo: q.tipo } : {}),
+      ...(q.locacaoId ? { locacaoId: q.locacaoId } : {}),
+      ...(q.clienteId ? { locacao: { clienteId: q.clienteId } } : {}),
+      ...(q.vencimentoDe || q.vencimentoAte ? { vencimento: { ...(q.vencimentoDe ? { gte: q.vencimentoDe } : {}), ...(q.vencimentoAte ? { lte: q.vencimentoAte } : {}) } } : {}),
+    };
+    const [data, total, somas] = await Promise.all([
+      db.pagamento.findMany({
+        where,
+        orderBy: { vencimento: 'desc' },
+        include: { locacao: { select: { id: true, cliente: { select: { id: true, nome: true } }, moto: { select: { chassi: true, modelo: true } } } } },
+        omit: { gatewayPayload: true },
+        ...toSkipTake(q),
+      }),
+      db.pagamento.count({ where }),
+      db.pagamento.groupBy({ by: ['status'], where, _sum: { valorCentavos: true } }),
+    ]);
+    return { data, meta: buildMeta(q, total), totais: Object.fromEntries(somas.map((s) => [s.status, s._sum.valorCentavos ?? 0])) };
+  });
+
+  app.post('/', { preHandler: financeiro, schema: { tags, summary: 'Lançar cobrança avulsa (multa, avaria, outro)', security, body: pagamentoAvulsoSchema, response: { 201: pagamentoResponseSchema, ...erros } } }, async (req, reply) => {
+    const ctx = requestContext(req);
+    const loc = await ctx.db.locacao.findFirst({ where: { id: req.body.locacaoId, tenantId: ctx.tenantId } });
+    if (!loc) throw new NotFoundError('Locação');
+    const p = await ctx.db.pagamento.create({ data: { ...req.body, tenantId: ctx.tenantId, status: 'PENDENTE' } });
+    await registrarAuditoria(ctx.db, ctx.audit, { acao: 'COBRANCA_AVULSA_LANCADA', entidade: 'Pagamento', entidadeId: p.id, depois: p });
+    return reply.status(201).send(p);
+  });
+
+  app.post('/:id/cobrar', { preHandler: app.requireRole(Role.ADMIN, Role.FINANCEIRO, Role.ATENDIMENTO, Role.CLIENTE), schema: { tags, summary: 'Gerar cobrança PIX / boleto / cartão no gateway', security, params: idParamSchema, body: cobrarSchema, response: { 200: pagamentoResponseSchema, ...erros, 502: erros[400] } } }, async (req) => {
+    const ctx = requestContext(req);
+    return service.cobrar(ctx.tenantId, req.params.id, req.body, { userId: ctx.userId, role: ctx.role }, ctx.audit);
+  });
+
+  app.post('/:id/baixa-manual', { preHandler: financeiro, schema: { tags, summary: 'Baixa manual (dinheiro, transferência...) — auditada', security, params: idParamSchema, body: baixaManualSchema, response: { 200: pagamentoResponseSchema, ...erros } } }, async (req) => {
+    const ctx = requestContext(req);
+    return service.baixaManual(ctx.tenantId, req.params.id, req.body, ctx.userId);
+  });
+
+  app.post('/:id/estorno', { preHandler: financeiro, schema: { tags, summary: 'Estornar (pago) ou cancelar (pendente) — auditado', security, params: idParamSchema, body: estornoSchema, response: { 200: pagamentoResponseSchema, ...erros, 502: erros[400] } } }, async (req) => {
+    const ctx = requestContext(req);
+    return service.estornar(ctx.tenantId, req.params.id, req.body, ctx.audit);
+  });
+
+  app.post('/conciliar', { preHandler: financeiro, schema: { tags, summary: 'Conciliar pendentes consultando o gateway', security } }, async (req) => service.conciliar(req.user.tenantId));
+
+  app.get('/exportar', { preHandler: financeiro, schema: { tags, summary: 'Exportar recebíveis (CSV para ERP)', security, querystring: pagamentoListQuerySchema.omit({ page: true, pageSize: true }) } }, async (req, reply) => {
+    const { db, tenantId } = requestContext(req);
+    const linhas = await db.pagamento.findMany({
+      where: { tenantId, ...(req.query.status ? { status: req.query.status } : {}) },
+      include: { locacao: { select: { cliente: { select: { nome: true, cpf: true } }, moto: { select: { chassi: true } } } } },
+      orderBy: { vencimento: 'asc' },
+      take: 50_000,
+    });
+    const csv = [
+      'id;tipo;status;metodo;valor;valor_pago;vencimento;pago_em;cliente;cpf;chassi;gateway_charge',
+      ...linhas.map((p) =>
+        [p.id, p.tipo, p.status, p.metodo, (p.valorCentavos / 100).toFixed(2), p.valorPagoCentavos ? (p.valorPagoCentavos / 100).toFixed(2) : '', p.vencimento.toISOString(), p.pagoEm?.toISOString() ?? '', p.locacao?.cliente.nome ?? '', p.locacao?.cliente.cpf ?? '', p.locacao?.moto.chassi ?? '', p.gatewayChargeId ?? ''].join(';'),
+      ),
+    ].join('\n');
+    return reply.type('text/csv; charset=utf-8').header('Content-Disposition', 'attachment; filename="recebiveis.csv"').send(csv);
+  });
+};
+
+/** Pagamentos e cartões no app do cliente. */
+export const mePagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
+  const tags = ['App do cliente'];
+  const service = criarPagamentoService(app);
+  const cliente = app.requireRole(Role.CLIENTE);
+
+  app.get('/pagamentos', { preHandler: cliente, schema: { tags, summary: 'Minhas faturas (abertas e pagas)', security, querystring: z.object({ status: z.enum(['abertos', 'pagos', 'todos']).default('todos') }) } }, async (req) => {
+    const { db, userId, tenantId } = requestContext(req);
+    const status = req.query.status === 'abertos' ? { in: ['PENDENTE', 'ATRASADO'] as const } : req.query.status === 'pagos' ? { in: ['PAGO'] as const } : undefined;
+    return db.pagamento.findMany({
+      where: { tenantId, OR: [{ locacao: { clienteId: userId } }, { reserva: { clienteId: userId } }], ...(status ? { status: { in: [...status.in] } } : {}) },
+      orderBy: { vencimento: 'desc' },
+      omit: { gatewayPayload: true, baixaManualPorId: true },
+    });
+  });
+
+  app.get('/cartoes', { preHandler: cliente, schema: { tags, summary: 'Cartões salvos (tokenizados no gateway)', security } }, async (req) => {
+    const { db, userId, tenantId } = requestContext(req);
+    return db.cartaoSalvo.findMany({ where: { userId, tenantId, deletedAt: null }, select: { id: true, bandeira: true, ultimos4: true, validadeMes: true, validadeAno: true, principal: true } });
+  });
+
+  app.post('/cartoes', { preHandler: cliente, schema: { tags, summary: 'Salvar cartão (envie o cardToken gerado com a chave pública)', security, body: z.object({ cardToken: z.string().min(5) }) } }, async (req, reply) => {
+    const ctx = requestContext(req);
+    const c = await service.salvarCartao(ctx.tenantId, ctx.userId, req.body.cardToken);
+    return reply.status(201).send({ id: c.id, bandeira: c.bandeira, ultimos4: c.ultimos4, principal: c.principal });
+  });
+
+  app.delete('/cartoes/:id', { preHandler: cliente, schema: { tags, summary: 'Remover cartão', security, params: idParamSchema } }, async (req, reply) => {
+    const ctx = requestContext(req);
+    await service.removerCartao(ctx.tenantId, ctx.userId, req.params.id);
+    return reply.status(204).send();
+  });
+};
+
+/** Webhook do gateway de pagamento (Pagar.me). */
+export const webhookPagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
+  const service = criarPagamentoService(app);
+  app.post(
+    '/pagamentos',
+    {
+      config: { rateLimit: { max: 1000, timeWindow: '1 minute' } },
+      schema: {
+        tags: ['Webhooks'],
+        summary: 'Eventos do gateway de pagamento (Pagar.me: charge.paid, charge.refunded, ...)',
+        description: 'Configure no Dashboard Pagar.me → Webhooks a URL `https://<api>/api/v1/webhooks/pagamentos` com Basic Auth (PAGARME_WEBHOOK_USER/PASSWORD). Idempotente pelo `id` do evento.',
+        body: z.unknown(),
+        response: { 200: z.object({ resultado: z.string() }) },
+      },
+    },
+    async (req) => {
+      if (!app.payment.validarWebhook(req.headers)) throw new UnauthorizedError('Webhook não autenticado', 'INVALID_WEBHOOK_AUTH');
+      const evento = app.payment.normalizarWebhook(req.body);
+      if (!evento) return { resultado: 'IGNORADO' };
+      return { resultado: await service.processarWebhook(evento) };
+    },
+  );
+};
