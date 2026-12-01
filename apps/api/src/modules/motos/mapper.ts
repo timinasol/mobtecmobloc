@@ -23,6 +23,13 @@ export function toMotoResponse(m: Moto): MotoResponse {
     ultimaComunicacaoEm: m.ultimaComunicacaoEm,
     bloqueada: m.bloqueada,
     hodometroKm: m.hodometroKm,
+    autonomiaKm: m.autonomiaKm,
+    potenciaW: m.potenciaW,
+    numeroSerieBateria: m.numeroSerieBateria,
+    modeloBateria: m.modeloBateria,
+    pontoRetiradaId: m.pontoRetiradaId,
+    valorDiariaRefCentavos: m.valorDiariaRefCentavos,
+    fotos: Array.isArray(m.fotos) ? (m.fotos as Array<{ storageKey: string; legenda?: string }>) : [],
     createdAt: m.createdAt,
     updatedAt: m.updatedAt,
   };

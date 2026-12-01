@@ -1,4 +1,4 @@
-import type { Prisma, StatusMoto, StatusComando, TipoComando, OrigemComando } from '@prisma/client';
+import type { Prisma, StatusMoto } from '@prisma/client';
 import type { MotoListQuery } from '@mobloc/shared';
 import type { TenantTx } from '@/lib/prisma';
 import { toSkipTake } from '@/lib/pagination';
@@ -24,6 +24,7 @@ export class MotoRepository {
       ...(q.status ? { status: q.status } : {}),
       ...(q.modelo ? { modelo: { contains: q.modelo, mode: 'insensitive' } } : {}),
       ...(q.cor ? { cor: { contains: q.cor, mode: 'insensitive' } } : {}),
+      ...(q.pontoRetiradaId ? { pontoRetiradaId: q.pontoRetiradaId } : {}),
       ...(q.busca
         ? {
             OR: [
@@ -56,24 +57,5 @@ export class MotoRepository {
   async compareAndSetStatus(id: string, de: StatusMoto, para: StatusMoto): Promise<boolean> {
     const r = await this.db.moto.updateMany({ where: { id, tenantId: this.tenantId, status: de }, data: { status: para } });
     return r.count === 1;
-  }
-
-  registrarComando(data: {
-    motoId: string;
-    imei: string;
-    tipo: TipoComando;
-    origem: OrigemComando;
-    usuarioId: string | null;
-    motivo: string;
-    status: StatusComando;
-    respostaProvedor?: Prisma.InputJsonValue;
-  }) {
-    return this.db.comandoRastreador.create({ data: { ...data, tenantId: this.tenantId } });
-  }
-
-  temLocacaoVigente(motoId: string) {
-    return this.db.locacao
-      .count({ where: { motoId, tenantId: this.tenantId, status: { in: ['ATIVA', 'VENCIDA'] }, deletedAt: null } })
-      .then((n) => n > 0);
   }
 }

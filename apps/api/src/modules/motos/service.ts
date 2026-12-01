@@ -1,8 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import {
   assertTransicaoMoto,
-  avaliarSegurancaBloqueio,
-  podeTransicionarMoto,
   type MotoBloqueioInput,
   type MotoCreateInput,
   type MotoListQuery,
@@ -16,6 +14,7 @@ import { buildMeta } from '@/lib/pagination';
 import type { TrackerService, VehicleTelemetry } from '@/integrations/tracker';
 import { registrarAuditoria, type AuditContext } from '@/modules/audit/audit.service';
 import { MotoRepository } from './repository';
+import type { BloqueioService } from '@/modules/rastreamento/bloqueio.service';
 import { toMotoResponse } from './mapper';
 
 const CAMPOS_UNICOS: Record<string, string> = {
@@ -42,6 +41,7 @@ export class MotoService {
     private readonly tracker: TrackerService,
     private readonly log: FastifyBaseLogger,
     private readonly opts: { blockMaxSpeedKmh: number },
+    private readonly bloqueio: BloqueioService,
   ) {
     this.repo = new MotoRepository(db, tenantId);
   }
@@ -134,88 +134,44 @@ export class MotoService {
   }
 
   /**
-   * Bloqueio/desbloqueio manual.
-   * Trava de segurança: só bloqueia com ignição desligada ou velocidade < BLOCK_MAX_SPEED_KMH.
-   * Todo comando (inclusive o negado) gera ComandoRastreador + AuditLog.
+   * Bloqueio/desbloqueio manual — delega ao BloqueioService (regra única com trava de velocidade).
    */
   async bloquear(id: string, input: MotoBloqueioInput, audit: AuditContext) {
-    const moto = await this.obterEntidade(id);
-    const imei = moto.imeiRastreador;
-    if (!imei) throw new BusinessRuleError('Moto sem rastreador vinculado', 'SEM_RASTREADOR');
-    const tipo = input.bloquear ? 'BLOQUEIO' : 'DESBLOQUEIO';
-    const base = { motoId: id, imei, tipo, origem: 'USUARIO', usuarioId: audit.usuarioId, motivo: input.motivo } as const;
-
-    if (input.bloquear) {
-      let telemetria: VehicleTelemetry | null = null;
-      try {
-        telemetria = await this.tracker.getVehicleTelemetry(imei);
-      } catch (err) {
-        this.log.warn({ err, imei }, 'Telemetria indisponível para avaliar a trava de bloqueio');
-      }
-      const decisao = avaliarSegurancaBloqueio(telemetria, this.opts.blockMaxSpeedKmh);
-      if (!decisao.permitido) {
-        const detalhes = {
-          motivo: decisao.motivo,
-          velocidadeKmh: telemetria?.speedKmh ?? null,
-          ignicao: telemetria?.ignition ?? null,
-          limiteKmh: this.opts.blockMaxSpeedKmh,
-        };
-        // TODO(Fase 2): job BullMQ que reprocessa comandos AGENDADOS quando a moto parar.
-        const comando = await this.repo.registrarComando({ ...base, status: 'AGENDADO', respostaProvedor: detalhes });
-        await registrarAuditoria(this.db, audit, {
-          acao: 'MOTO_BLOQUEIO_NEGADO_TRAVA',
-          entidade: 'Moto',
-          entidadeId: id,
-          depois: { comandoId: comando.id, ...detalhes },
-        });
+    await this.obterEntidade(id);
+    const r = await this.bloqueio.executar({
+      tenantId: this.tenantId,
+      motoId: id,
+      bloquear: input.bloquear,
+      motivo: input.motivo,
+      origem: 'USUARIO',
+      usuarioId: audit.usuarioId,
+      ip: audit.ip,
+    });
+    switch (r.resultado) {
+      case 'SEM_RASTREADOR':
+        throw new BusinessRuleError('Moto sem rastreador vinculado', 'SEM_RASTREADOR');
+      case 'AGENDADO':
         throw new ConflictError(
-          decisao.motivo === 'EM_MOVIMENTO'
-            ? `Bloqueio não enviado: moto em movimento (${telemetria?.speedKmh ?? '?'} km/h). Comando agendado e central alertada.`
+          r.motivoNegado === 'EM_MOVIMENTO'
+            ? `Bloqueio não enviado: moto em movimento (${r.telemetria?.speedKmh ?? '?'} km/h). Comando agendado e central alertada.`
             : 'Bloqueio não enviado: telemetria indisponível para confirmar que a moto está parada.',
           'BLOQUEIO_INSEGURO',
-          { ...detalhes, comandoId: comando.id },
+          {
+            motivo: r.motivoNegado,
+            velocidadeKmh: r.telemetria?.speedKmh ?? null,
+            ignicao: r.telemetria?.ignition ?? null,
+            limiteKmh: this.opts.blockMaxSpeedKmh,
+            comandoId: r.comandoId,
+          },
         );
+      case 'FALHOU':
+        throw new ConflictError(`Rastreador não confirmou o comando: ${r.mensagem}`, 'COMANDO_FALHOU', { comandoId: r.comandoId });
+      case 'JA_NO_ESTADO':
+        return { moto: toMotoResponse(r.moto), comando: null };
+      case 'ENVIADO': {
+        const comando = await this.db.comandoRastreador.findUniqueOrThrow({ where: { id: r.comandoId } });
+        return { moto: toMotoResponse(r.moto), comando };
       }
     }
-
-    const resultado = await this.tracker.sendBlockCommand(imei, input.bloquear).catch((err: unknown) => ({
-      success: false,
-      message: err instanceof Error ? err.message : 'Falha desconhecida',
-      raw: undefined as unknown,
-    }));
-
-    const respostaProvedor = JSON.parse(JSON.stringify(resultado)) as Prisma.InputJsonValue;
-
-    if (!resultado.success) {
-      const comando = await this.repo.registrarComando({ ...base, status: 'FALHOU', respostaProvedor });
-      await registrarAuditoria(this.db, audit, {
-        acao: `MOTO_${tipo}_FALHOU`,
-        entidade: 'Moto',
-        entidadeId: id,
-        depois: { comandoId: comando.id, motivo: input.motivo, resposta: resultado.message },
-      });
-      throw new ConflictError(`Rastreador não confirmou o comando: ${resultado.message ?? ''}`.trim(), 'COMANDO_FALHOU', {
-        comandoId: comando.id,
-      });
-    }
-
-    return this.db.$transaction(async (tx) => {
-      const repo = new MotoRepository(tx, this.tenantId);
-      const comando = await repo.registrarComando({ ...base, status: 'ENVIADO', respostaProvedor });
-      const data: Prisma.MotoUncheckedUpdateInput = { bloqueada: input.bloquear };
-      if (input.bloquear && podeTransicionarMoto(moto.status, 'BLOQUEADA')) data.status = 'BLOQUEADA';
-      if (!input.bloquear && moto.status === 'BLOQUEADA') {
-        data.status = (await repo.temLocacaoVigente(id)) ? 'LOCADA' : 'DISPONIVEL';
-      }
-      const motoAtual = await repo.update(id, data);
-      await registrarAuditoria(tx, audit, {
-        acao: `MOTO_${tipo}`,
-        entidade: 'Moto',
-        entidadeId: id,
-        antes: { bloqueada: moto.bloqueada, status: moto.status },
-        depois: { bloqueada: motoAtual.bloqueada, status: motoAtual.status, comandoId: comando.id, motivo: input.motivo },
-      });
-      return { moto: toMotoResponse(motoAtual), comando };
-    });
   }
 }

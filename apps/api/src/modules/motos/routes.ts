@@ -18,6 +18,7 @@ import {
 } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { MotoService } from './service';
+import { BloqueioService } from '@/modules/rastreamento/bloqueio.service';
 
 const erros = { 400: errorResponseSchema, 401: errorResponseSchema, 403: errorResponseSchema, 404: errorResponseSchema };
 const security = [{ bearerAuth: [] }];
@@ -27,11 +28,17 @@ export const motoRoutes: FastifyPluginAsyncZod = async (app) => {
   const escrita = app.requireRole(Role.ADMIN, Role.OPERACAO);
   const comando = app.requireRole(Role.ADMIN, Role.OPERACAO, Role.FINANCEIRO);
 
+  const bloqueio = new BloqueioService(app.prisma, app.tracker, app.log, {
+    blockMaxSpeedKmh: app.env.BLOCK_MAX_SPEED_KMH,
+    notifier: app.notifier,
+    events: app.events,
+  });
+
   const service = (req: Parameters<typeof requestContext>[0]) => {
     const ctx = requestContext(req);
     return {
       ctx,
-      svc: new MotoService(ctx.db, ctx.tenantId, app.tracker, req.log, { blockMaxSpeedKmh: app.env.BLOCK_MAX_SPEED_KMH }),
+      svc: new MotoService(ctx.db, ctx.tenantId, app.tracker, req.log, { blockMaxSpeedKmh: app.env.BLOCK_MAX_SPEED_KMH }, bloqueio),
     };
   };
 
@@ -168,7 +175,7 @@ export const motoRoutes: FastifyPluginAsyncZod = async (app) => {
         params: idParamSchema,
         body: motoBloqueioSchema,
         response: {
-          200: z.object({ moto: motoResponseSchema, comando: comandoResponseSchema }),
+          200: z.object({ moto: motoResponseSchema, comando: comandoResponseSchema.nullable() }),
           409: errorResponseSchema,
           422: errorResponseSchema,
           ...erros,
