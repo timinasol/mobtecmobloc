@@ -1,3 +1,4 @@
+import { criarContratoService } from '@/modules/contratos/factory';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import {
   errorResponseSchema,
@@ -12,7 +13,6 @@ import {
 } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { LocacaoService } from './service';
-import { ContratoService } from '@/modules/contratos/service';
 import { encerrarLocacaoSchema, trocarMotoSchema } from '@mobloc/shared';
 import { z } from 'zod';
 
@@ -31,7 +31,7 @@ export const locacaoRoutes: FastifyPluginAsyncZod = async (app) => {
   // O cliente (app) também lê, mas apenas as próprias locações.
   const ler = app.requireRole(...ROLES_INTERNOS, Role.CLIENTE);
 
-  const contratos = new ContratoService(app.prisma, app.storage);
+  const contratos = criarContratoService(app);
   const svc = (req: Parameters<typeof requestContext>[0]) => {
     const ctx = requestContext(req);
     return { ctx, service: new LocacaoService(ctx.db, ctx.tenantId, { contratos, log: req.log }) };
@@ -136,7 +136,7 @@ export const locacaoRoutes: FastifyPluginAsyncZod = async (app) => {
 
 /** Renovação pelo app do cliente. */
 export const meLocacaoRoutes: FastifyPluginAsyncZod = async (app) => {
-  const contratos = new ContratoService(app.prisma, app.storage);
+  const contratos = criarContratoService(app);
   app.post(
     '/locacoes/:id/renovar',
     {

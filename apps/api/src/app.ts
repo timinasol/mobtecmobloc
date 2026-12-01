@@ -13,6 +13,7 @@ import type { EventBus } from '@/lib/events';
 import { createTrackerService, type TrackerService } from '@/integrations/tracker';
 import { createPaymentGateway, type PaymentGateway } from '@/integrations/payment';
 import { createStorageService, type StorageService } from '@/integrations/storage';
+import { createSignatureProvider, type SignatureProvider } from '@/integrations/signature';
 import type { NotificationTransports } from '@/integrations/notification';
 import contextPlugin from '@/plugins/context';
 import errorHandlerPlugin from '@/plugins/error-handler';
@@ -43,6 +44,7 @@ import { dashboardRoutes } from '@/modules/dashboard/routes';
 import { relatorioRoutes } from '@/modules/relatorios/routes';
 import { adminRoutes } from '@/modules/admin/routes';
 import { webhookRoutes } from '@/modules/webhooks/routes';
+import { webhookAssinaturaRoutes } from '@/modules/contratos/webhook';
 import { healthRoutes } from '@/modules/health/routes';
 import { publicRoutes } from '@/modules/public/routes';
 
@@ -53,6 +55,8 @@ export interface BuildAppOptions {
   tracker?: TrackerService;
   payment?: PaymentGateway;
   storage?: StorageService;
+  /** `null` força assinatura interna; omitido = conforme env. */
+  signature?: SignatureProvider | null;
   events?: EventBus;
   notificationTransports?: NotificationTransports;
   logger?: boolean;
@@ -86,8 +90,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   const tracker = opts.tracker ?? createTrackerService(env);
   const payment = opts.payment ?? createPaymentGateway(env);
   const storage = opts.storage ?? createStorageService(env);
+  const signature = opts.signature !== undefined ? opts.signature : createSignatureProvider(env);
 
-  await app.register(contextPlugin, { env, prisma, redis, tracker, payment, storage, events: opts.events, notificationTransports: opts.notificationTransports });
+  await app.register(contextPlugin, { env, prisma, redis, tracker, payment, storage, signature, events: opts.events, notificationTransports: opts.notificationTransports });
   await app.register(errorHandlerPlugin);
   // Cabeçalhos de segurança (CSP desligada: a API só serve JSON e o Swagger UI usa scripts inline).
   await app.register(helmet, { contentSecurityPolicy: false, crossOriginResourcePolicy: { policy: 'cross-origin' } });
@@ -133,6 +138,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       await v1.register(adminRoutes, { prefix: '/admin' });
       await v1.register(webhookRoutes, { prefix: '/webhooks' });
       await v1.register(webhookPagamentoRoutes, { prefix: '/webhooks' });
+      await v1.register(webhookAssinaturaRoutes, { prefix: '/webhooks' });
     },
     { prefix: '/api/v1' },
   );

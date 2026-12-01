@@ -1,6 +1,9 @@
 import type { PrismaClient, TipoContrato } from '@prisma/client';
 import { formatarBRL, formatarCpf, renderizarTemplate } from '@mobloc/shared';
-import { BusinessRuleError, ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
+import { BusinessRuleError, ConflictError, ExternalServiceError, NotFoundError, ValidationError } from '@/lib/errors';
+import type { FastifyBaseLogger } from 'fastify';
+import type { EventoAssinatura, SignatarioInput, SignatureProvider } from '@/integrations/signature';
+import type { NotificationService } from '@/integrations/notification';
 import { forTenant } from '@/lib/prisma';
 import { decodeBase64Image, sha256 } from '@/lib/crypto';
 import { gerarStorageKey } from '@/lib/storage-keys';
@@ -21,11 +24,24 @@ export interface AssinaturaInput {
   userAgent: string | null;
 }
 
+export interface AssinaturaExternaOpts {
+  provider: SignatureProvider | null;
+  autenticacao: 'email' | 'whatsapp' | 'sms';
+  prazoDias: number;
+  notifier?: NotificationService;
+  log?: FastifyBaseLogger;
+}
+
 export class ContratoService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly storage: StorageService,
+    private readonly externo: AssinaturaExternaOpts = { provider: null, autenticacao: 'email', prazoDias: 7 },
   ) {}
+
+  get provedor(): 'INTERNO' | 'CLICKSIGN' {
+    return this.externo.provider ? 'CLICKSIGN' : 'INTERNO';
+  }
 
   /** Template ativo mais recente do tipo; cria a versão 1 a partir do padrão se não houver. */
   async templateAtivo(tenantId: string, tipo: TipoContrato) {
@@ -88,9 +104,135 @@ export class ContratoService {
     const pdf = await gerarPdfContrato(tipo === 'CONTRATO' ? 'Contrato de locação' : 'Aditivo de renovação', conteudo);
     const key = gerarStorageKey(tenantId, 'contratos', 'application/pdf');
     await this.storage.put(key, pdf, 'application/pdf');
-    return db.contrato.create({
-      data: { tenantId, locacaoId, templateId: template.id, tipo, conteudoRenderizado: conteudo, pdfKey: key, hashSha256: sha256(pdf) },
+    const contrato = await db.contrato.create({
+      data: { tenantId, locacaoId, templateId: template.id, tipo, conteudoRenderizado: conteudo, pdfKey: key, hashSha256: sha256(pdf), provedorAssinatura: this.provedor },
     });
+    if (!this.externo.provider) return contrato;
+    return this.enviarParaProvedor(tenantId, contrato.id, pdf, {
+      nome: loc.cliente.nome,
+      email: loc.cliente.email,
+      cpf: loc.cliente.cpf,
+      telefone: loc.cliente.telefone,
+      dataNascimento: p?.dataNascimento ?? null,
+    }, `${tipo === 'CONTRATO' ? 'Contrato de locação' : 'Aditivo de renovação'} — ${loc.cliente.nome} — ${loc.moto.chassi}`);
+  }
+
+  /** Cria o envelope na Clicksign (documento + signatário + requisitos), ativa e notifica o cliente. */
+  private async enviarParaProvedor(tenantId: string, contratoId: string, pdf: Buffer, signatario: SignatarioInput, nome: string) {
+    const db = forTenant(this.prisma, tenantId);
+    const provider = this.externo.provider!;
+    try {
+      const env = await provider.enviarEnvelope({
+        referencia: contratoId,
+        nome,
+        pdf,
+        nomeArquivo: `${contratoId}.pdf`,
+        signatario,
+        autenticacao: this.externo.autenticacao,
+        prazo: new Date(Date.now() + this.externo.prazoDias * 86_400_000),
+      });
+      const c = await db.contrato.update({
+        where: { id: contratoId, tenantId },
+        data: { envelopeId: env.envelopeId, documentoExternoId: env.documentoId, signatarioExternoId: env.signatarioId, statusExterno: env.status },
+      });
+      await db.auditLog.create({ data: { tenantId, acao: 'CONTRATO_ENVIADO_ASSINATURA', entidade: 'Contrato', entidadeId: contratoId, depois: { provedor: provider.provider, envelopeId: env.envelopeId } } });
+      return c;
+    } catch (err) {
+      this.externo.log?.error({ err, contratoId }, 'Falha ao enviar contrato para o provedor de assinatura');
+      await db.contrato.update({ where: { id: contratoId, tenantId }, data: { statusExterno: 'erro_envio' } });
+      throw new ExternalServiceError(`Não foi possível enviar o contrato para assinatura: ${(err as Error).message}`, 'ASSINATURA_ENVIO_FALHOU');
+    }
+  }
+
+  /** Reenvia ao cliente o link/token de assinatura (ou reenvia o envelope se o envio inicial falhou). */
+  async reenviar(tenantId: string, contratoId: string, restringirCliente?: string) {
+    const db = forTenant(this.prisma, tenantId);
+    const c = await db.contrato.findFirst({ where: { id: contratoId, tenantId }, include: { locacao: { include: { cliente: { include: { clienteProfile: true } }, moto: true } } } });
+    if (!c || (restringirCliente && c.locacao.clienteId !== restringirCliente)) throw new NotFoundError('Contrato');
+    if (c.status !== 'PENDENTE') throw new ConflictError(`Contrato está ${c.status}`, 'CONTRATO_NAO_PENDENTE');
+    if (c.provedorAssinatura !== 'CLICKSIGN' || !this.externo.provider) throw new BusinessRuleError('Este contrato é assinado no próprio app', 'ASSINATURA_INTERNA');
+    if (!c.envelopeId) {
+      const pdf = await this.storage.get(c.pdfKey);
+      const cl = c.locacao.cliente;
+      return this.enviarParaProvedor(tenantId, c.id, pdf, { nome: cl.nome, email: cl.email, cpf: cl.cpf, telefone: cl.telefone, dataNascimento: cl.clienteProfile?.dataNascimento ?? null }, `Contrato — ${cl.nome} — ${c.locacao.moto.chassi}`);
+    }
+    await this.externo.provider.reenviarNotificacao(c.envelopeId);
+    return c;
+  }
+
+  /** Cancela contratos pendentes de uma locação (inclusive o envelope no provedor). */
+  async cancelarDaLocacao(tenantId: string, locacaoId: string) {
+    const db = forTenant(this.prisma, tenantId);
+    const pendentes = await db.contrato.findMany({ where: { locacaoId, tenantId, status: 'PENDENTE' } });
+    for (const c of pendentes) {
+      if (c.envelopeId && this.externo.provider) {
+        await this.externo.provider.cancelar(c.envelopeId).catch((err) => this.externo.log?.warn({ err, envelopeId: c.envelopeId }, 'Falha ao cancelar envelope no provedor'));
+      }
+      await db.contrato.update({ where: { id: c.id, tenantId }, data: { status: 'CANCELADO', statusExterno: c.envelopeId ? 'canceled' : c.statusExterno } });
+    }
+  }
+
+  /**
+   * Processa o webhook do provedor (idempotente pelo eventId).
+   * Envelope finalizado → baixa o PDF assinado (com a trilha de evidências do provedor), guarda no storage
+   * com SHA-256, marca ASSINADO e avança a locação (contrato → PENDENTE_VISTORIA; aditivo → ATIVA).
+   */
+  async processarWebhook(evento: EventoAssinatura): Promise<string> {
+    try {
+      await this.prisma.eventoGateway.create({ data: { id: evento.eventId, tipo: `assinatura:${evento.nome}`, payload: JSON.parse(JSON.stringify(evento.raw)) } });
+    } catch (err) {
+      if ((err as { code?: string }).code === 'P2002') return 'DUPLICADO';
+      throw err;
+    }
+    const contrato = await this.prisma.contrato.findFirst({
+      where: {
+        OR: [
+          ...(evento.envelopeId ? [{ envelopeId: evento.envelopeId }] : []),
+          ...(evento.documentoId ? [{ documentoExternoId: evento.documentoId }] : []),
+          ...(evento.referencia ? [{ id: evento.referencia }] : []),
+        ],
+      },
+      include: { locacao: { select: { id: true, clienteId: true, status: true } } },
+    });
+    if (!contrato) {
+      await this.prisma.eventoGateway.update({ where: { id: evento.eventId }, data: { erro: 'Contrato não encontrado' } });
+      return 'IGNORADO';
+    }
+    const tenantId = contrato.tenantId;
+    const db = forTenant(this.prisma, tenantId);
+    let resultado = 'SEM_ACAO';
+
+    if (evento.status === 'ASSINADO' && contrato.status === 'PENDENTE') {
+      if (!this.externo.provider || !contrato.envelopeId || !contrato.documentoExternoId) throw new BusinessRuleError('Contrato sem envelope no provedor');
+      const assinado = await this.externo.provider.baixarAssinado(contrato.envelopeId, contrato.documentoExternoId);
+      const key = gerarStorageKey(tenantId, 'contratos', 'application/pdf');
+      await this.storage.put(key, assinado, 'application/pdf');
+      const agora = new Date();
+      await db.$transaction(async (tx) => {
+        await tx.contrato.update({ where: { id: contrato.id, tenantId }, data: { status: 'ASSINADO', assinadoEm: agora, pdfAssinadoKey: key, hashAssinadoSha256: sha256(assinado), statusExterno: 'closed' } });
+        if (contrato.locacao.status === 'PENDENTE_ASSINATURA') {
+          await tx.locacao.update({ where: { id: contrato.locacaoId, tenantId }, data: { status: contrato.tipo === 'CONTRATO' ? 'PENDENTE_VISTORIA' : 'ATIVA' } });
+        }
+        await registrarAuditoria(tx, { tenantId, usuarioId: null }, { acao: 'CONTRATO_ASSINADO', entidade: 'Contrato', entidadeId: contrato.id, depois: { provedor: 'CLICKSIGN', envelopeId: contrato.envelopeId, hashOriginal: contrato.hashSha256, hashAssinado: sha256(assinado) } });
+      });
+      await this.externo.notifier?.notificar({ tenantId, userId: contrato.locacao.clienteId, tipo: 'CONTRATO_ASSINADO', titulo: 'Contrato assinado ✅', corpo: contrato.tipo === 'CONTRATO' ? 'Agora é só retirar sua moto no ponto combinado.' : 'Sua renovação está confirmada.', chaveDedupe: `contrato-assinado:${contrato.id}` }).catch(() => undefined);
+      resultado = 'ASSINADO';
+    } else if (evento.status === 'ASSINATURA_PARCIAL') {
+      await db.contrato.update({ where: { id: contrato.id, tenantId }, data: { statusExterno: 'signed_by_signer' } });
+      resultado = 'ASSINATURA_REGISTRADA';
+    } else if ((evento.status === 'RECUSADO' || evento.status === 'CANCELADO' || evento.status === 'EXPIRADO') && contrato.status === 'PENDENTE') {
+      await db.contrato.update({ where: { id: contrato.id, tenantId }, data: { status: 'CANCELADO', statusExterno: evento.nome, motivoRecusa: evento.motivo ?? null } });
+      await db.auditLog.create({ data: { tenantId, acao: `CONTRATO_${evento.status}`, entidade: 'Contrato', entidadeId: contrato.id, depois: { motivo: evento.motivo } } });
+      await this.externo.notifier?.notificarEquipe(tenantId, ['ADMIN', 'ATENDIMENTO'], {
+        tipo: 'CONTRATO_NAO_ASSINADO',
+        titulo: `Contrato ${evento.status.toLowerCase()}`,
+        corpo: `O contrato da locação ${contrato.locacaoId} foi ${evento.status.toLowerCase()} na Clicksign${evento.motivo ? `: ${evento.motivo}` : ''}. Gere um novo envio pelo painel.`,
+        chaveDedupe: `contrato-${evento.status}:${contrato.id}`,
+      }).catch(() => undefined);
+      resultado = evento.status;
+    }
+    await this.prisma.eventoGateway.update({ where: { id: evento.eventId }, data: { processado: true, tenantId } });
+    return resultado;
   }
 
   /**
@@ -102,6 +244,9 @@ export class ContratoService {
     const db = forTenant(this.prisma, tenantId);
     const contrato = await db.contrato.findFirst({ where: { id: contratoId, tenantId }, include: { locacao: { include: { cliente: true } } } });
     if (!contrato || contrato.locacao.clienteId !== userId) throw new NotFoundError('Contrato');
+    if (contrato.provedorAssinatura !== 'INTERNO') {
+      throw new ConflictError('Este contrato é assinado pela Clicksign: use o link enviado por e-mail/WhatsApp', 'ASSINATURA_EXTERNA');
+    }
     if (contrato.status === 'ASSINADO') throw new ConflictError('Contrato já assinado', 'CONTRATO_JA_ASSINADO');
     if (contrato.status === 'CANCELADO') throw new BusinessRuleError('Contrato cancelado', 'CONTRATO_CANCELADO');
 

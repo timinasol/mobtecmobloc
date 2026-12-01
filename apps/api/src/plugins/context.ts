@@ -5,6 +5,7 @@ import type { Env } from '@/config/env';
 import type { TrackerService } from '@/integrations/tracker';
 import type { PaymentGateway } from '@/integrations/payment';
 import type { StorageService } from '@/integrations/storage';
+import type { SignatureProvider } from '@/integrations/signature';
 import { NotificationService, logTransports, realTransports, type NotificationTransports } from '@/integrations/notification';
 import { EventBus } from '@/lib/events';
 import { DocumentCipher } from '@/lib/crypto';
@@ -16,6 +17,7 @@ export interface ContextOptions {
   tracker: TrackerService;
   payment: PaymentGateway;
   storage: StorageService;
+  signature: SignatureProvider | null;
   events?: EventBus;
   notificationTransports?: NotificationTransports;
 }
@@ -41,6 +43,7 @@ export default fp<ContextOptions>(
     app.decorate('tracker', opts.tracker);
     app.decorate('payment', opts.payment);
     app.decorate('storage', opts.storage);
+    app.decorate('signature', opts.signature);
     app.decorate('events', events);
     app.decorate('cipher', new DocumentCipher(opts.env.DOCUMENT_ENCRYPTION_KEY));
     app.decorate('notifier', new NotificationService(opts.prisma, transports, events, app.log));

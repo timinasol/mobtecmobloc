@@ -21,7 +21,7 @@ export class LocacaoService {
   constructor(
     private readonly db: TenantPrisma,
     private readonly tenantId: string,
-    private readonly hooks: { contratos?: { gerarParaLocacao(tenantId: string, locacaoId: string): Promise<unknown> }; log?: FastifyBaseLogger } = {},
+    private readonly hooks: { contratos?: { gerarParaLocacao(tenantId: string, locacaoId: string): Promise<unknown>; cancelarDaLocacao(tenantId: string, locacaoId: string): Promise<void> }; log?: FastifyBaseLogger } = {},
     private readonly now: () => Date = () => new Date(),
   ) {
     this.repo = new LocacaoRepository(db, tenantId);
@@ -192,7 +192,7 @@ export class LocacaoService {
 
   /** Cancela locação ainda não iniciada (PENDENTE_*): libera a moto e cancela cobranças em aberto. */
   async cancelar(id: string, motivo: string, audit: AuditContext) {
-    return this.db.$transaction(async (tx) => {
+    const r = await this.db.$transaction(async (tx) => {
       const repo = new LocacaoRepository(tx, this.tenantId);
       const loc = await repo.findById(id);
       if (!loc) throw new NotFoundError('Locação', { id });
@@ -201,14 +201,16 @@ export class LocacaoService {
       }
       await tx.locacao.update({ where: { id, tenantId: this.tenantId }, data: { status: 'CANCELADA' } });
       await tx.pagamento.updateMany({ where: { locacaoId: id, tenantId: this.tenantId, status: { in: ['PENDENTE', 'ATRASADO'] } }, data: { status: 'CANCELADO' } });
-      await tx.contrato.updateMany({ where: { locacaoId: id, tenantId: this.tenantId, status: 'PENDENTE' }, data: { status: 'CANCELADO' } });
       if (!loc.locacaoOrigemId) {
         await tx.moto.updateMany({ where: { id: loc.motoId, tenantId: this.tenantId, status: 'RESERVADA' }, data: { status: 'DISPONIVEL' } });
       }
       const pagos = loc.pagamentos.filter((p) => p.status === 'PAGO');
       await registrarAuditoria(tx, audit, { acao: 'LOCACAO_CANCELADA', entidade: 'Locacao', entidadeId: id, antes: { status: loc.status }, depois: { status: 'CANCELADA', motivo, pagamentosAEstornar: pagos.map((p) => p.id) } });
-      return { ...(await repo.findById(id))!, pagamentosAEstornar: pagos.map((p) => p.id) };
+      return pagos.map((p) => p.id);
     });
+    // Contratos pendentes (e envelopes na Clicksign) são cancelados fora da transação (chamada externa).
+    await this.hooks.contratos?.cancelarDaLocacao(this.tenantId, id);
+    return { ...(await this.repo.findById(id))!, pagamentosAEstornar: r };
   }
 
   /** Troca de moto durante a locação (ex.: pane): nova moto DISPONIVEL → LOCADA, anterior → MANUTENCAO. */

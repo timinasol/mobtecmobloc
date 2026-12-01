@@ -22,6 +22,7 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
   const [trocar, setTrocar] = useState(false);
   const [cobrar, setCobrar] = useState<string | null>(null);
   const renovar = useAcao(() => post(`/locacoes/${id}/renovar`, {}), { sucesso: 'Renovação criada (aditivo + fatura)' });
+  const reenviar = useAcao((contratoId: string) => post(`/contratos/${contratoId}/reenviar`), { sucesso: 'Link de assinatura reenviado ao cliente' });
   const gerarContrato = useAcao(() => post(`/contratos/locacao/${id}/gerar`), { sucesso: 'Contrato gerado' });
   if (!l) return null;
 
@@ -63,13 +64,21 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
         <Card>
           <CardTitle>Contratos</CardTitle>
           {l.contratos?.length ? l.contratos.map((c) => (
-            <button key={c.id} onClick={() => abrirPdf(c.id)} className="mb-2 flex w-full items-center gap-3 rounded-lg border border-border p-3 text-left text-sm hover:bg-bg">
-              <FileText className="h-5 w-5 text-brand-blue" /> {c.tipo === 'CONTRATO' ? 'Contrato' : 'Aditivo'} <span className="ml-auto"><Status valor={c.status} /></span>
-            </button>
+            <div key={c.id} className="mb-2 rounded-lg border border-border p-3 text-sm">
+              <button onClick={() => abrirPdf(c.id)} className="flex w-full items-center gap-3 text-left hover:text-brand-blue">
+                <FileText className="h-5 w-5 text-brand-blue" /> {c.tipo === 'CONTRATO' ? 'Contrato' : 'Aditivo'} <span className="ml-auto"><Status valor={c.status} /></span>
+              </button>
+              {c.provedorAssinatura === 'CLICKSIGN' && (
+                <div className="mt-2 flex items-center justify-between text-xs text-muted">
+                  <span>Clicksign · {c.statusExterno ?? '—'}</span>
+                  {c.status === 'PENDENTE' && <Button size="sm" variant="ghost" loading={reenviar.isPending} onClick={() => reenviar.mutate(c.id)}>Reenviar link</Button>}
+                </div>
+              )}
+            </div>
           )) : (
             <div className="text-sm text-muted">Nenhum contrato. <Button size="sm" variant="outline" loading={gerarContrato.isPending} onClick={() => gerarContrato.mutate(undefined)}>Gerar</Button></div>
           )}
-          <p className="mt-2 text-xs text-muted">O cliente assina pelo app (leitura completa + assinatura + evidências).</p>
+          <p className="mt-2 text-xs text-muted">{l.contratos?.some((c) => c.provedorAssinatura === 'CLICKSIGN') ? 'Assinatura pela Clicksign: o cliente recebe o link por e-mail/WhatsApp; a confirmação chega por webhook.' : 'O cliente assina pelo app (leitura completa + assinatura + evidências).'}</p>
         </Card>
         <Card>
           <CardTitle>Fluxo</CardTitle>

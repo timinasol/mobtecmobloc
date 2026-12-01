@@ -1,3 +1,4 @@
+import { criarContratoService } from '@/modules/contratos/factory';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { idParamSchema, rastreadorOnline, lerConfiguracoesTenant, reservaCreateSchema, Role, ROLES_INTERNOS } from '@mobloc/shared';
@@ -6,7 +7,6 @@ import { security } from '@/lib/route-schemas';
 import { BusinessRuleError, ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import { registrarAuditoria } from '@/modules/audit/audit.service';
 import { LocacaoService } from '@/modules/locacoes/service';
-import { ContratoService } from '@/modules/contratos/service';
 
 /** Minutos para pagar a reserva antes de liberar a moto. Após o pagamento, vale `reservaHoras` do tenant. */
 const MINUTOS_PARA_PAGAR = 30;
@@ -43,7 +43,7 @@ async function criarReserva(ctx: RequestContext, input: { motoId: string; planoI
 
 export const reservaRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Reservas'];
-  const contratos = new ContratoService(app.prisma, app.storage);
+  const contratos = criarContratoService(app);
   const operar = app.requireRole(Role.ADMIN, Role.OPERACAO, Role.ATENDIMENTO);
 
   app.get('/', { preHandler: app.requireRole(...ROLES_INTERNOS), schema: { tags, summary: 'Fila de reservas', security, querystring: z.object({ status: z.enum(['AGUARDANDO_PAGAMENTO', 'CONFIRMADA', 'CONVERTIDA', 'EXPIRADA', 'CANCELADA']).optional() }) } }, async (req) => {

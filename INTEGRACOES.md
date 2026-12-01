@@ -12,6 +12,13 @@ Nada no código precisa mudar se a sua instância seguir a API pública document
 
 **Arquivos:** `apps/api/src/integrations/tracker/traccar.tracker.service.ts` e `traccar.payload.ts`.
 
+### Gerar o token no Traccar (no navegador)
+1. Entre no Traccar com um usuário **administrador** (ou um usuário dedicado à integração, com acesso a todos os dispositivos).
+2. Clique no ícone de usuário (canto superior direito) → **Conta** / **Configurações da conta**.
+3. Na seção **Token**, clique em **Gerar** (ícone de atualizar), defina a validade se o campo existir e **salve**.
+4. Copie o token e coloque em `TRACCAR_TOKEN` no `.env` da API (nunca no código nem no chat).
+   > Dica: crie um usuário `mobloc-api` só para a integração; assim você revoga o token sem afetar ninguém.
+
 ### Passo a passo
 1. No `.env` da API:
    ```env
@@ -96,7 +103,44 @@ Use os cartões de teste da Pagar.me; para PIX em sandbox, simule o pagamento pe
 
 ---
 
-## 3. Notificações
+## 3. Assinatura eletrônica — Clicksign (API v3, envelopes)
+
+**Arquivos:** `apps/api/src/integrations/signature/clicksign.provider.ts`, `apps/api/src/modules/contratos/service.ts` e `webhook.ts`.
+
+### Como funciona
+1. Ao abrir uma locação (ou renovação), a API gera o PDF do contrato/aditivo e cria na Clicksign: **envelope → documento (PDF base64, com `metadata.contratoId`) → signatário (nome, e-mail, CPF, celular, nascimento) → requisitos** (`agree`/`sign` + `provide_evidence` com token por e-mail, WhatsApp ou SMS) → **ativa** (`running`) → **notifica** o cliente.
+2. O cliente assina pelo link da Clicksign (o app mostra a orientação e o botão **Reenviar link**; o painel também reenvia).
+3. O webhook `POST /api/v1/webhooks/assinaturas` (validado por **HMAC-SHA256**) recebe os eventos:
+   - `sign` → assinatura registrada · `auto_close`/`close`/`document_closed` → a API **baixa o PDF assinado** (com a trilha de evidências da Clicksign), guarda no storage com SHA-256, marca o contrato **ASSINADO** e avança a locação (contrato → `PENDENTE_VISTORIA`; aditivo → `ATIVA`), notificando o cliente;
+   - `refusal`/`cancel`/`deadline` → contrato cancelado (motivo salvo) e equipe avisada para reenviar.
+4. Cancelar a locação cancela o envelope na Clicksign.
+
+### Passo a passo
+1. Clicksign → **Configurações → API**: gere o **access token** (comece pelo **sandbox**).
+2. No `.env` da API:
+   ```env
+   SIGNATURE_PROVIDER=clicksign
+   CLICKSIGN_BASE_URL=https://sandbox.clicksign.com/api/v3   # produção: https://app.clicksign.com/api/v3
+   CLICKSIGN_ACCESS_TOKEN=          # enviado no header Authorization, sem "Bearer"
+   CLICKSIGN_WEBHOOK_SECRET=        # segredo HMAC exibido ao criar o webhook
+   CLICKSIGN_AUTH=email             # ou whatsapp / sms
+   CLICKSIGN_PRAZO_DIAS=7
+   ```
+3. Clicksign → **Configurações → Webhooks** → novo: URL `https://API_MOBLOC/api/v1/webhooks/assinaturas`, eventos `sign`, `auto_close`, `close`, `document_closed`, `refusal`, `cancel`, `deadline`. Copie o **segredo** para `CLICKSIGN_WEBHOOK_SECRET`.
+4. `SIGNATURE_PROVIDER=interno` volta para a assinatura dentro do app (útil em desenvolvimento).
+
+### Pontos a confirmar (`TODO(clicksign)`)
+| Onde | O que confirmar |
+|---|---|
+| `enviarEnvelope()` | Atributos opcionais do envelope (`locale`, `auto_close`, `remind_interval`, `deadline_at`) |
+| `baixarAssinado()` | Campo do link do PDF assinado em `GET /envelopes/{id}/documents/{id}` (esperado `data.links.files.signed`) |
+| `cancelar()` | Cancelamento via `PATCH status=canceled` (ou `DELETE` em rascunho) |
+| `validarWebhook()` | Header do HMAC (esperado `Content-Hmac: sha256=<hex>`) |
+| `normalizarWebhookClicksign()` | Campos de documento/envelope no payload v3 (o contrato é localizado por `document.key`, envelope ou `metadata.contratoId`) |
+
+---
+
+## 4. Notificações
 
 | Canal | Status | Configuração |
 |---|---|---|
@@ -108,14 +152,14 @@ Sem `real`, as notificações ficam registradas no banco (histórico no app) e n
 
 ---
 
-## 4. Armazenamento (S3/MinIO)
+## 5. Armazenamento (S3/MinIO)
 
 `STORAGE_PROVIDER=s3` + `S3_*`. Em dev, o MinIO do `docker compose` já atende (o bucket é criado sozinho).
 Gere `DOCUMENT_ENCRYPTION_KEY` com `openssl rand -base64 32` (obrigatório em produção — documentos do KYC são criptografados com AES-256-GCM).
 
 ---
 
-## 5. Outros pontos
+## 6. Outros pontos
 | Marcador | Onde | O quê |
 |---|---|---|
 | `TODO(config)` | `apps/api/src/modules/suporte/routes.ts` | WhatsApp/telefone da central (mover para configuração do tenant) |

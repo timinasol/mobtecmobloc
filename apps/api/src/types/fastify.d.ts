@@ -7,6 +7,7 @@ import type { Env } from '@/config/env';
 import type { TrackerService } from '@/integrations/tracker';
 import type { PaymentGateway } from '@/integrations/payment';
 import type { StorageService } from '@/integrations/storage';
+import type { SignatureProvider } from '@/integrations/signature';
 import type { NotificationService } from '@/integrations/notification';
 import type { EventBus } from '@/lib/events';
 import type { DocumentCipher } from '@/lib/crypto';
@@ -19,6 +20,8 @@ declare module 'fastify' {
     tracker: TrackerService;
     payment: PaymentGateway;
     storage: StorageService;
+    /** `null` = assinatura interna no app. */
+    signature: SignatureProvider | null;
     notifier: NotificationService;
     events: EventBus;
     cipher: DocumentCipher;

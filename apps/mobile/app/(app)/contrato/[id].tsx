@@ -11,7 +11,7 @@ import { api } from '@/lib/api';
 import { useAcao, useGet } from '@/lib/hooks';
 import { cores } from '@/lib/theme';
 
-interface Contrato { id: string; tipo: string; status: string; conteudoRenderizado: string }
+interface Contrato { id: string; tipo: string; status: string; conteudoRenderizado: string; provedorAssinatura?: string; statusExterno?: string | null }
 
 /** Assinatura eletrônica: leitura obrigatória até o fim → aceite → desenho da assinatura (+ selfie opcional). */
 export default function ContratoTela() {
@@ -37,6 +37,8 @@ export default function ContratoTela() {
     });
   }, { sucesso: 'Contrato assinado! Agora é só retirar sua moto no ponto.', onSucesso: () => router.replace('/(app)/(tabs)') });
 
+  const reenviar = useAcao(() => api(`/me/contratos/${id}/reenviar`, { method: 'POST', body: {} }), { sucesso: 'Reenviamos o link para o seu e-mail/WhatsApp.' });
+
   async function tirarSelfie() {
     const p = await ImagePicker.requestCameraPermissionsAsync();
     if (!p.granted) return;
@@ -55,6 +57,20 @@ export default function ContratoTela() {
       <SafeAreaView style={[s.tela, s.conteudo]}>
         <Text style={s.titulo}>Contrato assinado ✅</Text>
         <Botao titulo="Baixar PDF assinado" onPress={() => void baixarPdf()} />
+      </SafeAreaView>
+    );
+  }
+
+  if (c.provedorAssinatura === 'CLICKSIGN') {
+    return (
+      <SafeAreaView style={[s.tela, s.conteudo]} edges={['bottom']}>
+        <Text style={s.titulo}>Assine pela Clicksign ✍️</Text>
+        <Text style={[s.sub, { marginTop: 8, lineHeight: 21 }]}>
+          Enviamos o {c.tipo === 'CONTRATO' ? 'contrato' : 'aditivo'} para assinatura eletrônica pela Clicksign. Abra o link que chegou no seu e-mail{'\n'}(ou WhatsApp), confira o documento e confirme com o código recebido.
+        </Text>
+        <Text style={[s.sub, { marginTop: 8 }]}>Assim que você assinar, o app atualiza sozinho.</Text>
+        <Botao titulo="Reenviar link de assinatura" onPress={() => reenviar.mutate(undefined)} carregando={reenviar.isPending} />
+        <Botao titulo="Ver o contrato (PDF)" variante="contorno" onPress={() => void baixarPdf()} />
       </SafeAreaView>
     );
   }

@@ -48,6 +48,17 @@ export const envSchema = z
     PAGARME_WEBHOOK_PASSWORD: z.preprocess(emptyToUndefined, z.string().optional()),
     PAGARME_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
 
+    // ─── Assinatura eletrônica ───
+    /** interno = assinatura no próprio app · clicksign = Clicksign API v3 · mock = simulado */
+    SIGNATURE_PROVIDER: z.enum(['interno', 'clicksign', 'mock']).default('interno'),
+    CLICKSIGN_BASE_URL: z.string().url().default('https://sandbox.clicksign.com/api/v3'),
+    CLICKSIGN_ACCESS_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
+    CLICKSIGN_WEBHOOK_SECRET: z.preprocess(emptyToUndefined, z.string().optional()),
+    /** Autenticação do signatário: token por e-mail, WhatsApp ou SMS. */
+    CLICKSIGN_AUTH: z.enum(['email', 'whatsapp', 'sms']).default('email'),
+    CLICKSIGN_PRAZO_DIAS: z.coerce.number().int().min(1).max(90).default(7),
+    CLICKSIGN_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
+
     // ─── Armazenamento ───
     STORAGE_PROVIDER: z.enum(['s3', 'memory']).default('s3'),
     S3_FORCE_PATH_STYLE: booleanish.default(true),
@@ -76,6 +87,12 @@ export const envSchema = z
     RATE_LIMIT_DISABLED: booleanish.default(false),
   })
   .superRefine((env, ctx) => {
+    if (env.SIGNATURE_PROVIDER === 'clicksign' && !env.CLICKSIGN_ACCESS_TOKEN) {
+      ctx.addIssue({ code: 'custom', path: ['CLICKSIGN_ACCESS_TOKEN'], message: 'Obrigatório quando SIGNATURE_PROVIDER=clicksign' });
+    }
+    if (env.NODE_ENV === 'production' && env.SIGNATURE_PROVIDER === 'clicksign' && !env.CLICKSIGN_WEBHOOK_SECRET) {
+      ctx.addIssue({ code: 'custom', path: ['CLICKSIGN_WEBHOOK_SECRET'], message: 'Configure o segredo HMAC do webhook da Clicksign em produção' });
+    }
     if (env.PAYMENT_PROVIDER === 'pagarme' && !env.PAGARME_SECRET_KEY) {
       ctx.addIssue({ code: 'custom', path: ['PAGARME_SECRET_KEY'], message: 'Obrigatório quando PAYMENT_PROVIDER=pagarme' });
     }

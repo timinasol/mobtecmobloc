@@ -737,6 +737,15 @@ model Contrato {
   pdfAssinadoKey      String?
   hashAssinadoSha256  String?
   assinadoEm          DateTime?
+  /// INTERNO (assinatura no app) ou CLICKSIGN
+  provedorAssinatura  String         @default("INTERNO")
+  /// IDs na Clicksign (API v3)
+  envelopeId          String?        @unique
+  documentoExternoId  String?
+  signatarioExternoId String?
+  /// Status do envelope no provedor (draft, running, closed, canceled...)
+  statusExterno       String?
+  motivoRecusa        String?
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
 

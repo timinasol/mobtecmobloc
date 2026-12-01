@@ -11,7 +11,7 @@ const include = {
   cliente: { select: { id: true, nome: true, cpf: true, telefone: true } },
   moto: { select: { id: true, chassi: true, modelo: true, cor: true, bloqueada: true, status: true } },
   plano: { select: { id: true, nome: true, tipo: true } },
-  contratos: { select: { id: true, tipo: true, status: true, assinadoEm: true } },
+  contratos: { select: { id: true, tipo: true, status: true, assinadoEm: true, provedorAssinatura: true, statusExterno: true } },
 } satisfies Prisma.LocacaoInclude;
 
 export class LocacaoRepository {

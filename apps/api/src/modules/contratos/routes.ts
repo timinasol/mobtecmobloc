@@ -1,13 +1,13 @@
+import { criarContratoService } from './factory';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { assinarContratoSchema, contratoTemplateCreateSchema, idParamSchema, Role, ROLES_INTERNOS } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { security } from '@/lib/route-schemas';
-import { ContratoService } from './service';
 
 export const contratoRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Contratos'];
-  const service = new ContratoService(app.prisma, app.storage);
+  const service = criarContratoService(app);
   const ler = app.requireRole(...ROLES_INTERNOS);
 
   app.get('/templates', { preHandler: app.requireRole(Role.ADMIN), schema: { tags, summary: 'Templates de contrato (todas as versões)', security } }, async (req) => {
@@ -26,7 +26,7 @@ export const contratoRoutes: FastifyPluginAsyncZod = async (app) => {
     const { db, tenantId } = requestContext(req);
     return db.contrato.findMany({
       where: { tenantId, ...(req.query.locacaoId ? { locacaoId: req.query.locacaoId } : {}), ...(req.query.status ? { status: req.query.status } : {}) },
-      select: { id: true, tipo: true, status: true, hashSha256: true, hashAssinadoSha256: true, assinadoEm: true, createdAt: true, locacaoId: true, template: { select: { versao: true, nome: true } }, assinatura: { select: { ip: true, dispositivo: true, lat: true, lng: true, assinadoEm: true } } },
+      select: { id: true, tipo: true, status: true, hashSha256: true, hashAssinadoSha256: true, assinadoEm: true, createdAt: true, locacaoId: true, provedorAssinatura: true, envelopeId: true, statusExterno: true, motivoRecusa: true, template: { select: { versao: true, nome: true } }, assinatura: { select: { ip: true, dispositivo: true, lat: true, lng: true, assinadoEm: true } } },
       orderBy: { createdAt: 'desc' },
       take: 200,
     });
@@ -34,25 +34,35 @@ export const contratoRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.get('/:id/pdf', { preHandler: ler, schema: { tags, summary: 'URL temporária do PDF (assinado, se houver)', security, params: idParamSchema } }, async (req) => service.urlPdf(req.user.tenantId, req.params.id));
 
+  app.post('/:id/reenviar', { preHandler: app.requireRole(Role.ADMIN, Role.OPERACAO, Role.ATENDIMENTO), schema: { tags, summary: 'Reenviar link de assinatura (Clicksign) ao cliente', security, params: idParamSchema } }, async (req) => {
+    const c = await service.reenviar(req.user.tenantId, req.params.id);
+    return { ok: true, envelopeId: c.envelopeId };
+  });
+
   app.post('/locacao/:id/gerar', { preHandler: app.requireRole(Role.ADMIN, Role.OPERACAO, Role.ATENDIMENTO), schema: { tags, summary: 'Gerar (ou regerar) o contrato de uma locação', security, params: idParamSchema } }, async (req) => service.gerarParaLocacao(req.user.tenantId, req.params.id));
 };
 
 /** Contratos no app do cliente. */
 export const meContratoRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['App do cliente'];
-  const service = new ContratoService(app.prisma, app.storage);
+  const service = criarContratoService(app);
   const cliente = app.requireRole(Role.CLIENTE);
 
   app.get('/contratos', { preHandler: cliente, schema: { tags, summary: 'Meus contratos e aditivos', security } }, async (req) => {
     const { db, tenantId, userId } = requestContext(req);
     return db.contrato.findMany({
       where: { tenantId, locacao: { clienteId: userId } },
-      select: { id: true, tipo: true, status: true, assinadoEm: true, createdAt: true, conteudoRenderizado: true, locacao: { select: { id: true, dataInicio: true, dataFim: true } } },
+      select: { id: true, tipo: true, status: true, assinadoEm: true, createdAt: true, conteudoRenderizado: true, provedorAssinatura: true, statusExterno: true, locacao: { select: { id: true, dataInicio: true, dataFim: true } } },
       orderBy: { createdAt: 'desc' },
     });
   });
 
   app.get('/contratos/:id/pdf', { preHandler: cliente, schema: { tags, summary: 'Baixar PDF do contrato', security, params: idParamSchema } }, async (req) => service.urlPdf(req.user.tenantId, req.params.id, req.user.sub));
+
+  app.post('/contratos/:id/reenviar', { preHandler: cliente, schema: { tags, summary: 'Reenviar meu link de assinatura (Clicksign)', security, params: idParamSchema } }, async (req) => {
+    await service.reenviar(req.user.tenantId, req.params.id, req.user.sub);
+    return { ok: true };
+  });
 
   app.post('/contratos/:id/assinar', { preHandler: cliente, schema: { tags, summary: 'Assinar contrato no app (leitura completa + aceite + desenho de assinatura/selfie)', security, params: idParamSchema, body: assinarContratoSchema } }, async (req) => {
     const ctx = requestContext(req);

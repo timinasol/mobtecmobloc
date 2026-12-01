@@ -43,6 +43,7 @@ integrations/                   Ports & Adapters
   payment/       PaymentGateway  → PagarmeGateway | MockPaymentGateway            (PAYMENT_PROVIDER)
   storage/       StorageService  → S3StorageService (MinIO/S3) | MemoryStorage    (STORAGE_PROVIDER)
   notification/  NotificationService (push Expo, e-mail, WhatsApp)               (NOTIFICATION_PROVIDER)
+  signature/     SignatureProvider → ClicksignProvider | Mock | null (interno)   (SIGNATURE_PROVIDER)
 jobs/            TarefasAgendadas (funções idempotentes) + scheduler BullMQ; worker.ts = processo dedicado
 plugins/         context, auth (JWT/RBAC), error-handler, swagger, realtime (Socket.IO), metrics (Prometheus)
 lib/             erros, prisma (escopo de tenant), events (EventBus), crypto (SHA-256, AES-GCM), paginação
@@ -78,7 +79,7 @@ o plugin `realtime` repassa ao painel/app e o `metrics` conta.
 7. **⚠️ Vistoria por chassi** — `validarVistoria` exige chassi conferido = cadastrado, fotos obrigatórias (frente, traseira, laterais, painel, **chassi gravado**, enviadas por `POST /uploads`), checklist padrão completo, hodômetro, bateria e assinatura do cliente. Devolução compara com a entrega (`compararVistorias`), registra **avarias**, abate da caução e cobra o excedente (pagamento `AVARIA`).
 8. **⚠️ Cercas virtuais** — polígonos PostGIS (`geography(Polygon)` + GIST). A cada posição, `MonitorService` usa `ST_Covers` e o estado anterior (`moto_geofence_estado`) para detectar **ENTRADA/SAÍDA** → `EventoGeofence`, alerta, push ao locatário e, com ação `BLOQUEIO`, **bloqueio progressivo** via `BloqueioService` (respeita a trava; agenda se em movimento).
 9. **Bateria e movimento** — bateria < `bateriaMinima` → alerta + push (deduplicado); moto em movimento sem locação ou bloqueada → alerta de violação; rastreador sem comunicação → `RASTREADOR_OFFLINE` (job).
-10. **Contrato** — template versionado por tenant (`{{variaveis}}`, validado ao publicar), PDF (pdfkit) com SHA-256 no storage; assinatura no app exige leitura completa + aceite + desenho (+ selfie), grava IP, user-agent, dispositivo e geolocalização, confere o hash e gera o **PDF final imutável** com página de evidências.
+10. **Contrato** — template versionado por tenant (`{{variaveis}}`, validado ao publicar), PDF (pdfkit) com SHA-256 no storage. Assinatura por **Clicksign** (`SIGNATURE_PROVIDER=clicksign`, porta `SignatureProvider`): envelope com token por e-mail/WhatsApp/SMS, webhook HMAC → PDF assinado salvo e locação avançada; recusa/expiração cancela e avisa a equipe; cancelar a locação cancela o envelope. Alternativa `interno` (dev): assinatura no app com leitura completa, desenho/selfie, IP/dispositivo/geolocalização e PDF final com página de evidências.
 11. **Auditoria** — ações sensíveis via `registrarAuditoria()` na mesma transação; consulta em `/admin/auditoria`.
 12. **LGPD** — consentimento no cadastro, documentos criptografados (AES-256-GCM) com acesso auditado, `GET /me/lgpd/exportar`, `DELETE /me` (anonimização, mantendo registros financeiros obrigatórios).
 13. **Atendimento** — chamados com SLA por categoria (acidente/roubo = urgente → alerta crítico), chat em tempo real, respostas rápidas.
@@ -140,6 +141,7 @@ Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:`),
 ## 10. Pontos de extensão pendentes
 Detalhes e passo a passo em [`INTEGRACOES.md`](./INTEGRACOES.md).
 - `TODO(tracker)` — confirmar endpoints/atributos da instância Traccar.
+- `TODO(clicksign)` — confirmar atributos do envelope, link do PDF assinado, cancelamento, header HMAC e payload do webhook v3.
 - `TODO(pagarme)` — confirmar idempotência, atualização de cliente, boleto, cartões, webhook e tokenização no app.
 - `TODO(notificacao)` — provedores de e-mail e WhatsApp.
 - `TODO(push)` — `eas init` (projectId); `TODO(lojas)` — links das lojas; `TODO(config)` — contatos da central por tenant.
