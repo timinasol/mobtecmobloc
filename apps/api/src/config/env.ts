@@ -37,10 +37,48 @@ export const envSchema = z
     S3_SECRET_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
     S3_BUCKET: z.string().default('mobloc'),
 
+    // ─── Pagamentos ───
+    PAYMENT_PROVIDER: z.enum(['pagarme', 'mock']).default('mock'),
+    PAGARME_BASE_URL: z.string().url().default('https://api.pagar.me/core/v5'),
+    PAGARME_SECRET_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+    /** Chave pública (pk_...) — usada só pelo app/painel para tokenizar cartão. */
+    PAGARME_PUBLIC_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+    /** Basic Auth configurado no webhook do dashboard Pagar.me. */
+    PAGARME_WEBHOOK_USER: z.preprocess(emptyToUndefined, z.string().optional()),
+    PAGARME_WEBHOOK_PASSWORD: z.preprocess(emptyToUndefined, z.string().optional()),
+    PAGARME_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
+
+    // ─── Armazenamento ───
+    STORAGE_PROVIDER: z.enum(['s3', 'memory']).default('s3'),
+    S3_FORCE_PATH_STYLE: booleanish.default(true),
+    S3_PUBLIC_URL: z.preprocess(emptyToUndefined, z.string().url().optional()),
+    /** 32 bytes em base64 — criptografia AES-256-GCM dos documentos pessoais (LGPD). */
+    DOCUMENT_ENCRYPTION_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+
+    // ─── Notificações ───
+    NOTIFICATION_PROVIDER: z.enum(['log', 'real']).default('log'),
+    EXPO_ACCESS_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
+    SMTP_URL: z.preprocess(emptyToUndefined, z.string().optional()),
+    EMAIL_FROM: z.string().default('Mobloc <nao-responda@mobloc.com.br>'),
+    WHATSAPP_API_URL: z.preprocess(emptyToUndefined, z.string().url().optional()),
+    WHATSAPP_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
+
+    // ─── Jobs / App ───
+    /** Roda os workers BullMQ dentro do processo da API (em produção prefira `pnpm worker`). */
+    JOBS_IN_PROCESS: booleanish.default(false),
+    APP_URL: z.string().url().default('http://localhost:3000'),
+    METRICS_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
+
     /** Desliga o rate limit (testes). */
     RATE_LIMIT_DISABLED: booleanish.default(false),
   })
   .superRefine((env, ctx) => {
+    if (env.PAYMENT_PROVIDER === 'pagarme' && !env.PAGARME_SECRET_KEY) {
+      ctx.addIssue({ code: 'custom', path: ['PAGARME_SECRET_KEY'], message: 'Obrigatório quando PAYMENT_PROVIDER=pagarme' });
+    }
+    if (env.NODE_ENV === 'production' && !env.DOCUMENT_ENCRYPTION_KEY) {
+      ctx.addIssue({ code: 'custom', path: ['DOCUMENT_ENCRYPTION_KEY'], message: 'Obrigatório em produção (LGPD)' });
+    }
     if (env.TRACKER_PROVIDER !== 'traccar') return;
     if (!env.TRACCAR_BASE_URL) {
       ctx.addIssue({ code: 'custom', path: ['TRACCAR_BASE_URL'], message: 'Obrigatório quando TRACKER_PROVIDER=traccar' });

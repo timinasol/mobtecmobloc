@@ -9,6 +9,22 @@ export function createPrismaClient(databaseUrl?: string, log: Prisma.LogLevel[] 
 
 /** Modelos que têm `tenantId` e portanto são sempre filtrados por tenant. */
 const TENANT_MODELS = new Set<string>([
+  'ClienteProfile',
+  'Documento',
+  'CartaoSalvo',
+  'Reserva',
+  'ContratoTemplate',
+  'Contrato',
+  'Avaria',
+  'PontoRetirada',
+  'Geofence',
+  'EventoGeofence',
+  'Alerta',
+  'Manutencao',
+  'Sinistro',
+  'ChamadoSuporte',
+  'MensagemChat',
+  'Notificacao',
   'User',
   'Moto',
   'Plano',
@@ -68,8 +84,11 @@ export function forTenant(prisma: PrismaClient, tenantId: string) {
     name: 'tenant-scope',
     query: {
       $allModels: {
-        async $allOperations({ model, operation, args, query }) {
+        async $allOperations({ model, operation: op, args, query }) {
           if (!TENANT_MODELS.has(model)) return query(args);
+          // Alguns modelos (ex.: Geofence, com coluna PostGIS obrigatória) não têm `create` no client,
+          // o que estreita a união de operações — tratamos como string.
+          const operation = op as string;
           const a = (args ?? {}) as AnyArgs;
           if (WHERE_OPERATIONS.has(operation)) {
             a.where = { ...(a.where ?? {}), tenantId };

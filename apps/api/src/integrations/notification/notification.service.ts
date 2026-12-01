@@ -1,0 +1,140 @@
+import type { PrismaClient, Prisma } from '@prisma/client';
+import type { FastifyBaseLogger } from 'fastify';
+import type { EventBus } from '@/lib/events';
+
+export type CanalEnvio = 'PUSH' | 'EMAIL' | 'WHATSAPP' | 'SMS';
+
+export interface NotificarInput {
+  tenantId: string;
+  userId: string;
+  tipo: string; // VENCIMENTO, PAGAMENTO_CONFIRMADO, BLOQUEIO, DESBLOQUEIO, BATERIA_BAIXA, SAIDA_CERCA, SUPORTE...
+  titulo: string;
+  corpo: string;
+  dados?: Record<string, unknown>;
+  canais?: CanalEnvio[];
+  /** Mesmo valor = não envia de novo (ex.: `lembrete-2:<pagamentoId>`). */
+  chaveDedupe?: string;
+}
+
+/** Transportes externos — cada um é um ponto de extensão (TODO(notificacao)). */
+export interface NotificationTransports {
+  push(token: string, titulo: string, corpo: string, dados?: Record<string, unknown>): Promise<void>;
+  email(para: string, assunto: string, texto: string): Promise<void>;
+  whatsapp(telefone: string, texto: string): Promise<void>;
+}
+
+/** Só registra em log (dev/testes). */
+export const logTransports = (log: FastifyBaseLogger): NotificationTransports => ({
+  push: async (token, titulo) => log.info({ token: token.slice(0, 12), titulo }, '[push:log]'),
+  email: async (para, assunto) => log.info({ para, assunto }, '[email:log]'),
+  whatsapp: async (telefone, texto) => log.info({ telefone, texto: texto.slice(0, 40) }, '[whatsapp:log]'),
+});
+
+/** Transportes reais. Expo Push é público e funciona com o token do app. */
+export const realTransports = (cfg: {
+  expoAccessToken?: string;
+  smtpUrl?: string;
+  whatsappUrl?: string;
+  whatsappToken?: string;
+  log: FastifyBaseLogger;
+}): NotificationTransports => ({
+  async push(token, titulo, corpo, dados) {
+    const res = await fetch('https://exp.host/--/api/v2/push/send', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...(cfg.expoAccessToken ? { Authorization: `Bearer ${cfg.expoAccessToken}` } : {}),
+      },
+      body: JSON.stringify({ to: token, title: titulo, body: corpo, data: dados, sound: 'default' }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) throw new Error(`Expo push HTTP ${res.status}`);
+  },
+  async email(para, assunto) {
+    // TODO(notificacao): integrar provedor de e-mail (SMTP via nodemailer, SES, Resend...) usando SMTP_URL.
+    cfg.log.warn({ para, assunto }, 'E-mail não enviado: provedor ainda não configurado');
+  },
+  async whatsapp(telefone, texto) {
+    // TODO(notificacao): integrar provedor de WhatsApp (Meta Cloud API, Z-API, Twilio...) com WHATSAPP_API_URL/TOKEN.
+    if (!cfg.whatsappUrl) {
+      cfg.log.warn({ telefone }, 'WhatsApp não enviado: provedor ainda não configurado');
+      return;
+    }
+    await fetch(cfg.whatsappUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.whatsappToken ?? ''}` },
+      body: JSON.stringify({ to: telefone, text: texto }),
+      signal: AbortSignal.timeout(8000),
+    });
+  },
+});
+
+/**
+ * Notificações: grava `Notificacao` (histórico no app) e dispara os canais.
+ * Falha de envio nunca derruba a operação de negócio.
+ */
+export class NotificationService {
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly transports: NotificationTransports,
+    private readonly events: EventBus,
+    private readonly log: FastifyBaseLogger,
+  ) {}
+
+  async notificar(input: NotificarInput): Promise<{ id: string } | null> {
+    const canais = input.canais ?? ['PUSH'];
+    let notif: { id: string };
+    try {
+      notif = await this.prisma.notificacao.create({
+        data: {
+          tenantId: input.tenantId,
+          userId: input.userId,
+          tipo: input.tipo,
+          titulo: input.titulo,
+          corpo: input.corpo,
+          dados: (input.dados ?? undefined) as Prisma.InputJsonValue | undefined,
+          canal: canais[0] ?? 'PUSH',
+          chaveDedupe: input.chaveDedupe ?? null,
+        },
+        select: { id: true },
+      });
+    } catch (err) {
+      if ((err as { code?: string }).code === 'P2002') return null; // já notificado (dedupe)
+      throw err;
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: input.userId },
+      select: { email: true, telefone: true, expoPushToken: true },
+    });
+    const erros: string[] = [];
+    for (const canal of canais) {
+      try {
+        if (canal === 'PUSH' && user?.expoPushToken) await this.transports.push(user.expoPushToken, input.titulo, input.corpo, input.dados);
+        if (canal === 'EMAIL' && user?.email) await this.transports.email(user.email, input.titulo, input.corpo);
+        if ((canal === 'WHATSAPP' || canal === 'SMS') && user?.telefone) await this.transports.whatsapp(user.telefone, `${input.titulo}\n${input.corpo}`);
+      } catch (err) {
+        erros.push(`${canal}: ${(err as Error).message}`);
+        this.log.warn({ err, canal, userId: input.userId }, 'Falha ao enviar notificação');
+      }
+    }
+    await this.prisma.notificacao.update({
+      where: { id: notif.id },
+      data: { enviadaEm: new Date(), erro: erros.length ? erros.join('; ') : null },
+    });
+    this.events.emit('notificacao.criada', { tenantId: input.tenantId, userId: input.userId, notificacaoId: notif.id, titulo: input.titulo });
+    return notif;
+  }
+
+  /** Notifica todos os usuários internos com os perfis informados (ex.: central de operação). */
+  async notificarEquipe(tenantId: string, roles: string[], msg: Omit<NotificarInput, 'tenantId' | 'userId'>) {
+    const equipe = await this.prisma.user.findMany({
+      where: { tenantId, role: { in: roles as never[] }, ativo: true, deletedAt: null },
+      select: { id: true },
+    });
+    for (const u of equipe) {
+      await this.notificar({ ...msg, tenantId, userId: u.id, chaveDedupe: msg.chaveDedupe ? `${msg.chaveDedupe}:${u.id}` : undefined });
+    }
+  }
+}

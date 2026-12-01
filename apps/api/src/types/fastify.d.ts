@@ -2,8 +2,14 @@ import type { PrismaClient } from '@prisma/client';
 import type { Redis } from 'ioredis';
 import type { JwtPayload, Role } from '@mobloc/shared';
 import type { preHandlerAsyncHookHandler } from 'fastify';
+import type { Server as IoServer } from 'socket.io';
 import type { Env } from '@/config/env';
 import type { TrackerService } from '@/integrations/tracker';
+import type { PaymentGateway } from '@/integrations/payment';
+import type { StorageService } from '@/integrations/storage';
+import type { NotificationService } from '@/integrations/notification';
+import type { EventBus } from '@/lib/events';
+import type { DocumentCipher } from '@/lib/crypto';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -11,6 +17,12 @@ declare module 'fastify' {
     prisma: PrismaClient;
     redis: Redis;
     tracker: TrackerService;
+    payment: PaymentGateway;
+    storage: StorageService;
+    notifier: NotificationService;
+    events: EventBus;
+    cipher: DocumentCipher;
+    io?: IoServer;
     authenticate: preHandlerAsyncHookHandler;
     requireRole: (...roles: Role[]) => preHandlerAsyncHookHandler;
   }
