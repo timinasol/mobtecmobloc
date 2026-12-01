@@ -1,0 +1,123 @@
+# Integrações — guia de preenchimento
+
+Todas as integrações externas estão **prontas e testadas com simuladores** (mock). Para ligar as reais,
+preencha o `.env` da API (`apps/api/.env`) e confirme os pontos marcados no código com `TODO(...)`.
+Nada no código precisa mudar se a sua instância seguir a API pública documentada.
+
+> 🔐 Nunca coloque chaves no código nem no Git. Use o `.env` (dev) e o cofre de segredos do servidor (produção).
+
+---
+
+## 1. Rastreamento — Traccar
+
+**Arquivos:** `apps/api/src/integrations/tracker/traccar.tracker.service.ts` e `traccar.payload.ts`.
+
+### Passo a passo
+1. No `.env` da API:
+   ```env
+   TRACKER_PROVIDER=traccar
+   TRACCAR_BASE_URL=https://seu-traccar.com.br
+   TRACCAR_TOKEN=            # token de usuário do Traccar (Configurações → Usuário → Token)
+   # ou, se preferir Basic:
+   TRACCAR_USER=
+   TRACCAR_PASSWORD=
+   TRACKER_WEBHOOK_SECRET=   # gere com: openssl rand -hex 24
+   BLOCK_MAX_SPEED_KMH=5
+   ```
+2. No `traccar.xml` do servidor Traccar (encaminhamento de posições e eventos):
+   ```xml
+   <entry key='forward.enable'>true</entry>
+   <entry key='forward.json'>true</entry>
+   <entry key='forward.url'>https://API_MOBLOC/api/v1/webhooks/tracker?token=SEU_TRACKER_WEBHOOK_SECRET</entry>
+   <entry key='event.forward.url'>https://API_MOBLOC/api/v1/webhooks/tracker?token=SEU_TRACKER_WEBHOOK_SECRET</entry>
+   ```
+   (Se a sua versão permitir headers, prefira `x-tracker-secret` no lugar do `?token=`.)
+3. Cadastre as motos no painel com o **IMEI** do rastreador. A API resolve o `deviceId` automaticamente.
+
+### Pontos a confirmar (`TODO(tracker)`)
+| Onde | O que confirmar |
+|---|---|
+| `authHeader()` | Bearer token (Traccar 5.x) ou Basic |
+| `findDevice()` | `GET /api/devices?uniqueId={imei}` |
+| `getVehicleTelemetry()` | `GET /api/positions?deviceId={id}` devolve a última posição |
+| `sendBlockCommand()` | `POST /api/commands/send` com `engineStop`/`engineResume` — ou comando `custom` do protocolo do seu rastreador |
+| `sendBlockCommand()` | Resposta 202 (comando enfileirado, rastreador offline): tratar como `AGENDADO`? |
+| `traccar.payload.ts` (cabeçalho) | Formato do JSON de `forward.json` / `event.forward.url` na sua versão |
+| `extrairBateria()` | Atributo da bateria de tração: `batteryLevel` (%), `battery` ou `power` (V). Curvas em `packages/shared/src/telemetria.ts` |
+
+### Teste rápido
+```bash
+curl -X POST "http://localhost:3333/api/v1/webhooks/tracker?token=SEU_SEGREDO" -H 'content-type: application/json' \
+  -d '{"device":{"id":1,"uniqueId":"IMEI","status":"online"},"position":{"deviceId":1,"fixTime":"2026-12-01T12:00:00Z","latitude":-18.92,"longitude":-48.28,"speed":0,"attributes":{"ignition":false,"batteryLevel":80}}}'
+```
+Depois, no painel → Frota → moto → **Telemetria ao vivo** e **Bloquear** (com a moto parada).
+
+---
+
+## 2. Pagamentos — Pagar.me (API Core v5)
+
+**Arquivos:** `apps/api/src/integrations/payment/pagarme.gateway.ts` (servidor) e `apps/mobile/src/lib/pagarme.ts` (tokenização no app).
+
+### Passo a passo
+1. Dashboard Pagar.me → **Configurações → Chaves**: copie a **chave secreta** (`sk_test_...` em sandbox) e a **pública** (`pk_test_...`).
+2. No `.env` da API:
+   ```env
+   PAYMENT_PROVIDER=pagarme
+   PAGARME_BASE_URL=https://api.pagar.me/core/v5
+   PAGARME_SECRET_KEY=sk_test_...
+   PAGARME_PUBLIC_KEY=pk_test_...
+   PAGARME_WEBHOOK_USER=mobloc
+   PAGARME_WEBHOOK_PASSWORD=   # gere uma senha forte
+   ```
+3. Dashboard → **Configurações → Webhooks** → novo webhook:
+   - URL: `https://API_MOBLOC/api/v1/webhooks/pagamentos`
+   - Autenticação: usuário/senha = `PAGARME_WEBHOOK_USER` / `PAGARME_WEBHOOK_PASSWORD`
+   - Eventos: `charge.paid`, `charge.payment_failed`, `charge.refunded`, `order.paid`, `order.payment_failed`
+4. Se exigido pela sua conta, libere o app/domínio para tokenização com a chave pública.
+
+### O que já funciona
+- Cliente criado no gateway na primeira cobrança (`cus_...` salvo no perfil).
+- **PIX** (QR + copia-e-cola, expiração configurável), **boleto** (linha digitável/PDF), **cartão** (token gerado no app, nunca passa pela API; cartões salvos `card_...`).
+- **Webhook idempotente** (pelo `id` do evento) → pagamento confirmado → locação/reserva atualizadas → **desbloqueio automático** se a moto estava bloqueada por inadimplência.
+- Estorno/cancelamento (`DELETE /charges/{id}`), baixa manual, conciliação (`POST /pagamentos/conciliar`), exportação CSV para ERP.
+
+### Pontos a confirmar (`TODO(pagarme)`)
+| Onde | O que confirmar |
+|---|---|
+| `request()` | Suporte a header `Idempotency-Key` (o `code` do pedido = id do pagamento também identifica) |
+| `upsertCliente()` | `PUT /customers/{id}` para atualização |
+| `criarCobranca()` (boleto) | Tipo do boleto (DM/BDP), multa e juros desejados |
+| `salvarCartao()` | `POST /customers/{id}/cards` com `{ token }` |
+| `validarWebhook()` | Basic Auth (padrão) ou assinatura, se a sua conta oferecer |
+| `apps/mobile/src/lib/pagarme.ts` | `POST /core/v5/tokens?appId={PUBLIC_KEY}` |
+
+### Teste em sandbox
+Use os cartões de teste da Pagar.me; para PIX em sandbox, simule o pagamento pelo Dashboard e veja a fatura mudar para **Pago** no painel (Financeiro) e no app.
+
+---
+
+## 3. Notificações
+
+| Canal | Status | Configuração |
+|---|---|---|
+| Push (Expo) | ✅ pronto | `NOTIFICATION_PROVIDER=real`, opcional `EXPO_ACCESS_TOKEN`; no app, `eas init` preenche `extra.eas.projectId` (`TODO(push)`) |
+| E-mail | 🔌 ponto de extensão | `SMTP_URL` + implementar `email()` em `notification.service.ts` (`TODO(notificacao)`) |
+| WhatsApp | 🔌 ponto de extensão | `WHATSAPP_API_URL` / `WHATSAPP_TOKEN` + ajustar o payload do provedor (`TODO(notificacao)`) |
+
+Sem `real`, as notificações ficam registradas no banco (histórico no app) e no log.
+
+---
+
+## 4. Armazenamento (S3/MinIO)
+
+`STORAGE_PROVIDER=s3` + `S3_*`. Em dev, o MinIO do `docker compose` já atende (o bucket é criado sozinho).
+Gere `DOCUMENT_ENCRYPTION_KEY` com `openssl rand -base64 32` (obrigatório em produção — documentos do KYC são criptografados com AES-256-GCM).
+
+---
+
+## 5. Outros pontos
+| Marcador | Onde | O quê |
+|---|---|---|
+| `TODO(config)` | `apps/api/src/modules/suporte/routes.ts` | WhatsApp/telefone da central (mover para configuração do tenant) |
+| `TODO(lojas)` | `apps/admin/src/app/page.tsx` | Links da Google Play / App Store |
+| `eas.json` | `apps/mobile` | `ascAppId` / `appleTeamId` da App Store e chave da Google Play |
