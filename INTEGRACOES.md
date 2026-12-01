@@ -12,6 +12,12 @@ Nada no código precisa mudar se a sua instância seguir a API pública document
 
 **Arquivos:** `apps/api/src/integrations/tracker/traccar.tracker.service.ts` e `traccar.payload.ts`.
 
+### Nossa instância (confirmado em 01/12/2026)
+- Endereço: `https://emui.minasolpaineis.com.br` — **Traccar 6.3** (`GET /api/server`, rota pública).
+- Cadastro público desativado (`registration: false`) → o usuário da integração é criado por um administrador.
+- `speedUnit: kmh` é só preferência de exibição da interface; pela API a velocidade continua em **nós** (o parser converte).
+- Ainda falta confirmar com usuário autenticado: atributos reais das posições (ignição/bateria), tipos de comando aceitos pelos rastreadores e o formato do encaminhamento.
+
 ### Gerar o token no Traccar (no navegador)
 1. Entre no Traccar com um usuário **administrador** (ou um usuário dedicado à integração, com acesso a todos os dispositivos).
 2. Clique no ícone de usuário (canto superior direito) → **Conta** / **Configurações da conta**.
@@ -23,7 +29,7 @@ Nada no código precisa mudar se a sua instância seguir a API pública document
 1. No `.env` da API:
    ```env
    TRACKER_PROVIDER=traccar
-   TRACCAR_BASE_URL=https://seu-traccar.com.br
+   TRACCAR_BASE_URL=https://emui.minasolpaineis.com.br
    TRACCAR_TOKEN=            # token de usuário do Traccar (Configurações → Usuário → Token)
    # ou, se preferir Basic:
    TRACCAR_USER=
@@ -34,7 +40,8 @@ Nada no código precisa mudar se a sua instância seguir a API pública document
 2. No `traccar.xml` do servidor Traccar (encaminhamento de posições e eventos):
    ```xml
    <entry key='forward.enable'>true</entry>
-   <entry key='forward.json'>true</entry>
+   <entry key='forward.json'>true</entry>          <!-- Traccar 6.x: forward.type = json -->
+   <entry key='forward.type'>json</entry>
    <entry key='forward.url'>https://API_MOBLOC/api/v1/webhooks/tracker?token=SEU_TRACKER_WEBHOOK_SECRET</entry>
    <entry key='event.forward.url'>https://API_MOBLOC/api/v1/webhooks/tracker?token=SEU_TRACKER_WEBHOOK_SECRET</entry>
    ```
@@ -44,7 +51,7 @@ Nada no código precisa mudar se a sua instância seguir a API pública document
 ### Pontos a confirmar (`TODO(tracker)`)
 | Onde | O que confirmar |
 |---|---|
-| `authHeader()` | Bearer token (Traccar 5.x) ou Basic |
+| `authHeader()` | ✅ Traccar 6.3 aceita token de usuário via `Authorization: Bearer` (padrão) ou Basic |
 | `findDevice()` | `GET /api/devices?uniqueId={imei}` |
 | `getVehicleTelemetry()` | `GET /api/positions?deviceId={id}` devolve a última posição |
 | `sendBlockCommand()` | `POST /api/commands/send` com `engineStop`/`engineResume` — ou comando `custom` do protocolo do seu rastreador |

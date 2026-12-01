@@ -45,8 +45,7 @@ export class TraccarTrackerService extends TrackerService {
   // ─── HTTP ────────────────────────────────────────────────
 
   private authHeader(): string {
-    // TODO(tracker): confirmar o modo de autenticação da nossa instância
-    // (token de usuário via Bearer — Traccar 5.x — ou Basic com usuário/senha).
+    // Nossa instância é Traccar 6.3: aceita token de usuário via Bearer (preferido) ou Basic.
     if (this.cfg.token) return `Bearer ${this.cfg.token}`;
     const basic = Buffer.from(`${this.cfg.user ?? ''}:${this.cfg.password ?? ''}`).toString('base64');
     return `Basic ${basic}`;
