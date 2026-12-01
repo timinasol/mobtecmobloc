@@ -1,0 +1,58 @@
+# Produção (exemplo). Use um Postgres/Redis gerenciados se preferir e ajuste as URLs.
+# Variáveis: crie um arquivo `.env.prod` a partir de apps/api/.env.example (NODE_ENV=production).
+name: mobloc-prod
+
+services:
+  migrate:
+    image: mobloc-api:latest
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    env_file: .env.prod
+    command: ["npx", "prisma", "migrate", "deploy"]
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+
+  api:
+    image: mobloc-api:latest
+    env_file: .env.prod
+    environment: { JOBS_IN_PROCESS: "false" }
+    ports: ["3333:3333"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
+  worker:
+    image: mobloc-api:latest
+    env_file: .env.prod
+    command: ["node", "dist/worker.js"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
+  admin:
+    image: mobloc-admin:latest
+    build:
+      context: .
+      dockerfile: apps/admin/Dockerfile
+      args: { NEXT_PUBLIC_API_URL: "${PUBLIC_API_URL:-https://api.mobloc.com.br}" }
+    ports: ["3000:3000"]
+    restart: unless-stopped
+
+  postgres:
+    image: postgis/postgis:16-3.4
+    environment: { POSTGRES_USER: mobloc, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}", POSTGRES_DB: mobloc }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U mobloc -d mobloc"], interval: 5s, timeout: 5s, retries: 10 }
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, timeout: 3s, retries: 10 }
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
