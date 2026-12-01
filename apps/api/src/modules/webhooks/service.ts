@@ -2,6 +2,8 @@ import { lerConfiguracoesTenant, type TenantConfiguracoes } from '@mobloc/shared
 import type { FastifyBaseLogger } from 'fastify';
 import type { TrackerService, VehicleTelemetry } from '@/integrations/tracker';
 import type { MotoRastreada, TelemetriaRepository } from './repository';
+import type { MonitorService } from '@/modules/geofences/monitor.service';
+import type { EventBus } from '@/lib/events';
 
 export interface ResultadoWebhook {
   recebidos: number;
@@ -17,6 +19,7 @@ export class TelemetriaWebhookService {
     private readonly repo: TelemetriaRepository,
     private readonly tracker: TrackerService,
     private readonly log: FastifyBaseLogger,
+    private readonly extras: { monitor?: MonitorService; events?: EventBus } = {},
   ) {}
 
   /**
@@ -40,14 +43,32 @@ export class TelemetriaWebhookService {
         r.duplicados++;
         continue;
       }
-      await this.repo.atualizarUltimoEstado(moto, t);
+      const maisRecente = await this.repo.atualizarUltimoEstado(moto, t);
       r.processados++;
+      // Posições atrasadas (fora de ordem) só entram no histórico.
+      if (!maisRecente) continue;
 
-      const cfg = await this.configTenant(moto.tenantId);
-      if (t.batteryPercent !== null && t.batteryPercent < cfg.bateriaMinima) {
-        await this.onBateriaBaixa(moto, t, cfg);
+      this.extras.events?.emit('moto.telemetria', {
+        tenantId: moto.tenantId,
+        motoId: moto.id,
+        lat: t.latitude,
+        lng: t.longitude,
+        speedKmh: t.speedKmh,
+        ignition: t.ignition,
+        bateria: t.batteryPercent,
+        fixTime: t.fixTime,
+      });
+      try {
+        const cfg = await this.configTenant(moto.tenantId);
+        if (t.batteryPercent !== null && t.batteryPercent < cfg.bateriaMinima) {
+          await this.onBateriaBaixa(moto, t, cfg);
+        }
+        await this.onGeofenceCheck(moto, t);
+        await this.extras.monitor?.verificarMovimento(this.posicao(moto, t), moto);
+      } catch (err) {
+        // Monitoramento nunca derruba a ingestão de telemetria.
+        this.log.error({ err, motoId: moto.id }, 'Falha no monitoramento da posição');
       }
-      await this.onGeofenceCheck(moto, t);
     }
     return r;
   }
@@ -61,19 +82,17 @@ export class TelemetriaWebhookService {
     return cfg;
   }
 
-  /**
-   * Gancho: bateria abaixo do mínimo do tenant.
-   * TODO(Fase 6): criar Alerta, notificar cliente (push) e central, com deduplicação por janela de tempo.
-   */
+  /** Bateria abaixo do mínimo do tenant → alerta (deduplicado) + push ao cliente. */
   async onBateriaBaixa(moto: MotoRastreada, t: VehicleTelemetry, cfg: TenantConfiguracoes): Promise<void> {
-    this.log.info({ motoId: moto.id, bateria: t.batteryPercent, minimo: cfg.bateriaMinima }, 'Bateria baixa (gancho Fase 6)');
+    await this.extras.monitor?.verificarBateria(this.posicao(moto, t), cfg.bateriaMinima);
   }
 
-  /**
-   * Gancho: verificação de cercas virtuais (ST_Covers no polígono do tenant).
-   * TODO(Fase 6): comparar com a última posição, gerar EventoGeofence/Alerta e bloqueio progressivo se configurado.
-   */
-  async onGeofenceCheck(_moto: MotoRastreada, _t: VehicleTelemetry): Promise<void> {
-    // intencionalmente vazio na Fase 1
+  private posicao(moto: MotoRastreada, t: VehicleTelemetry) {
+    return { tenantId: moto.tenantId, motoId: moto.id, lat: t.latitude, lng: t.longitude, speedKmh: t.speedKmh, bateria: t.batteryPercent, fixTime: t.fixTime };
+  }
+
+  /** Cercas virtuais: entrada/saída → EventoGeofence, Alerta, push e bloqueio progressivo se configurado. */
+  async onGeofenceCheck(moto: MotoRastreada, t: VehicleTelemetry): Promise<void> {
+    await this.extras.monitor?.verificarGeofences(this.posicao(moto, t));
   }
 }

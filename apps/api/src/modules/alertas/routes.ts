@@ -1,0 +1,31 @@
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import { alertaListQuerySchema, idParamSchema, ROLES_INTERNOS } from '@mobloc/shared';
+import { requestContext } from '@/lib/request-context';
+import { security } from '@/lib/route-schemas';
+import { buildMeta, toSkipTake } from '@/lib/pagination';
+import { NotFoundError } from '@/lib/errors';
+
+export const alertaRoutes: FastifyPluginAsyncZod = async (app) => {
+  const tags = ['Alertas'];
+  const interno = app.requireRole(...ROLES_INTERNOS);
+
+  app.get('/', { preHandler: interno, schema: { tags, summary: 'Central de alertas (cerca, bateria, offline, violação, inadimplência...)', security, querystring: alertaListQuerySchema } }, async (req) => {
+    const { db, tenantId } = requestContext(req);
+    const q = req.query;
+    const where = { tenantId, ...(q.tipo ? { tipo: q.tipo } : {}), ...(q.motoId ? { motoId: q.motoId } : {}), ...(q.resolvido !== undefined ? { resolvido: q.resolvido } : {}) };
+    const [data, total, porTipo] = await Promise.all([
+      db.alerta.findMany({ where, include: { moto: { select: { chassi: true, modelo: true, ultimaLat: true, ultimaLng: true } } }, orderBy: [{ resolvido: 'asc' }, { criadoEm: 'desc' }], ...toSkipTake(q) }),
+      db.alerta.count({ where }),
+      db.alerta.groupBy({ by: ['tipo'], where: { tenantId, resolvido: false }, _count: true }),
+    ]);
+    return { data, meta: buildMeta(q, total), abertosPorTipo: Object.fromEntries(porTipo.map((t) => [t.tipo, t._count])) };
+  });
+
+  app.post('/:id/resolver', { preHandler: interno, schema: { tags, summary: 'Marcar alerta como resolvido', security, params: idParamSchema, body: z.object({ observacao: z.string().max(500).optional() }) } }, async (req) => {
+    const { db, tenantId, userId } = requestContext(req);
+    const r = await db.alerta.updateMany({ where: { id: req.params.id, tenantId, resolvido: false }, data: { resolvido: true, resolvidoPorId: userId, resolvidoEm: new Date() } });
+    if (!r.count) throw new NotFoundError('Alerta aberto');
+    return { ok: true };
+  });
+};

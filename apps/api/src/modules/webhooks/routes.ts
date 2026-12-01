@@ -5,6 +5,8 @@ import { errorResponseSchema } from '@mobloc/shared';
 import { UnauthorizedError } from '@/lib/errors';
 import { TelemetriaRepository } from './repository';
 import { TelemetriaWebhookService } from './service';
+import { BloqueioService } from '@/modules/rastreamento/bloqueio.service';
+import { MonitorService } from '@/modules/geofences/monitor.service';
 
 function segredoValido(recebido: string | undefined, esperado: string): boolean {
   if (!recebido) return false;
@@ -14,7 +16,9 @@ function segredoValido(recebido: string | undefined, esperado: string): boolean 
 }
 
 export const webhookRoutes: FastifyPluginAsyncZod = async (app) => {
-  const service = new TelemetriaWebhookService(new TelemetriaRepository(app.prisma), app.tracker, app.log);
+  const bloqueio = new BloqueioService(app.prisma, app.tracker, app.log, { blockMaxSpeedKmh: app.env.BLOCK_MAX_SPEED_KMH, notifier: app.notifier, events: app.events });
+  const monitor = new MonitorService(app.prisma, bloqueio, app.notifier, app.events, app.log);
+  const service = new TelemetriaWebhookService(new TelemetriaRepository(app.prisma), app.tracker, app.log, { monitor, events: app.events });
 
   app.post(
     '/tracker',

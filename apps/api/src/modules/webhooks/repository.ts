@@ -6,6 +6,8 @@ export interface MotoRastreada {
   tenantId: string;
   imeiRastreador: string | null;
   ultimaComunicacaoEm: Date | null;
+  status: string;
+  bloqueada: boolean;
 }
 
 /**
@@ -17,7 +19,7 @@ export class TelemetriaRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
   async findMoto(imei: string, deviceId?: number): Promise<MotoRastreada | null> {
-    const select = { id: true, tenantId: true, imeiRastreador: true, ultimaComunicacaoEm: true } as const;
+    const select = { id: true, tenantId: true, imeiRastreador: true, ultimaComunicacaoEm: true, status: true, bloqueada: true } as const;
     const porImei = await this.prisma.moto.findFirst({ where: { imeiRastreador: imei, deletedAt: null }, select });
     if (porImei || deviceId === undefined) return porImei;
     return this.prisma.moto.findFirst({ where: { trackerDeviceId: deviceId, deletedAt: null }, select });
