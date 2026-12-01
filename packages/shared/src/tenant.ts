@@ -1,0 +1,17 @@
+import { z } from 'zod';
+
+/** Configurações operacionais por tenant (coluna `Tenant.configuracoes`, Json). */
+export const tenantConfiguracoesSchema = z.object({
+  toleranciaHoras: z.number().int().min(0).default(24),
+  reservaHoras: z.number().int().min(1).default(24),
+  bateriaMinima: z.number().int().min(0).max(100).default(20),
+  rastreadorOnlineHoras: z.number().int().min(1).default(24),
+});
+export type TenantConfiguracoes = z.infer<typeof tenantConfiguracoesSchema>;
+
+export const TENANT_CONFIG_PADRAO: TenantConfiguracoes = tenantConfiguracoesSchema.parse({});
+
+export function lerConfiguracoesTenant(valor: unknown): TenantConfiguracoes {
+  const r = tenantConfiguracoesSchema.safeParse(valor ?? {});
+  return r.success ? r.data : TENANT_CONFIG_PADRAO;
+}
