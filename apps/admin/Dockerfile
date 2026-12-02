@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Painel + site institucional (Next.js standalone).
-# docker build -f apps/admin/Dockerfile --build-arg NEXT_PUBLIC_API_URL=https://api.mobloc.com.br -t mobloc-admin .
+# docker build -f apps/admin/Dockerfile --build-arg NEXT_PUBLIC_API_URL=https://apimobloc.mobtec.com.br -t mobloc-admin .
 FROM node:22-alpine AS base
 RUN corepack enable
 WORKDIR /repo

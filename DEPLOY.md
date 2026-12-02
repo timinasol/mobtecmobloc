@@ -13,7 +13,7 @@ Internet ─▶ Caddy :443 ─┬─ SITE_DOMAIN    → admin:3000 (site institu
 ## 1. Requisitos
 - VPS Ubuntu 22.04/24.04 ou Debian 12, **2 vCPU / 4 GB RAM / 40 GB** (mínimo; o build do Next.js usa memória).
 - Domínio com acesso ao DNS. Crie registros **A** apontando para o IP da VPS:
-  `SITE_DOMAIN` (ex.: `mobloc.com.br`), `PAINEL_DOMAIN` (ex.: `painel.mobloc.com.br`), `API_DOMAIN` (ex.: `api.mobloc.com.br`).
+  `SITE_DOMAIN` (ex.: `mobtec.com.br`), `PAINEL_DOMAIN` (ex.: `painelmobloc.mobtec.com.br`), `API_DOMAIN` (ex.: `apimobloc.mobtec.com.br`).
 - Portas 80 e 443 livres (sem Apache/Nginx rodando na VPS).
 
 ## 2. Instalação (uma vez, como root na VPS)

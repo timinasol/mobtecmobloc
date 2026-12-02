@@ -65,6 +65,8 @@ services:
     image: mobloc-api:latest
     <<: *api-env
     command: ["node", "dist/worker.js"]
+    # A imagem herda o HEALTHCHECK HTTP da API (:3333), mas o worker não abre porta.
+    healthcheck: { disable: true }
     volumes: [storage:/data/storage]
     depends_on:
       migrate: { condition: service_completed_successfully }

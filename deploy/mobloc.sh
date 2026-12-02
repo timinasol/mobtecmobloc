@@ -18,10 +18,18 @@ case "${1:-}" in
   restart) dc restart "${@:2}" ;;
   down)    dc down ;;
   admin)
-    read -rp "CNPJ da empresa (só números): " CNPJ
+    while :; do
+      read -rp "CNPJ da empresa: " CNPJ; CNPJ="${CNPJ//[^0-9]/}"
+      [ "${#CNPJ}" -eq 14 ] && break; echo "  CNPJ precisa ter 14 dígitos."
+    done
     read -rp "Nome do administrador: " NOME
     read -rp "E-mail do administrador: " EMAIL
-    read -rsp "Senha (mín. 12 caracteres): " SENHA; echo
+    while :; do
+      read -rsp "Senha (mín. 12 caracteres): " SENHA; echo
+      if [ "${#SENHA}" -lt 12 ]; then echo "  Senha curta: use pelo menos 12 caracteres."; continue; fi
+      read -rsp "Repita a senha: " SENHA2; echo
+      [ "$SENHA" = "$SENHA2" ] && break; echo "  As senhas não conferem."
+    done
     dc run --rm -e BOOTSTRAP_TENANT_CNPJ="$CNPJ" -e BOOTSTRAP_ADMIN_NOME="$NOME" \
       -e BOOTSTRAP_ADMIN_EMAIL="$EMAIL" -e BOOTSTRAP_ADMIN_SENHA="$SENHA" \
       -e BOOTSTRAP_TENANT_SLUG="$(grep -E '^TENANT_SLUG=' .env.prod | cut -d= -f2-)" \
@@ -29,7 +37,7 @@ case "${1:-}" in
   backup)
     mkdir -p backups; ts=$(date +%Y%m%d-%H%M%S)
     dc exec -T postgres pg_dump -U mobloc -d mobloc -Fc > "backups/db-$ts.dump"
-    dc run --rm --no-deps -v "$PWD/backups:/backups" --entrypoint sh api -c "tar czf /backups/arquivos-$ts.tgz -C /data storage"
+    dc run --rm --no-deps -u 0 -v "$PWD/backups:/backups" --entrypoint sh api -c "tar czf /backups/arquivos-$ts.tgz -C /data storage"
     find backups -type f -mtime +14 -delete
     echo "Backup em backups/ (db-$ts.dump, arquivos-$ts.tgz)" ;;
   *) sed -n '2,8p' "$0"; exit 1 ;;
