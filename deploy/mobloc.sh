@@ -18,10 +18,18 @@ case "${1:-}" in
   restart) dc restart "${@:2}" ;;
   down)    dc down ;;
   admin)
-    read -rp "CNPJ da empresa (só números): " CNPJ
+    while :; do
+      read -rp "CNPJ da empresa: " CNPJ; CNPJ="${CNPJ//[^0-9]/}"
+      [ "${#CNPJ}" -eq 14 ] && break; echo "  CNPJ precisa ter 14 dígitos."
+    done
     read -rp "Nome do administrador: " NOME
     read -rp "E-mail do administrador: " EMAIL
-    read -rsp "Senha (mín. 12 caracteres): " SENHA; echo
+    while :; do
+      read -rsp "Senha (mín. 12 caracteres): " SENHA; echo
+      if [ "${#SENHA}" -lt 12 ]; then echo "  Senha curta: use pelo menos 12 caracteres."; continue; fi
+      read -rsp "Repita a senha: " SENHA2; echo
+      [ "$SENHA" = "$SENHA2" ] && break; echo "  As senhas não conferem."
+    done
     dc run --rm -e BOOTSTRAP_TENANT_CNPJ="$CNPJ" -e BOOTSTRAP_ADMIN_NOME="$NOME" \
       -e BOOTSTRAP_ADMIN_EMAIL="$EMAIL" -e BOOTSTRAP_ADMIN_SENHA="$SENHA" \
       -e BOOTSTRAP_TENANT_SLUG="$(grep -E '^TENANT_SLUG=' .env.prod | cut -d= -f2-)" \
