@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { idParamSchema, ROLES_INTERNOS, rotaQuerySchema } from '@mobloc/shared';
+import { idParamSchema, rotaQuerySchema } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { security } from '@/lib/route-schemas';
 import { decimalToNumber } from '@/lib/prisma';
@@ -9,7 +9,7 @@ import { NotFoundError, ValidationError } from '@/lib/errors';
 /** Mapa da frota, histórico de rotas e log de comandos. */
 export const rastreamentoRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Rastreamento'];
-  const interno = app.requireRole(...ROLES_INTERNOS);
+  const interno = app.requirePermission('rastreamento.ver');
 
   app.get('/frota', { preHandler: interno, schema: { tags, summary: 'Posição atual de toda a frota (mapa em tempo real)', security } }, async (req) => {
     const { db, tenantId } = requestContext(req);

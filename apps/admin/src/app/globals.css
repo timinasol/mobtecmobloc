@@ -12,3 +12,146 @@ body {
   @apply rounded-xl;
   font-family: inherit;
 }
+
+/* ───────────── Motion do site ─────────────
+   Tokens de chrome: 100/150/200/300ms. A vitrine da moto (hero) usa loops e
+   durações longas como exceção documentada em .ux-profile.md. */
+:root {
+  --motion-150: 150ms;
+  --motion-200: 200ms;
+  --motion-300: 300ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+}
+
+/* Revelar ao rolar */
+.js [data-reveal] {
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity 600ms var(--ease-out),
+    transform 600ms var(--ease-out);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+.js [data-reveal].is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* Vitrine 3D */
+.vitrine {
+  perspective: 1200px;
+}
+.vitrine-palco {
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 600ms var(--ease-out);
+}
+.vitrine.is-interagindo .vitrine-palco {
+  transition: transform 100ms linear;
+}
+.vitrine-flutua {
+  animation: flutuar 6s ease-in-out infinite;
+}
+.vitrine-chao {
+  animation: sombra 6s ease-in-out infinite;
+}
+.camada {
+  transform: translate3d(calc(var(--px, 0) * var(--prof, 0) * 1px), calc(var(--py, 0) * var(--prof, 0) * 1px), 0);
+  transition: transform 600ms var(--ease-out);
+}
+.vitrine.is-interagindo .camada {
+  transition: transform 100ms linear;
+}
+
+/* Reflexo de luz recortado no formato da moto */
+.reflexo {
+  -webkit-mask-image: var(--mascara);
+  mask-image: var(--mascara);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.55) 48%, rgba(255, 255, 255, 0.1) 53%, transparent 60%);
+  background-size: 300% 100%;
+  animation: reflexo 5s var(--ease-out) infinite;
+  mix-blend-mode: soft-light;
+}
+
+/* Troca de cor: entra pela direita como se encostasse */
+.moto-entra {
+  animation: moto-entra 700ms var(--ease-out) both;
+}
+
+/* Pontos de interesse */
+.ponto-pulso::before {
+  content: '';
+  position: absolute;
+  inset: 14px;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: pulso 2.4s var(--ease-out) infinite;
+}
+
+/* Bateria carregando */
+.bateria-carga {
+  transform-origin: left;
+  animation: carga 4s var(--ease-out) infinite;
+}
+
+/* Estrada de energia no fundo */
+.estrada {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: 56px 56px;
+  transform: perspective(500px) rotateX(62deg);
+  transform-origin: center top;
+  animation: estrada 2.4s linear infinite;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, black 30%, black 70%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, black 30%, black 70%, transparent);
+}
+.risco {
+  animation: risco var(--dur, 3.5s) linear infinite;
+  animation-delay: var(--atraso, 0s);
+}
+
+@keyframes flutuar {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-14px); }
+}
+@keyframes sombra {
+  0%, 100% { transform: scaleX(1); opacity: 0.55; }
+  50% { transform: scaleX(0.86); opacity: 0.35; }
+}
+@keyframes reflexo {
+  0%, 35% { background-position: 100% 0; }
+  100% { background-position: -50% 0; }
+}
+@keyframes moto-entra {
+  from { opacity: 0; transform: translateX(48px) scale(0.96); filter: blur(4px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes pulso {
+  from { transform: scale(1); opacity: 0.6; }
+  to { transform: scale(2.6); opacity: 0; }
+}
+@keyframes carga {
+  0% { transform: scaleX(0.18); }
+  80%, 100% { transform: scaleX(1); }
+}
+@keyframes estrada {
+  from { background-position: 0 0; }
+  to { background-position: 0 56px; }
+}
+@keyframes risco {
+  from { transform: translateX(-30vw); opacity: 0; }
+  10% { opacity: 1; }
+  to { transform: translateX(130vw); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .js [data-reveal] { opacity: 1; transform: none; transition: none; }
+  .vitrine-flutua, .vitrine-chao, .reflexo, .ponto-pulso::before, .bateria-carga, .estrada, .risco, .moto-entra { animation: none; }
+  .bateria-carga { transform: scaleX(0.87); }
+  .risco { display: none; }
+  .vitrine-palco, .camada { transition: none; transform: none; }
+}

@@ -1,23 +1,23 @@
 import { criarContratoService } from './factory';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { assinarContratoSchema, contratoTemplateCreateSchema, idParamSchema, Role, ROLES_INTERNOS } from '@mobloc/shared';
+import { assinarContratoSchema, contratoTemplateCreateSchema, idParamSchema, Role } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { security } from '@/lib/route-schemas';
 
 export const contratoRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Contratos'];
   const service = criarContratoService(app);
-  const ler = app.requireRole(...ROLES_INTERNOS);
+  const ler = app.requirePermission('contratos.ver');
 
-  app.get('/templates', { preHandler: app.requireRole(Role.ADMIN), schema: { tags, summary: 'Templates de contrato (todas as versões)', security } }, async (req) => {
+  app.get('/templates', { preHandler: app.requirePermission('contratos.templates'), schema: { tags, summary: 'Templates de contrato (todas as versões)', security } }, async (req) => {
     const { db, tenantId } = requestContext(req);
     await service.templateAtivo(tenantId, 'CONTRATO');
     await service.templateAtivo(tenantId, 'ADITIVO');
     return db.contratoTemplate.findMany({ where: { tenantId }, orderBy: [{ tipo: 'asc' }, { versao: 'desc' }] });
   });
 
-  app.post('/templates', { preHandler: app.requireRole(Role.ADMIN), schema: { tags, summary: 'Publicar nova versão de template (variáveis {{...}})', security, body: contratoTemplateCreateSchema } }, async (req, reply) => {
+  app.post('/templates', { preHandler: app.requirePermission('contratos.templates'), schema: { tags, summary: 'Publicar nova versão de template (variáveis {{...}})', security, body: contratoTemplateCreateSchema } }, async (req, reply) => {
     const ctx = requestContext(req);
     return reply.status(201).send(await service.novaVersaoTemplate(ctx.tenantId, req.body, ctx.audit));
   });
@@ -34,12 +34,12 @@ export const contratoRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.get('/:id/pdf', { preHandler: ler, schema: { tags, summary: 'URL temporária do PDF (assinado, se houver)', security, params: idParamSchema } }, async (req) => service.urlPdf(req.user.tenantId, req.params.id));
 
-  app.post('/:id/reenviar', { preHandler: app.requireRole(Role.ADMIN, Role.OPERACAO, Role.ATENDIMENTO), schema: { tags, summary: 'Reenviar link de assinatura (Clicksign) ao cliente', security, params: idParamSchema } }, async (req) => {
+  app.post('/:id/reenviar', { preHandler: app.requirePermission('contratos.operar'), schema: { tags, summary: 'Reenviar link de assinatura (Clicksign) ao cliente', security, params: idParamSchema } }, async (req) => {
     const c = await service.reenviar(req.user.tenantId, req.params.id);
     return { ok: true, envelopeId: c.envelopeId };
   });
 
-  app.post('/locacao/:id/gerar', { preHandler: app.requireRole(Role.ADMIN, Role.OPERACAO, Role.ATENDIMENTO), schema: { tags, summary: 'Gerar (ou regerar) o contrato de uma locação', security, params: idParamSchema } }, async (req) => service.gerarParaLocacao(req.user.tenantId, req.params.id));
+  app.post('/locacao/:id/gerar', { preHandler: app.requirePermission('contratos.operar'), schema: { tags, summary: 'Gerar (ou regerar) o contrato de uma locação', security, params: idParamSchema } }, async (req) => service.gerarParaLocacao(req.user.tenantId, req.params.id));
 };
 
 /** Contratos no app do cliente. */

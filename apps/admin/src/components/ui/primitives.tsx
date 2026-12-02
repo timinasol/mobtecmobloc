@@ -33,12 +33,16 @@ Select.displayName = 'Select';
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(({ className, ...p }, ref) => <textarea ref={ref} className={cn(base, 'min-h-[84px] py-2', className)} {...p} />);
 Textarea.displayName = 'Textarea';
 
-export function Field({ label, children, dica, className }: { label: string; children: ReactNode; dica?: string; className?: string }) {
+/** Campo com rótulo. `erro` substitui a dica no mesmo lugar; `obrigatorio` mostra o asterisco. */
+export function Field({ label, children, dica, erro, obrigatorio, className }: { label: string; children: ReactNode; dica?: string; erro?: string; obrigatorio?: boolean; className?: string }) {
   return (
     <label className={cn('flex flex-col gap-1 text-sm', className)}>
-      <span className="font-medium">{label}</span>
+      <span className="font-medium">
+        {label}
+        {obrigatorio && <span className="text-danger" aria-hidden> *</span>}
+      </span>
       {children}
-      {dica && <span className="text-xs text-muted">{dica}</span>}
+      {erro ? <span role="alert" className="text-xs text-danger">{erro}</span> : dica && <span className="text-xs text-muted">{dica}</span>}
     </label>
   );
 }

@@ -30,6 +30,8 @@ export interface AssinaturaExternaOpts {
   prazoDias: number;
   notifier?: NotificationService;
   log?: FastifyBaseLogger;
+  /** Provedor por empresa (Configurações → Integrações). Sem isso, vale `provider` (do .env). */
+  porEmpresa?: (tenantId: string) => Promise<{ provider: SignatureProvider | null; autenticacao: 'email' | 'whatsapp' | 'sms'; prazoDias: number }>;
 }
 
 export class ContratoService {
@@ -39,8 +41,10 @@ export class ContratoService {
     private readonly externo: AssinaturaExternaOpts = { provider: null, autenticacao: 'email', prazoDias: 7 },
   ) {}
 
-  get provedor(): 'INTERNO' | 'CLICKSIGN' {
-    return this.externo.provider ? 'CLICKSIGN' : 'INTERNO';
+  /** Provedor de assinatura valendo para a empresa. */
+  async assinaturaDe(tenantId: string) {
+    if (this.externo.porEmpresa) return this.externo.porEmpresa(tenantId);
+    return { provider: this.externo.provider, autenticacao: this.externo.autenticacao, prazoDias: this.externo.prazoDias };
   }
 
   /** Template ativo mais recente do tipo; cria a versão 1 a partir do padrão se não houver. */
@@ -96,7 +100,7 @@ export class ContratoService {
     const conteudo = renderizarTemplate(template.conteudo, {
       empresa: { nome: loc.tenant.nome, cnpj: loc.tenant.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') },
       cliente: { nome: loc.cliente.nome, cpf: loc.cliente.cpf ? formatarCpf(loc.cliente.cpf) : 'não informado', endereco },
-      moto: { chassi: loc.moto.chassi, numeroMotor: loc.moto.numeroMotor, marca: loc.moto.marca, modelo: loc.moto.modelo, cor: loc.moto.cor, ano: loc.moto.ano },
+      moto: { chassi: loc.moto.chassi, numeroMotor: loc.moto.numeroMotor ?? 'não informado', marca: loc.moto.marca || 'não informada', modelo: loc.moto.modelo || 'não informado', cor: loc.moto.cor || 'não informada', ano: loc.moto.ano },
       plano: { nome: loc.plano.nome, duracaoDias: loc.plano.duracaoDias },
       locacao: { valor: formatarBRL(loc.valorCentavos), caucao: formatarBRL(loc.caucaoCentavos), dataInicio: dataBR(loc.dataInicio), dataFim: dataBR(loc.dataFim) },
       data: { hoje: dataBR(new Date()) },
@@ -104,11 +108,12 @@ export class ContratoService {
     const pdf = await gerarPdfContrato(tipo === 'CONTRATO' ? 'Contrato de locação' : 'Aditivo de renovação', conteudo);
     const key = gerarStorageKey(tenantId, 'contratos', 'application/pdf');
     await this.storage.put(key, pdf, 'application/pdf');
+    const assinatura = await this.assinaturaDe(tenantId);
     const contrato = await db.contrato.create({
-      data: { tenantId, locacaoId, templateId: template.id, tipo, conteudoRenderizado: conteudo, pdfKey: key, hashSha256: sha256(pdf), provedorAssinatura: this.provedor },
+      data: { tenantId, locacaoId, templateId: template.id, tipo, conteudoRenderizado: conteudo, pdfKey: key, hashSha256: sha256(pdf), provedorAssinatura: assinatura.provider ? 'CLICKSIGN' : 'INTERNO' },
     });
-    if (!this.externo.provider) return contrato;
-    return this.enviarParaProvedor(tenantId, contrato.id, pdf, {
+    if (!assinatura.provider) return contrato;
+    return this.enviarParaProvedor(tenantId, contrato.id, pdf, assinatura as typeof assinatura & { provider: SignatureProvider }, {
       nome: loc.cliente.nome,
       email: loc.cliente.email,
       cpf: loc.cliente.cpf,
@@ -118,9 +123,16 @@ export class ContratoService {
   }
 
   /** Cria o envelope na Clicksign (documento + signatário + requisitos), ativa e notifica o cliente. */
-  private async enviarParaProvedor(tenantId: string, contratoId: string, pdf: Buffer, signatario: SignatarioInput, nome: string) {
+  private async enviarParaProvedor(
+    tenantId: string,
+    contratoId: string,
+    pdf: Buffer,
+    assinatura: { provider: SignatureProvider; autenticacao: 'email' | 'whatsapp' | 'sms'; prazoDias: number },
+    signatario: SignatarioInput,
+    nome: string,
+  ) {
     const db = forTenant(this.prisma, tenantId);
-    const provider = this.externo.provider!;
+    const provider = assinatura.provider;
     try {
       const env = await provider.enviarEnvelope({
         referencia: contratoId,
@@ -128,8 +140,8 @@ export class ContratoService {
         pdf,
         nomeArquivo: `${contratoId}.pdf`,
         signatario,
-        autenticacao: this.externo.autenticacao,
-        prazo: new Date(Date.now() + this.externo.prazoDias * 86_400_000),
+        autenticacao: assinatura.autenticacao,
+        prazo: new Date(Date.now() + assinatura.prazoDias * 86_400_000),
       });
       const c = await db.contrato.update({
         where: { id: contratoId, tenantId },
@@ -150,13 +162,15 @@ export class ContratoService {
     const c = await db.contrato.findFirst({ where: { id: contratoId, tenantId }, include: { locacao: { include: { cliente: { include: { clienteProfile: true } }, moto: true } } } });
     if (!c || (restringirCliente && c.locacao.clienteId !== restringirCliente)) throw new NotFoundError('Contrato');
     if (c.status !== 'PENDENTE') throw new ConflictError(`Contrato está ${c.status}`, 'CONTRATO_NAO_PENDENTE');
-    if (c.provedorAssinatura !== 'CLICKSIGN' || !this.externo.provider) throw new BusinessRuleError('Este contrato é assinado no próprio app', 'ASSINATURA_INTERNA');
+    const assinatura = await this.assinaturaDe(tenantId);
+    const { provider } = assinatura;
+    if (c.provedorAssinatura !== 'CLICKSIGN' || !provider) throw new BusinessRuleError('Este contrato é assinado no próprio app', 'ASSINATURA_INTERNA');
     if (!c.envelopeId) {
       const pdf = await this.storage.get(c.pdfKey);
       const cl = c.locacao.cliente;
-      return this.enviarParaProvedor(tenantId, c.id, pdf, { nome: cl.nome, email: cl.email, cpf: cl.cpf, telefone: cl.telefone, dataNascimento: cl.clienteProfile?.dataNascimento ?? null }, `Contrato — ${cl.nome} — ${c.locacao.moto.chassi}`);
+      return this.enviarParaProvedor(tenantId, c.id, pdf, { ...assinatura, provider }, { nome: cl.nome, email: cl.email, cpf: cl.cpf, telefone: cl.telefone, dataNascimento: cl.clienteProfile?.dataNascimento ?? null }, `Contrato — ${cl.nome} — ${c.locacao.moto.chassi}`);
     }
-    await this.externo.provider.reenviarNotificacao(c.envelopeId);
+    await provider.reenviarNotificacao(c.envelopeId);
     return c;
   }
 
@@ -165,8 +179,9 @@ export class ContratoService {
     const db = forTenant(this.prisma, tenantId);
     const pendentes = await db.contrato.findMany({ where: { locacaoId, tenantId, status: 'PENDENTE' } });
     for (const c of pendentes) {
-      if (c.envelopeId && this.externo.provider) {
-        await this.externo.provider.cancelar(c.envelopeId).catch((err) => this.externo.log?.warn({ err, envelopeId: c.envelopeId }, 'Falha ao cancelar envelope no provedor'));
+      const { provider } = await this.assinaturaDe(tenantId);
+      if (c.envelopeId && provider) {
+        await provider.cancelar(c.envelopeId).catch((err) => this.externo.log?.warn({ err, envelopeId: c.envelopeId }, 'Falha ao cancelar envelope no provedor'));
       }
       await db.contrato.update({ where: { id: c.id, tenantId }, data: { status: 'CANCELADO', statusExterno: c.envelopeId ? 'canceled' : c.statusExterno } });
     }
@@ -203,8 +218,9 @@ export class ContratoService {
     let resultado = 'SEM_ACAO';
 
     if (evento.status === 'ASSINADO' && contrato.status === 'PENDENTE') {
-      if (!this.externo.provider || !contrato.envelopeId || !contrato.documentoExternoId) throw new BusinessRuleError('Contrato sem envelope no provedor');
-      const assinado = await this.externo.provider.baixarAssinado(contrato.envelopeId, contrato.documentoExternoId);
+      const { provider } = await this.assinaturaDe(tenantId);
+      if (!provider || !contrato.envelopeId || !contrato.documentoExternoId) throw new BusinessRuleError('Contrato sem envelope no provedor');
+      const assinado = await provider.baixarAssinado(contrato.envelopeId, contrato.documentoExternoId);
       const key = gerarStorageKey(tenantId, 'contratos', 'application/pdf');
       await this.storage.put(key, assinado, 'application/pdf');
       const agora = new Date();

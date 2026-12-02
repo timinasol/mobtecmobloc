@@ -10,6 +10,11 @@
 	reverse_proxy admin:3000
 }
 
+# www → domínio principal (mantém caminho e query). Exige registro A/CNAME de www no DNS.
+www.{$SITE_DOMAIN} {
+	redir https://{$SITE_DOMAIN}{uri} permanent
+}
+
 # Plataforma de gestão (mesmo app Next.js; a raiz abre o painel)
 {$PAINEL_DOMAIN} {
 	encode zstd gzip

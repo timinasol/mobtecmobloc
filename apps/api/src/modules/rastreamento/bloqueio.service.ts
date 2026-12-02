@@ -36,13 +36,15 @@ export type ResultadoBloqueio =
 export class BloqueioService {
   constructor(
     private readonly prisma: PrismaClient,
-    private readonly tracker: TrackerService,
+    /** Rastreador fixo, ou um por empresa (Configurações → Integrações). */
+    private readonly tracker: TrackerService | ((tenantId: string) => Promise<TrackerService>),
     private readonly log: FastifyBaseLogger,
     private readonly opts: { blockMaxSpeedKmh: number; notifier?: NotificationService; events?: EventBus },
   ) {}
 
   async executar(input: ComandoBloqueioInput): Promise<ResultadoBloqueio> {
     const db = forTenant(this.prisma, input.tenantId);
+    const tracker = typeof this.tracker === 'function' ? await this.tracker(input.tenantId) : this.tracker;
     const moto = await db.moto.findFirst({ where: { id: input.motoId, tenantId: input.tenantId, deletedAt: null } });
     if (!moto) throw new Error(`Moto ${input.motoId} não encontrada`);
     const imei = moto.imeiRastreador;
@@ -64,7 +66,7 @@ export class BloqueioService {
     if (input.bloquear) {
       let telemetria: VehicleTelemetry | null = null;
       try {
-        telemetria = await this.tracker.getVehicleTelemetry(imei);
+        telemetria = await tracker.getVehicleTelemetry(imei);
       } catch (err) {
         this.log.warn({ err, imei }, 'Telemetria indisponível para avaliar a trava de bloqueio');
       }
@@ -83,7 +85,7 @@ export class BloqueioService {
       }
     }
 
-    const resultado = await this.tracker.sendBlockCommand(imei, input.bloquear).catch((err: unknown) => ({
+    const resultado = await tracker.sendBlockCommand(imei, input.bloquear).catch((err: unknown) => ({
       success: false,
       message: err instanceof Error ? err.message : 'Falha desconhecida',
       raw: undefined as unknown,

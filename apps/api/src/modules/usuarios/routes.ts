@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { idParamSchema, Role, roleSchema, usuarioCreateSchema, usuarioListQuerySchema, usuarioUpdateSchema } from '@mobloc/shared';
+import { idParamSchema, roleSchema, usuarioCreateSchema, usuarioListQuerySchema, usuarioUpdateSchema } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { erros, security } from '@/lib/route-schemas';
 import { buildMeta, toSkipTake } from '@/lib/pagination';
@@ -23,7 +23,7 @@ const select = { id: true, nome: true, email: true, cpf: true, telefone: true, r
 
 /** Usuários internos (RBAC). Somente ADMIN (e SUPER_ADMIN). */
 export const usuarioRoutes: FastifyPluginAsyncZod = async (app) => {
-  const admin = app.requireRole(Role.ADMIN);
+  const admin = app.requirePermission('usuarios.gerenciar');
   const tags = ['Usuários'];
 
   app.get('/', { preHandler: admin, schema: { tags, summary: 'Listar usuários internos', security, querystring: usuarioListQuerySchema, response: { 200: z.object({ data: z.array(usuarioSchema), meta: z.any() }), ...erros } } }, async (req) => {

@@ -16,14 +16,14 @@ interface Pag { id: string; tipo: string; status: string; metodo: string; valorC
 interface Lista { data: Pag[]; meta: { page: number; pageSize: number; total: number; totalPages: number }; totais: Record<string, number> }
 
 export default function FinanceiroPage() {
-  const { pode } = useAuth();
+  const { tem } = useAuth();
   const [f, setF] = useState({ status: '', tipo: '', page: 1 });
   const { data: r, isLoading } = useGet<Lista>('/pagamentos', f);
   const [cobrar, setCobrar] = useState<string | null>(null);
   const [baixa, setBaixa] = useState<Pag | null>(null);
   const [estorno, setEstorno] = useState<Pag | null>(null);
   const conciliar = useAcao(() => post<{ verificados: number; confirmados: number }>('/pagamentos/conciliar'), { sucesso: 'Conciliação concluída' });
-  const fin = pode('ADMIN', 'FINANCEIRO');
+  const fin = tem('pagamentos.gerenciar');
   return (
     <>
       <PageHeader titulo="Financeiro" descricao="Faturas, cobranças no gateway (Pagar.me), baixas e estornos" acoes={fin && (

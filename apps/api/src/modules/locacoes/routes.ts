@@ -1,16 +1,6 @@
 import { criarContratoService } from '@/modules/contratos/factory';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
-import {
-  errorResponseSchema,
-  idParamSchema,
-  locacaoCreateSchema,
-  locacaoListQuerySchema,
-  locacaoListResponseSchema,
-  locacaoRenovarSchema,
-  locacaoResponseSchema,
-  Role,
-  ROLES_INTERNOS,
-} from '@mobloc/shared';
+import { errorResponseSchema, idParamSchema, locacaoCreateSchema, locacaoListQuerySchema, locacaoListResponseSchema, locacaoRenovarSchema, locacaoResponseSchema, Role } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { LocacaoService } from './service';
 import { encerrarLocacaoSchema, trocarMotoSchema } from '@mobloc/shared';
@@ -27,9 +17,10 @@ const erros = {
 const security = [{ bearerAuth: [] }];
 
 export const locacaoRoutes: FastifyPluginAsyncZod = async (app) => {
-  const operar = app.requireRole(Role.ADMIN, Role.OPERACAO, Role.ATENDIMENTO);
+  const operar = app.requirePermission('locacoes.operar');
   // O cliente (app) também lê, mas apenas as próprias locações.
-  const ler = app.requireRole(...ROLES_INTERNOS, Role.CLIENTE);
+  // Quem faz vistoria precisa achar a locação da moto que está vistoriando.
+  const ler = app.requirePermission(['locacoes.ver', 'vistorias.realizar'], { cliente: true });
 
   const contratos = criarContratoService(app);
   const svc = (req: Parameters<typeof requestContext>[0]) => {
@@ -126,7 +117,7 @@ export const locacaoRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.post(
     '/:id/trocar-moto',
-    { preHandler: app.requireRole(Role.ADMIN, Role.OPERACAO), schema: { tags: ['Locações'], summary: 'Trocar a moto de uma locação ativa', security, params: idParamSchema, body: trocarMotoSchema } },
+    { preHandler: app.requirePermission('locacoes.trocar_moto'), schema: { tags: ['Locações'], summary: 'Trocar a moto de uma locação ativa', security, params: idParamSchema, body: trocarMotoSchema } },
     async (req) => {
       const { ctx, service } = svc(req);
       return service.trocarMoto(req.params.id, req.body.novaMotoId, req.body.motivo, ctx.audit);

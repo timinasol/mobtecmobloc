@@ -9,6 +9,8 @@ import type { SignatureProvider } from '@/integrations/signature';
 import { NotificationService, logTransports, realTransports, type NotificationTransports } from '@/integrations/notification';
 import { EventBus } from '@/lib/events';
 import { DocumentCipher } from '@/lib/crypto';
+import { IntegracoesService } from '@/modules/integracoes/service';
+import { IntegracoesRuntime } from '@/modules/integracoes/runtime';
 
 export interface ContextOptions {
   env: Env;
@@ -20,6 +22,8 @@ export interface ContextOptions {
   signature: SignatureProvider | null;
   events?: EventBus;
   notificationTransports?: NotificationTransports;
+  /** Testes: fetch falso para os adaptadores montados a partir do painel. */
+  integracoesFetch?: typeof fetch;
 }
 
 /** Disponibiliza dependências (env, prisma, redis, tracker, payment, storage, notifier, events) como decorators. */
@@ -32,6 +36,7 @@ export default fp<ContextOptions>(
         ? realTransports({
             expoAccessToken: opts.env.EXPO_ACCESS_TOKEN,
             smtpUrl: opts.env.SMTP_URL,
+            smtpFrom: opts.env.SMTP_FROM,
             whatsappUrl: opts.env.WHATSAPP_API_URL,
             whatsappToken: opts.env.WHATSAPP_TOKEN,
             log: app.log,
@@ -45,8 +50,20 @@ export default fp<ContextOptions>(
     app.decorate('storage', opts.storage);
     app.decorate('signature', opts.signature);
     app.decorate('events', events);
-    app.decorate('cipher', new DocumentCipher(opts.env.DOCUMENT_ENCRYPTION_KEY));
-    app.decorate('notifier', new NotificationService(opts.prisma, transports, events, app.log));
+    const cipher = new DocumentCipher(opts.env.DOCUMENT_ENCRYPTION_KEY);
+    app.decorate('cipher', cipher);
+    const notifier = new NotificationService(opts.prisma, transports, events, app.log);
+    // Integrações por empresa (Configurações → Integrações): o painel substitui o .env da empresa.
+    const integracoes = new IntegracoesRuntime(
+      new IntegracoesService(opts.prisma, cipher, opts.env),
+      { tracker: opts.tracker, payment: opts.payment, signature: opts.signature, transports },
+      opts.env,
+      app.log,
+      opts.integracoesFetch,
+    );
+    notifier.usarTransportesPorEmpresa((tenantId) => integracoes.transports(tenantId));
+    app.decorate('integracoes', integracoes);
+    app.decorate('notifier', notifier);
   },
   { name: 'context' },
 );

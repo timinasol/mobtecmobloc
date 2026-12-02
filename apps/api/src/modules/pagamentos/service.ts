@@ -11,7 +11,8 @@ import type { BloqueioService } from '@/modules/rastreamento/bloqueio.service';
 
 export interface PagamentoDeps {
   prisma: PrismaClient;
-  gateway: PaymentGateway;
+  /** Gateway fixo, ou um por empresa (Configurações → Integrações). */
+  gateway: PaymentGateway | ((tenantId: string) => Promise<PaymentGateway>);
   notifier: NotificationService;
   events: EventBus;
   bloqueio: BloqueioService;
@@ -40,6 +41,10 @@ export async function recalcularStatusPagamentoLocacao(tx: TenantTx, tenantId: s
 export class PagamentoService {
   constructor(private readonly d: PagamentoDeps) {}
 
+  private async gw(tenantId: string): Promise<PaymentGateway> {
+    return typeof this.d.gateway === 'function' ? this.d.gateway(tenantId) : this.d.gateway;
+  }
+
   private db(tenantId: string) {
     return forTenant(this.d.prisma, tenantId);
   }
@@ -64,7 +69,7 @@ export class PagamentoService {
     if (!user.cpf) throw new BusinessRuleError('Cliente sem CPF cadastrado', 'CPF_AUSENTE');
     const perfil = user.clienteProfile;
     if (perfil?.gatewayCustomerId) return perfil.gatewayCustomerId;
-    const id = await this.d.gateway.upsertCliente({
+    const id = await (await this.gw(tenantId)).upsertCliente({
       referencia: user.id,
       nome: user.nome,
       email: user.email,
@@ -114,7 +119,7 @@ export class PagamentoService {
     const cliente = await db.user.findFirstOrThrow({ where: { id: clienteId, tenantId } });
     let cobranca;
     try {
-      cobranca = await this.d.gateway.criarCobranca({
+      cobranca = await (await this.gw(tenantId)).criarCobranca({
         referencia: p.id,
         valorCentavos: p.valorCentavos,
         descricao: p.descricao ?? `Mobloc — ${p.tipo.toLowerCase()} ${p.locacao?.moto.modelo ?? ''}`.trim(),
@@ -247,7 +252,7 @@ export class PagamentoService {
     let resposta: unknown = null;
     if (p.gatewayChargeId) {
       try {
-        const r = await this.d.gateway.estornar(p.gatewayChargeId, input.valorCentavos);
+        const r = await (await this.gw(tenantId)).estornar(p.gatewayChargeId, input.valorCentavos);
         resposta = r.raw;
         if (!r.sucesso) throw new ExternalServiceError(`Gateway não confirmou o estorno (${r.status})`, 'ESTORNO_FALHOU');
       } catch (err) {
@@ -267,7 +272,7 @@ export class PagamentoService {
   async salvarCartao(tenantId: string, clienteId: string, cardToken: string) {
     const db = this.db(tenantId);
     const customerId = await this.garantirClienteGateway(tenantId, clienteId);
-    const c = await this.d.gateway.salvarCartao(customerId, cardToken);
+    const c = await (await this.gw(tenantId)).salvarCartao(customerId, cardToken);
     const temPrincipal = await db.cartaoSalvo.count({ where: { userId: clienteId, tenantId, deletedAt: null, principal: true } });
     return db.cartaoSalvo.upsert({
       where: { tenantId_gatewayCardId: { tenantId, gatewayCardId: c.gatewayCardId } },
@@ -281,7 +286,7 @@ export class PagamentoService {
     const cartao = await db.cartaoSalvo.findFirst({ where: { id: cartaoId, userId: clienteId, tenantId, deletedAt: null } });
     if (!cartao) throw new NotFoundError('Cartão');
     const perfil = await db.clienteProfile.findFirst({ where: { userId: clienteId, tenantId } });
-    if (perfil?.gatewayCustomerId) await this.d.gateway.removerCartao(perfil.gatewayCustomerId, cartao.gatewayCardId).catch((err) => this.d.log.warn({ err }, 'Falha ao remover cartão no gateway'));
+    if (perfil?.gatewayCustomerId) await (await this.gw(tenantId)).removerCartao(perfil.gatewayCustomerId, cartao.gatewayCardId).catch((err) => this.d.log.warn({ err }, 'Falha ao remover cartão no gateway'));
     await db.cartaoSalvo.update({ where: { id: cartao.id, tenantId }, data: { deletedAt: new Date() } });
   }
 
@@ -338,7 +343,7 @@ export class PagamentoService {
     const pendentes = await this.db(tenantId).pagamento.findMany({ where: { tenantId, status: { in: ['PENDENTE', 'ATRASADO'] }, gatewayChargeId: { not: null } }, take: limite });
     let confirmados = 0;
     for (const p of pendentes) {
-      const r = await this.d.gateway.consultarCobranca(p.gatewayChargeId!).catch(() => null);
+      const r = await (await this.gw(tenantId)).consultarCobranca(p.gatewayChargeId!).catch(() => null);
       if (r?.status === 'PAGO') {
         await this.confirmar(tenantId, p.id, { valorPagoCentavos: r.valorPagoCentavos, pagoEm: r.pagoEm, origem: 'GATEWAY' });
         confirmados++;

@@ -1,21 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import {
-  comandoResponseSchema,
-  errorResponseSchema,
-  idParamSchema,
-  motoBloqueioSchema,
-  motoCreateSchema,
-  motoListQuerySchema,
-  motoListResponseSchema,
-  motoResponseSchema,
-  motoStatusUpdateSchema,
-  motoUpdateSchema,
-  Role,
-  ROLES_INTERNOS,
-  telemetriaResponseSchema,
-  vinSchema,
-} from '@mobloc/shared';
+import { comandoResponseSchema, errorResponseSchema, idParamSchema, motoBloqueioSchema, motoCreateSchema, motoListQuerySchema, motoListResponseSchema, motoResponseSchema, motoStatusUpdateSchema, motoUpdateSchema, telemetriaResponseSchema, vinSchema } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { MotoService } from './service';
 import { BloqueioService } from '@/modules/rastreamento/bloqueio.service';
@@ -24,11 +9,11 @@ const erros = { 400: errorResponseSchema, 401: errorResponseSchema, 403: errorRe
 const security = [{ bearerAuth: [] }];
 
 export const motoRoutes: FastifyPluginAsyncZod = async (app) => {
-  const leitura = app.requireRole(...ROLES_INTERNOS);
-  const escrita = app.requireRole(Role.ADMIN, Role.OPERACAO);
-  const comando = app.requireRole(Role.ADMIN, Role.OPERACAO, Role.FINANCEIRO);
+  const leitura = app.requirePermission('motos.ver');
+  const escrita = app.requirePermission('motos.gerenciar');
+  const comando = app.requirePermission('motos.bloquear');
 
-  const bloqueio = new BloqueioService(app.prisma, app.tracker, app.log, {
+  const bloqueio = new BloqueioService(app.prisma, (tenantId) => app.integracoes.tracker(tenantId), app.log, {
     blockMaxSpeedKmh: app.env.BLOCK_MAX_SPEED_KMH,
     notifier: app.notifier,
     events: app.events,
@@ -38,7 +23,7 @@ export const motoRoutes: FastifyPluginAsyncZod = async (app) => {
     const ctx = requestContext(req);
     return {
       ctx,
-      svc: new MotoService(ctx.db, ctx.tenantId, app.tracker, req.log, { blockMaxSpeedKmh: app.env.BLOCK_MAX_SPEED_KMH }, bloqueio),
+      svc: new MotoService(ctx.db, ctx.tenantId, app.integracoes.trackerDo(ctx.tenantId), req.log, { blockMaxSpeedKmh: app.env.BLOCK_MAX_SPEED_KMH }, bloqueio),
     };
   };
 
@@ -48,9 +33,10 @@ export const motoRoutes: FastifyPluginAsyncZod = async (app) => {
       preHandler: escrita,
       schema: {
         tags: ['Motos'],
-        summary: 'Cadastrar moto pelo chassi (VIN)',
+        summary: 'Cadastrar moto (mesmos campos do Traccar)',
         description:
-          'Valida o VIN (17 caracteres, sem I/O/Q) e a unicidade de chassi, motor e IMEI. Tenta resolver o `trackerDeviceId` no rastreador sem impedir o cadastro se falhar.',
+          'Obrigatórios, como no Traccar: Nome, Identificador (IMEI/serial = uniqueId do device), CPF/CNPJ do pagador e Chassi (VIN, 17 caracteres, sem I/O/Q). ' +
+          'Nº Nota e os demais campos são opcionais. Valida a unicidade de chassi, motor e identificador e tenta resolver o `trackerDeviceId` no rastreador sem impedir o cadastro se falhar.',
         security,
         body: motoCreateSchema,
         response: { 201: motoResponseSchema, 409: errorResponseSchema, ...erros },
