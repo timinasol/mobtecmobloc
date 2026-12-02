@@ -43,8 +43,8 @@ export default function MinhaMoto() {
         {kyc && kyc !== 'APROVADO' && (
           <Card style={{ borderColor: cores.amarelo, borderWidth: 2 }}>
             <Text style={s.valor}>{kyc === 'EM_ANALISE' ? 'Cadastro em análise ⏳' : kyc === 'REPROVADO' ? 'Cadastro não aprovado' : 'Complete seu cadastro'}</Text>
-            <Text style={s.sub}>{kyc === 'EM_ANALISE' ? 'Avisaremos assim que for aprovado.' : kyc === 'REPROVADO' ? me.data?.clienteProfile?.motivoReprovacao ?? '' : 'Envie selfie e documento para alugar.'}</Text>
-            {kyc !== 'EM_ANALISE' && <Botao titulo="Enviar documentos" variante="secundario" onPress={() => router.push('/(app)/documentos')} />}
+            <Text style={s.sub}>{kyc === 'EM_ANALISE' ? 'Avisaremos assim que for aprovado.' : kyc === 'REPROVADO' ? me.data?.clienteProfile?.motivoReprovacao ?? '' : 'Tire uma selfie de verificação para alugar.'}</Text>
+            {kyc !== 'EM_ANALISE' && <Botao titulo={kyc === 'REPROVADO' ? 'Refazer a selfie' : 'Tirar selfie'} variante="secundario" onPress={() => router.push('/(app)/documentos')} />}
           </Card>
         )}
 

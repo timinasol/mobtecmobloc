@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { calcularProgressoLocacao, documentoTipoSchema, perfilUpdateSchema, Role } from '@mobloc/shared';
+import { calcularProgressoLocacao, documentoTipoSchema, perfilUpdateSchema, provaVidaSchema, Role, type ProvaVida } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { erros, security } from '@/lib/route-schemas';
 import { BusinessRuleError, NotFoundError, ValidationError } from '@/lib/errors';
@@ -48,17 +48,19 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
   // ─── Documentos (KYC) ───
   app.get('/documentos', { preHandler: cliente, schema: { tags, summary: 'Meus documentos enviados', security } }, async (req) => {
     const { db, userId, tenantId } = requestContext(req);
-    return db.documento.findMany({ where: { userId, tenantId, deletedAt: null }, select: { id: true, tipo: true, createdAt: true, tamanhoBytes: true } });
+    const docs = await db.documento.findMany({ where: { userId, tenantId, deletedAt: null }, select: { id: true, tipo: true, createdAt: true, tamanhoBytes: true, provaVida: true } });
+    return docs.map(({ provaVida, ...d }) => ({ ...d, provaVidaOk: provaVida !== null }));
   });
 
   app.post(
     '/documentos',
     {
       preHandler: cliente,
-      schema: { tags, summary: 'Enviar documento KYC (selfie, RG, CNH, comprovante) — multipart `file`; armazenado criptografado', security, consumes: ['multipart/form-data'], querystring: z.object({ tipo: documentoTipoSchema }), response: { 201: z.object({ id: z.string(), tipo: z.string() }), ...erros } },
+      schema: { tags, summary: 'Enviar documento KYC — multipart `file`, armazenado criptografado. SELFIE exige `provaVida` (JSON do resumo da prova de vida feita no app)', security, consumes: ['multipart/form-data'], querystring: z.object({ tipo: documentoTipoSchema, provaVida: z.string().max(4000).optional() }), response: { 201: z.object({ id: z.string(), tipo: z.string() }), ...erros } },
     },
     async (req, reply) => {
       const ctx = requestContext(req);
+      const provaVida = req.query.tipo === 'SELFIE' ? lerProvaVida(req.query.provaVida) : null;
       const file = await req.file();
       if (!file) throw new ValidationError('Envie o arquivo no campo `file`');
       if (!TIPOS_PERMITIDOS.includes(file.mimetype)) throw new ValidationError(`Tipo não permitido: ${file.mimetype}`);
@@ -68,18 +70,17 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
       // Substitui o documento anterior do mesmo tipo.
       await ctx.db.documento.updateMany({ where: { userId: ctx.userId, tenantId: ctx.tenantId, tipo: req.query.tipo, deletedAt: null }, data: { deletedAt: new Date() } });
       const doc = await ctx.db.documento.create({
-        data: { tenantId: ctx.tenantId, userId: ctx.userId, tipo: req.query.tipo, storageKey: key, mimeType: file.mimetype, tamanhoBytes: buffer.length, hashSha256: sha256(buffer), criptografado: true },
+        data: { tenantId: ctx.tenantId, userId: ctx.userId, tipo: req.query.tipo, storageKey: key, mimeType: file.mimetype, tamanhoBytes: buffer.length, hashSha256: sha256(buffer), criptografado: true, ...(provaVida ? { provaVida } : {}) },
       });
       return reply.status(201).send({ id: doc.id, tipo: doc.tipo });
     },
   );
 
-  app.post('/kyc/enviar', { preHandler: cliente, schema: { tags, summary: 'Enviar cadastro para análise (exige selfie + RG ou CNH)', security } }, async (req) => {
+  app.post('/kyc/enviar', { preHandler: cliente, schema: { tags, summary: 'Enviar cadastro para análise (exige selfie com prova de vida)', security } }, async (req) => {
     const ctx = requestContext(req);
-    const docs = await ctx.db.documento.findMany({ where: { userId: ctx.userId, tenantId: ctx.tenantId, deletedAt: null }, select: { tipo: true } });
-    const tipos = new Set(docs.map((d) => d.tipo));
-    const faltando = [!tipos.has('SELFIE') && 'SELFIE', !(tipos.has('RG_FRENTE') || tipos.has('CNH')) && 'RG_FRENTE ou CNH'].filter(Boolean);
-    if (faltando.length) throw new BusinessRuleError('Documentos obrigatórios ausentes', 'DOCUMENTOS_PENDENTES', { faltando });
+    const selfie = await ctx.db.documento.findFirst({ where: { userId: ctx.userId, tenantId: ctx.tenantId, tipo: 'SELFIE', deletedAt: null }, select: { provaVida: true } });
+    if (!selfie) throw new BusinessRuleError('Tire a selfie de verificação no app', 'DOCUMENTOS_PENDENTES', { faltando: ['SELFIE'] });
+    if (selfie.provaVida === null) throw new BusinessRuleError('Refaça a selfie pelo app: ela precisa da prova de vida', 'SELFIE_SEM_PROVA_DE_VIDA');
     const perfil = await ctx.db.clienteProfile.findFirst({ where: { userId: ctx.userId, tenantId: ctx.tenantId } });
     if (!perfil) throw new NotFoundError('Perfil');
     if (perfil.statusKyc === 'APROVADO') return { statusKyc: 'APROVADO' };
@@ -88,7 +89,7 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
     await app.notifier.notificarEquipe(ctx.tenantId, ['ADMIN', 'ATENDIMENTO'], {
       tipo: 'KYC_PENDENTE',
       titulo: 'Novo cadastro para análise',
-      corpo: `${req.user.nome} enviou documentos para análise de KYC.`,
+      corpo: `${req.user.nome} enviou a selfie com prova de vida para análise de KYC.`,
       dados: { clienteId: ctx.userId },
       chaveDedupe: `kyc:${perfil.id}:${Date.now()}`,
     });
@@ -166,3 +167,17 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
     return { ok: true };
   });
 };
+
+/** Valida o resumo da prova de vida enviado com a selfie (JSON na querystring). */
+function lerProvaVida(bruto: string | undefined): ProvaVida {
+  if (!bruto) throw new ValidationError('A selfie precisa ser tirada pelo app, com a prova de vida');
+  let json: unknown;
+  try {
+    json = JSON.parse(bruto);
+  } catch {
+    throw new ValidationError('Prova de vida inválida');
+  }
+  const r = provaVidaSchema.safeParse(json);
+  if (!r.success) throw new ValidationError('Prova de vida inválida', r.error.flatten());
+  return r.data;
+}

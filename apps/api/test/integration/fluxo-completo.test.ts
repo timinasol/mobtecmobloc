@@ -65,12 +65,18 @@ describe('jornada completa do locatário', () => {
     // 3. Documentos (criptografados) + envio para análise
     const semDocs = await api('POST', '/me/kyc/enviar', tokenCliente);
     expect(semDocs.json().error).toMatchObject({ code: 'DOCUMENTOS_PENDENTES' });
-    for (const tipo of ['SELFIE', 'CNH']) {
+    // Selfie sem prova de vida é recusada; com prova de vida (feita no app) é aceita — sem CNH/RG.
+    const enviarSelfie = (query: string) => {
       const mp = multipart(PNG_BUF);
-      const up = await ctx.app.inject({ method: 'POST', url: `/api/v1/me/documentos?tipo=${tipo}`, headers: { ...auth(tokenCliente), ...mp.headers }, payload: mp.payload });
-      expect(up.statusCode).toBe(201);
-    }
-    const doc = await ctx.prisma.documento.findFirstOrThrow({ where: { userId: clienteId, tipo: 'CNH' } });
+      return ctx.app.inject({ method: 'POST', url: `/api/v1/me/documentos?tipo=SELFIE${query}`, headers: { ...auth(tokenCliente), ...mp.headers }, payload: mp.payload });
+    };
+    expect((await enviarSelfie('')).statusCode).toBe(400);
+    const rapida = { versao: 'mlkit-1', desafios: ['PISCAR', 'SORRIR'], quadrosAnalisados: 2, duracaoMs: 300, concluidaEm: new Date().toISOString() };
+    expect((await enviarSelfie(`&provaVida=${encodeURIComponent(JSON.stringify(rapida))}`)).statusCode).toBe(400);
+    const provaVida = { ...rapida, quadrosAnalisados: 14, duracaoMs: 7200 };
+    expect((await enviarSelfie(`&provaVida=${encodeURIComponent(JSON.stringify(provaVida))}`)).statusCode).toBe(201);
+    const doc = await ctx.prisma.documento.findFirstOrThrow({ where: { userId: clienteId, tipo: 'SELFIE', deletedAt: null } });
+    expect(doc.provaVida).toMatchObject({ versao: 'mlkit-1', desafios: ['PISCAR', 'SORRIR'] });
     expect(ctx.storage.arquivos.get(doc.storageKey)!.body.equals(PNG_BUF)).toBe(false); // criptografado em repouso
     expect((await api('POST', '/me/kyc/enviar', tokenCliente)).json()).toEqual({ statusKyc: 'EM_ANALISE' });
 

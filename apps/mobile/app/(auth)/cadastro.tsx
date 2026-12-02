@@ -7,7 +7,7 @@ import { api, TENANT_SLUG } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cores } from '@/lib/theme';
 
-/** Cadastro em 3 etapas: dados → endereço → acesso + termos. Depois vem o KYC (documentos). */
+/** Cadastro em 3 etapas: dados → endereço → acesso + termos. Depois vem a selfie com prova de vida (KYC). */
 export default function Cadastro() {
   const { aplicarSessao } = useAuth();
   const [etapa, setEtapa] = useState(0);

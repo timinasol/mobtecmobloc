@@ -72,7 +72,7 @@ export const clienteRoutes: FastifyPluginAsyncZod = async (app) => {
         ativo: true,
         createdAt: true,
         clienteProfile: { select: perfilSelect },
-        documentos: { where: { deletedAt: null }, select: { id: true, tipo: true, mimeType: true, tamanhoBytes: true, createdAt: true } },
+        documentos: { where: { deletedAt: null }, select: { id: true, tipo: true, mimeType: true, tamanhoBytes: true, createdAt: true, provaVida: true } },
         locacoes: { orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, status: true, statusPagamento: true, dataInicio: true, dataFim: true, valorCentavos: true, moto: { select: { chassi: true, modelo: true, cor: true } } } },
       },
     });
@@ -120,7 +120,7 @@ export const clienteRoutes: FastifyPluginAsyncZod = async (app) => {
       userId: req.params.id,
       tipo: 'KYC',
       titulo: req.body.decisao === 'APROVADO' ? 'Cadastro aprovado! 🎉' : 'Cadastro não aprovado',
-      corpo: req.body.decisao === 'APROVADO' ? 'Você já pode alugar sua moto elétrica Mobloc.' : `Motivo: ${req.body.motivo}. Você pode reenviar os documentos pelo app.`,
+      corpo: req.body.decisao === 'APROVADO' ? 'Você já pode alugar sua moto elétrica Mobloc.' : `Motivo: ${req.body.motivo}. Você pode refazer a selfie pelo app.`,
       canais: ['PUSH', 'EMAIL'],
     });
     return atualizado;

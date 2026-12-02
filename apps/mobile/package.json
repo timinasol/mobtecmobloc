@@ -14,8 +14,10 @@
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
     "@mobloc/shared": "workspace:*",
+    "@react-native-ml-kit/face-detection": "2.0.1",
     "@tanstack/react-query": "^5.90.0",
     "expo": "~54.0.38",
+    "expo-camera": "~17.0.10",
     "expo-clipboard": "~8.0.8",
     "expo-constants": "~18.0.14",
     "expo-device": "~8.0.10",

@@ -13,7 +13,7 @@ export default function AppLayout() {
   return (
     <Stack screenOptions={{ headerTintColor: cores.navy, headerStyle: { backgroundColor: cores.bg }, headerShadowVisible: false, headerBackTitle: 'Voltar' }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="documentos" options={{ title: 'Documentos' }} />
+      <Stack.Screen name="documentos" options={{ title: 'Verificação' }} />
       <Stack.Screen name="moto/[id]" options={{ title: 'Moto' }} />
       <Stack.Screen name="pagamento/[id]" options={{ title: 'Pagamento' }} />
       <Stack.Screen name="renovar" options={{ title: 'Renovar locação' }} />

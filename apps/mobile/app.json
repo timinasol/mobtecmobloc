@@ -43,6 +43,7 @@
       "expo-router",
       "expo-secure-store",
       "expo-local-authentication",
+      ["expo-camera", { "cameraPermission": "Usamos a câmera frontal para a selfie de verificação com prova de vida.", "recordAudioAndroid": false }],
       [
         "expo-notifications",
         {
