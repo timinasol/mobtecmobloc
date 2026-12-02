@@ -8,15 +8,17 @@ import { Paginacao, Tabela } from '@/components/ui/table';
 import { patch, post, useAcao, useGet } from '@/hooks/use-api';
 import { useAuth } from '@/lib/auth';
 import { cn, dataHora } from '@/lib/utils';
+import { Integracoes } from './integracoes';
 import { Permissoes } from './permissoes';
 
 interface Config { empresa: { nome: string; cnpj: string; slug: string }; parametros: Record<string, number | boolean | number[]>; integracoes: Record<string, string> }
-type Aba = 'Parâmetros' | 'Usuários' | 'Permissões' | 'Contratos' | 'Auditoria';
+type Aba = 'Parâmetros' | 'Integrações' | 'Usuários' | 'Permissões' | 'Contratos' | 'Auditoria';
 
 export default function ConfiguracoesPage() {
   const { tem, pode } = useAuth();
   const abas = ([
     ['Parâmetros', tem('configuracoes.ver')],
+    ['Integrações', pode('ADMIN')],
     ['Usuários', tem('usuarios.gerenciar')],
     ['Permissões', pode('ADMIN')],
     ['Contratos', tem('contratos.templates')],
@@ -31,6 +33,7 @@ export default function ConfiguracoesPage() {
         {abas.map((a) => <button key={a} role="tab" aria-selected={aba === a} onClick={() => setAba(a)} className={cn('min-h-10 flex-1 whitespace-nowrap rounded-md px-4 py-2 text-sm', aba === a && 'bg-brand-blue text-white')}>{a}</button>)}
       </div>
       {aba === 'Parâmetros' && <Parametros />}
+      {aba === 'Integrações' && <Integracoes />}
       {aba === 'Permissões' && <Permissoes />}
       {aba === 'Usuários' && <Usuarios />}
       {aba === 'Contratos' && <Templates />}
