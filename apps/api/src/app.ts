@@ -22,6 +22,7 @@ import swaggerPlugin from '@/plugins/swagger';
 import realtimePlugin from '@/plugins/realtime';
 import metricsPlugin from '@/plugins/metrics';
 import { authRoutes } from '@/modules/auth/routes';
+import { permissaoRoutes } from '@/modules/permissoes/routes';
 import { usuarioRoutes } from '@/modules/usuarios/routes';
 import { clienteRoutes } from '@/modules/clientes/routes';
 import { meRoutes } from '@/modules/me/routes';
@@ -138,6 +139,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       await v1.register(dashboardRoutes, { prefix: '/dashboard' });
       await v1.register(relatorioRoutes, { prefix: '/relatorios' });
       await v1.register(adminRoutes, { prefix: '/admin' });
+      await v1.register(permissaoRoutes, { prefix: '/admin/permissoes' });
       await v1.register(webhookRoutes, { prefix: '/webhooks' });
       await v1.register(webhookPagamentoRoutes, { prefix: '/webhooks' });
       await v1.register(webhookAssinaturaRoutes, { prefix: '/webhooks' });

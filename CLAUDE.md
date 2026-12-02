@@ -45,7 +45,7 @@ integrations/                   Ports & Adapters
   notification/  NotificationService (push Expo, e-mail, WhatsApp)               (NOTIFICATION_PROVIDER)
   signature/     SignatureProvider → ClicksignProvider | Mock | null (interno)   (SIGNATURE_PROVIDER)
 jobs/            TarefasAgendadas (funções idempotentes) + scheduler BullMQ; worker.ts = processo dedicado
-plugins/         context, auth (JWT/RBAC), error-handler, swagger, realtime (Socket.IO), metrics (Prometheus)
+plugins/         context, auth (JWT + `requirePermission`), error-handler, swagger, realtime (Socket.IO), metrics (Prometheus)
 lib/             erros, prisma (escopo de tenant), events (EventBus), crypto (SHA-256, AES-GCM), paginação
 ```
 
@@ -84,6 +84,7 @@ o plugin `realtime` repassa ao painel/app e o `metrics` conta.
 11. **Auditoria** — ações sensíveis via `registrarAuditoria()` na mesma transação; consulta em `/admin/auditoria`.
 12. **LGPD** — consentimento no cadastro, documentos criptografados (AES-256-GCM) com acesso auditado, `GET /me/lgpd/exportar`, `DELETE /me` (anonimização, mantendo registros financeiros obrigatórios).
 13. **Atendimento** — chamados com SLA por categoria (acidente/roubo = urgente → alerta crítico), chat em tempo real, respostas rápidas.
+14. **Permissões por perfil** — catálogo em `shared/permissoes.ts` (padrões = regras originais); a empresa edita a matriz em Configurações → Permissões (`Tenant.permissoes`, auditado, cache de 30 s). Rotas da equipe usam `app.requirePermission('modulo.acao')`; `requireRole` só para o app do cliente e o que não é configurável. ADMIN/SUPER_ADMIN têm tudo e só o ADMIN edita a matriz. Permissão nova: adicione ao catálogo com o padrão certo, use na rota e no painel (`tem(...)`).
 
 O app **não** expõe bloqueio nem rastreamento em tempo real (só status e bateria).
 

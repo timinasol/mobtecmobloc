@@ -1,14 +1,14 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
-import { idParamSchema, pontoCreateSchema, pontoUpdateSchema, Role, ROLES_INTERNOS } from '@mobloc/shared';
+import { idParamSchema, pontoCreateSchema, pontoUpdateSchema } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { security } from '@/lib/route-schemas';
 import { NotFoundError } from '@/lib/errors';
 
 export const pontoRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Pontos / Pátios'];
-  const gerir = app.requireRole(Role.ADMIN, Role.OPERACAO);
+  const gerir = app.requirePermission('pontos.gerenciar');
 
-  app.get('/', { preHandler: app.requireRole(...ROLES_INTERNOS), schema: { tags, summary: 'Pontos de retirada/devolução com estoque por status', security } }, async (req) => {
+  app.get('/', { preHandler: app.requirePermission('pontos.ver'), schema: { tags, summary: 'Pontos de retirada/devolução com estoque por status', security } }, async (req) => {
     const { db, tenantId } = requestContext(req);
     const [pontos, estoque] = await Promise.all([
       db.pontoRetirada.findMany({ where: { tenantId }, orderBy: { nome: 'asc' } }),

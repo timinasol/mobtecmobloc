@@ -1,21 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import {
-  comandoResponseSchema,
-  errorResponseSchema,
-  idParamSchema,
-  motoBloqueioSchema,
-  motoCreateSchema,
-  motoListQuerySchema,
-  motoListResponseSchema,
-  motoResponseSchema,
-  motoStatusUpdateSchema,
-  motoUpdateSchema,
-  Role,
-  ROLES_INTERNOS,
-  telemetriaResponseSchema,
-  vinSchema,
-} from '@mobloc/shared';
+import { comandoResponseSchema, errorResponseSchema, idParamSchema, motoBloqueioSchema, motoCreateSchema, motoListQuerySchema, motoListResponseSchema, motoResponseSchema, motoStatusUpdateSchema, motoUpdateSchema, telemetriaResponseSchema, vinSchema } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { MotoService } from './service';
 import { BloqueioService } from '@/modules/rastreamento/bloqueio.service';
@@ -24,9 +9,9 @@ const erros = { 400: errorResponseSchema, 401: errorResponseSchema, 403: errorRe
 const security = [{ bearerAuth: [] }];
 
 export const motoRoutes: FastifyPluginAsyncZod = async (app) => {
-  const leitura = app.requireRole(...ROLES_INTERNOS);
-  const escrita = app.requireRole(Role.ADMIN, Role.OPERACAO);
-  const comando = app.requireRole(Role.ADMIN, Role.OPERACAO, Role.FINANCEIRO);
+  const leitura = app.requirePermission('motos.ver');
+  const escrita = app.requirePermission('motos.gerenciar');
+  const comando = app.requirePermission('motos.bloquear');
 
   const bloqueio = new BloqueioService(app.prisma, app.tracker, app.log, {
     blockMaxSpeedKmh: app.env.BLOCK_MAX_SPEED_KMH,

@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { CHECKLIST_PADRAO, FOTOS_OBRIGATORIAS, idParamSchema, Role, vistoriaCreateSchema, vistoriaListQuerySchema } from '@mobloc/shared';
+import { CHECKLIST_PADRAO, FOTOS_OBRIGATORIAS, idParamSchema, vistoriaCreateSchema, vistoriaListQuerySchema } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { security } from '@/lib/route-schemas';
 import { buildMeta, toSkipTake } from '@/lib/pagination';
@@ -8,8 +8,8 @@ import { VistoriaService } from './service';
 
 export const vistoriaRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Vistorias'];
-  const vistoriar = app.requireRole(Role.ADMIN, Role.OPERACAO, Role.VISTORIADOR);
-  const ler = app.requireRole(Role.ADMIN, Role.OPERACAO, Role.VISTORIADOR, Role.ATENDIMENTO, Role.FINANCEIRO);
+  const vistoriar = app.requirePermission('vistorias.realizar');
+  const ler = app.requirePermission('vistorias.ver');
 
   app.get('/checklist-padrao', { preHandler: ler, schema: { tags, summary: 'Checklist e fotos obrigatórias', security } }, async () => ({ checklist: CHECKLIST_PADRAO, fotosObrigatorias: FOTOS_OBRIGATORIAS }));
 

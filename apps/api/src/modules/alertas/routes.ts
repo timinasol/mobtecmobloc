@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { alertaListQuerySchema, idParamSchema, ROLES_INTERNOS } from '@mobloc/shared';
+import { alertaListQuerySchema, idParamSchema } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { security } from '@/lib/route-schemas';
 import { buildMeta, toSkipTake } from '@/lib/pagination';
@@ -8,7 +8,7 @@ import { NotFoundError } from '@/lib/errors';
 
 export const alertaRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Alertas'];
-  const interno = app.requireRole(...ROLES_INTERNOS);
+  const interno = app.requirePermission('alertas.ver');
 
   app.get('/', { preHandler: interno, schema: { tags, summary: 'Central de alertas (cerca, bateria, offline, violação, inadimplência...)', security, querystring: alertaListQuerySchema } }, async (req) => {
     const { db, tenantId } = requestContext(req);

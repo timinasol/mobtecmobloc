@@ -18,7 +18,7 @@ const STATUS = ['', 'DISPONIVEL', 'RESERVADA', 'LOCADA', 'MANUTENCAO', 'BLOQUEAD
 
 export default function FrotaPage() {
   const router = useRouter();
-  const { pode } = useAuth();
+  const { tem } = useAuth();
   const [filtros, setFiltros] = useState({ status: '', busca: '', modelo: '', page: 1 });
   const [novo, setNovo] = useState(false);
   const { data, isLoading } = useGet<Paginado<MotoResponse>>('/motos', { ...filtros, pageSize: 20 });
@@ -28,7 +28,7 @@ export default function FrotaPage() {
       <PageHeader
         titulo="Frota"
         descricao="Motos identificadas pelo chassi (VIN)"
-        acoes={pode('ADMIN', 'OPERACAO') && <Button onClick={() => setNovo(true)}><Plus className="h-4 w-4" /> Cadastrar moto</Button>}
+        acoes={tem('motos.gerenciar') && <Button onClick={() => setNovo(true)}><Plus className="h-4 w-4" /> Cadastrar moto</Button>}
       />
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
         <Input placeholder="Buscar nome, chassi, identificador ou CPF/CNPJ" value={filtros.busca} onChange={(e) => setFiltros({ ...filtros, busca: e.target.value, page: 1 })} />

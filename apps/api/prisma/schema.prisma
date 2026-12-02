@@ -230,6 +230,8 @@ model Tenant {
   slug          String   @unique
   /// { toleranciaHoras, reservaHoras, bateriaMinima, rastreadorOnlineHoras, regua... }
   configuracoes Json     @default("{}")
+  /// Permissões por perfil editadas pela empresa: { OPERACAO: ["motos.ver", ...] }. Perfil ausente = padrão do sistema.
+  permissoes    Json     @default("{}")
   ativo         Boolean  @default(true)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

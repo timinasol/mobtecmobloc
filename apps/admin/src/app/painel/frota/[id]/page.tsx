@@ -18,7 +18,7 @@ interface Comando { id: string; tipo: string; origem: string; status: string; mo
 
 export default function MotoDetalhe({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { pode } = useAuth();
+  const { tem } = useAuth();
   const { data: m } = useGet<MotoResponse>(`/motos/${id}`);
   const tel = useGet<Telemetria>(`/motos/${id}/telemetria`);
   const { data: comandos } = useGet<Comando[]>('/rastreamento/comandos', { motoId: id });
@@ -37,9 +37,9 @@ export default function MotoDetalhe({ params }: { params: Promise<{ id: string }
         descricao={`Chassi ${m.chassi}`}
         acoes={
           <>
-            {pode('ADMIN', 'OPERACAO') && <Button variant="outline" onClick={() => setEditar(true)}><Pencil className="h-4 w-4" /> Editar</Button>}
-            {pode('ADMIN', 'OPERACAO') && <Button variant="outline" onClick={() => setMudarStatus(true)}>Alterar status</Button>}
-            {pode('ADMIN', 'OPERACAO', 'FINANCEIRO') && (m.bloqueada
+            {tem('motos.gerenciar') && <Button variant="outline" onClick={() => setEditar(true)}><Pencil className="h-4 w-4" /> Editar</Button>}
+            {tem('motos.gerenciar') && <Button variant="outline" onClick={() => setMudarStatus(true)}>Alterar status</Button>}
+            {tem('motos.bloquear') && (m.bloqueada
               ? <Button variant="secondary" onClick={() => setBloqueio(false)}><LockOpen className="h-4 w-4" /> Desbloquear</Button>
               : <Button variant="danger" onClick={() => setBloqueio(true)}><Lock className="h-4 w-4" /> Bloquear</Button>)}
           </>

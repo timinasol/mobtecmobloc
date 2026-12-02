@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { idParamSchema, podeTransicionarMoto, Role, sinistroCreateSchema, sinistroUpdateSchema } from '@mobloc/shared';
+import { idParamSchema, podeTransicionarMoto, sinistroCreateSchema, sinistroUpdateSchema } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { security } from '@/lib/route-schemas';
 import { NotFoundError, ValidationError } from '@/lib/errors';
@@ -10,9 +10,9 @@ import { registrarAuditoria } from '@/modules/audit/audit.service';
 /** Sinistros e ocorrências (roubo/furto, acidente). Moto vai para SINISTRADA. */
 export const sinistroRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Sinistros'];
-  const gerir = app.requireRole(Role.ADMIN, Role.OPERACAO, Role.ATENDIMENTO);
+  const gerir = app.requirePermission('sinistros.gerenciar');
 
-  app.get('/', { preHandler: app.requireRole(Role.ADMIN, Role.OPERACAO, Role.ATENDIMENTO, Role.FINANCEIRO), schema: { tags, summary: 'Listar sinistros', security, querystring: z.object({ status: z.enum(['ABERTO', 'EM_ANALISE', 'ENCERRADO']).optional() }) } }, async (req) => {
+  app.get('/', { preHandler: app.requirePermission('sinistros.ver'), schema: { tags, summary: 'Listar sinistros', security, querystring: z.object({ status: z.enum(['ABERTO', 'EM_ANALISE', 'ENCERRADO']).optional() }) } }, async (req) => {
     const { db, tenantId } = requestContext(req);
     return db.sinistro.findMany({ where: { tenantId, ...(req.query.status ? { status: req.query.status } : {}) }, include: { moto: { select: { chassi: true, modelo: true } }, locacao: { select: { id: true, cliente: { select: { nome: true } } } } }, orderBy: { ocorridoEm: 'desc' }, take: 200 });
   });

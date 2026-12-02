@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { clienteListQuerySchema, idParamSchema, kycDecisaoSchema, listaRestritivaSchema, Role } from '@mobloc/shared';
+import { clienteListQuerySchema, idParamSchema, kycDecisaoSchema, listaRestritivaSchema } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { security } from '@/lib/route-schemas';
 import { buildMeta, toSkipTake } from '@/lib/pagination';
@@ -30,8 +30,8 @@ const perfilSelect = {
 
 export const clienteRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Clientes'];
-  const ler = app.requireRole(Role.ADMIN, Role.ATENDIMENTO, Role.FINANCEIRO, Role.OPERACAO);
-  const analisar = app.requireRole(Role.ADMIN, Role.ATENDIMENTO);
+  const ler = app.requirePermission('clientes.ver');
+  const analisar = app.requirePermission('clientes.analisar');
 
   app.get('/', { preHandler: ler, schema: { tags, summary: 'Listar clientes (filtro por KYC, busca, lista restritiva)', security, querystring: clienteListQuerySchema } }, async (req) => {
     const { db, tenantId } = requestContext(req);
@@ -126,7 +126,7 @@ export const clienteRoutes: FastifyPluginAsyncZod = async (app) => {
     return atualizado;
   });
 
-  app.patch('/:id/lista-restritiva', { preHandler: app.requireRole(Role.ADMIN), schema: { tags, summary: 'Incluir/remover da lista restritiva', security, params: idParamSchema, body: listaRestritivaSchema } }, async (req) => {
+  app.patch('/:id/lista-restritiva', { preHandler: app.requirePermission('clientes.lista_restritiva'), schema: { tags, summary: 'Incluir/remover da lista restritiva', security, params: idParamSchema, body: listaRestritivaSchema } }, async (req) => {
     const ctx = requestContext(req);
     const perfil = await ctx.db.clienteProfile.findFirst({ where: { userId: req.params.id, tenantId: ctx.tenantId } });
     if (!perfil) throw new NotFoundError('Cliente');

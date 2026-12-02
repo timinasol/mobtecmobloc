@@ -21,7 +21,7 @@ interface Ficha {
 
 export default function ClienteFicha({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { pode } = useAuth();
+  const { tem } = useAuth();
   const { data: c } = useGet<Ficha>(`/clientes/${id}`);
   const [decisao, setDecisao] = useState<null | 'APROVADO' | 'REPROVADO'>(null);
   const [restricao, setRestricao] = useState(false);
@@ -36,11 +36,11 @@ export default function ClienteFicha({ params }: { params: Promise<{ id: string 
 
   return (
     <>
-      <PageHeader titulo={c.nome} descricao={`Cliente desde ${data(c.createdAt)}`} acoes={pode('ADMIN', 'ATENDIMENTO') && (
+      <PageHeader titulo={c.nome} descricao={`Cliente desde ${data(c.createdAt)}`} acoes={tem('clientes.analisar') && (
         <>
           <Button variant="outline" onClick={() => setDecisao('REPROVADO')}>Reprovar KYC</Button>
           <Button onClick={() => setDecisao('APROVADO')}>Aprovar KYC</Button>
-          {pode('ADMIN') && <Button variant="ghost" onClick={() => setRestricao(true)}>{p?.listaRestritiva ? 'Remover da lista restritiva' : 'Lista restritiva'}</Button>}
+          {tem('clientes.lista_restritiva') && <Button variant="ghost" onClick={() => setRestricao(true)}>{p?.listaRestritiva ? 'Remover da lista restritiva' : 'Lista restritiva'}</Button>}
         </>
       )} />
       <div className="grid gap-6 xl:grid-cols-3">

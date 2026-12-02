@@ -6,20 +6,32 @@ import { Dialog } from '@/components/ui/dialog';
 import { Badge, Card, CardTitle, Field, Info, Input, PageHeader, Select, Textarea } from '@/components/ui/primitives';
 import { Paginacao, Tabela } from '@/components/ui/table';
 import { patch, post, useAcao, useGet } from '@/hooks/use-api';
+import { useAuth } from '@/lib/auth';
 import { cn, dataHora } from '@/lib/utils';
+import { Permissoes } from './permissoes';
 
 interface Config { empresa: { nome: string; cnpj: string; slug: string }; parametros: Record<string, number | boolean | number[]>; integracoes: Record<string, string> }
-const ABAS = ['Parâmetros', 'Usuários', 'Contratos', 'Auditoria'] as const;
+type Aba = 'Parâmetros' | 'Usuários' | 'Permissões' | 'Contratos' | 'Auditoria';
 
 export default function ConfiguracoesPage() {
-  const [aba, setAba] = useState<(typeof ABAS)[number]>('Parâmetros');
+  const { tem, pode } = useAuth();
+  const abas = ([
+    ['Parâmetros', tem('configuracoes.ver')],
+    ['Usuários', tem('usuarios.gerenciar')],
+    ['Permissões', pode('ADMIN')],
+    ['Contratos', tem('contratos.templates')],
+    ['Auditoria', tem('auditoria.ver')],
+  ] as Array<[Aba, boolean]>).filter(([, ok]) => ok).map(([a]) => a);
+  const [escolhida, setAba] = useState<Aba | null>(null);
+  const aba = escolhida && abas.includes(escolhida) ? escolhida : abas[0];
   return (
     <>
       <PageHeader titulo="Configurações" />
-      <div className="mb-6 flex gap-1 rounded-lg border border-border bg-white p-1">
-        {ABAS.map((a) => <button key={a} onClick={() => setAba(a)} className={cn('flex-1 rounded-md px-4 py-2 text-sm', aba === a && 'bg-brand-blue text-white')}>{a}</button>)}
+      <div role="tablist" className="mb-6 flex gap-1 overflow-x-auto rounded-lg border border-border bg-white p-1">
+        {abas.map((a) => <button key={a} role="tab" aria-selected={aba === a} onClick={() => setAba(a)} className={cn('min-h-10 flex-1 whitespace-nowrap rounded-md px-4 py-2 text-sm', aba === a && 'bg-brand-blue text-white')}>{a}</button>)}
       </div>
       {aba === 'Parâmetros' && <Parametros />}
+      {aba === 'Permissões' && <Permissoes />}
       {aba === 'Usuários' && <Usuarios />}
       {aba === 'Contratos' && <Templates />}
       {aba === 'Auditoria' && <Auditoria />}
@@ -29,6 +41,7 @@ export default function ConfiguracoesPage() {
 
 function Parametros() {
   const { data } = useGet<Config>('/admin/configuracoes');
+  const { tem } = useAuth();
   const [p, setP] = useState<Record<string, string>>({});
   useEffect(() => {
     if (data) setP(Object.fromEntries(Object.entries(data.parametros).map(([k, v]) => [k, Array.isArray(v) ? v.join(',') : String(v)])));
@@ -56,7 +69,7 @@ function Parametros() {
         <div className="grid gap-4 sm:grid-cols-2">
           {campos.map(([k, rot, dica]) => <Field key={k} label={rot} dica={dica}>{k === 'bloqueioAutomatico' ? <Select value={p[k]} onChange={(e) => setP({ ...p, [k]: e.target.value })}><option value="true">Ligado</option><option value="false">Desligado</option></Select> : <Input value={p[k] ?? ''} onChange={(e) => setP({ ...p, [k]: e.target.value })} />}</Field>)}
         </div>
-        <Button className="mt-4" loading={salvar.isPending} onClick={() => salvar.mutate(undefined)}>Salvar</Button>
+        {tem('configuracoes.editar') ? <Button className="mt-4" loading={salvar.isPending} onClick={() => salvar.mutate(undefined)}>Salvar</Button> : <p className="mt-4 text-xs text-muted">Seu perfil pode ver, mas não alterar estes parâmetros.</p>}
       </Card>
       <Card>
         <CardTitle>Empresa</CardTitle>

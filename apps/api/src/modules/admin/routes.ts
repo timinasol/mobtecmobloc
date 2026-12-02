@@ -11,7 +11,7 @@ import { hashSenha } from '@/modules/auth/service';
 
 /** Configurações do tenant, auditoria e gestão de tenants (SaaS). */
 export const adminRoutes: FastifyPluginAsyncZod = async (app) => {
-  app.get('/configuracoes', { preHandler: app.requireRole(Role.ADMIN, Role.FINANCEIRO, Role.OPERACAO), schema: { tags: ['Configurações'], summary: 'Dados da empresa e parâmetros (tolerância, reserva, bateria mínima...)', security } }, async (req) => {
+  app.get('/configuracoes', { preHandler: app.requirePermission('configuracoes.ver'), schema: { tags: ['Configurações'], summary: 'Dados da empresa e parâmetros (tolerância, reserva, bateria mínima...)', security } }, async (req) => {
     const { db, tenantId } = requestContext(req);
     const t = await db.tenant.findUniqueOrThrow({ where: { id: tenantId } });
     return {
@@ -26,7 +26,7 @@ export const adminRoutes: FastifyPluginAsyncZod = async (app) => {
     };
   });
 
-  app.patch('/configuracoes', { preHandler: app.requireRole(Role.ADMIN), schema: { tags: ['Configurações'], summary: 'Alterar parâmetros (auditado)', security, body: configuracoesUpdateSchema } }, async (req) => {
+  app.patch('/configuracoes', { preHandler: app.requirePermission('configuracoes.editar'), schema: { tags: ['Configurações'], summary: 'Alterar parâmetros (auditado)', security, body: configuracoesUpdateSchema } }, async (req) => {
     const ctx = requestContext(req);
     const t = await ctx.db.tenant.findUniqueOrThrow({ where: { id: ctx.tenantId } });
     const antes = lerConfiguracoesTenant(t.configuracoes);
@@ -36,7 +36,7 @@ export const adminRoutes: FastifyPluginAsyncZod = async (app) => {
     return depois;
   });
 
-  app.get('/auditoria', { preHandler: app.requireRole(Role.ADMIN), schema: { tags: ['Auditoria'], summary: 'Trilha de auditoria (filtro por usuário/entidade/ação/data)', security, querystring: paginacaoQuerySchema.extend({ usuarioId: z.string().optional(), entidade: z.string().optional(), entidadeId: z.string().optional(), acao: z.string().optional(), de: z.coerce.date().optional(), ate: z.coerce.date().optional() }) } }, async (req) => {
+  app.get('/auditoria', { preHandler: app.requirePermission('auditoria.ver'), schema: { tags: ['Auditoria'], summary: 'Trilha de auditoria (filtro por usuário/entidade/ação/data)', security, querystring: paginacaoQuerySchema.extend({ usuarioId: z.string().optional(), entidade: z.string().optional(), entidadeId: z.string().optional(), acao: z.string().optional(), de: z.coerce.date().optional(), ate: z.coerce.date().optional() }) } }, async (req) => {
     const { db, tenantId } = requestContext(req);
     const q = req.query;
     const where = {
