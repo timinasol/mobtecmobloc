@@ -12,6 +12,7 @@ import type { NotificationService } from '@/integrations/notification';
 import type { EventBus } from '@/lib/events';
 import type { DocumentCipher } from '@/lib/crypto';
 import type { PermissoesService } from '@/modules/permissoes/service';
+import type { IntegracoesRuntime } from '@/modules/integracoes/runtime';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -31,6 +32,8 @@ declare module 'fastify' {
     requireRole: (...roles: Role[]) => preHandlerAsyncHookHandler;
     requirePermission: (permissao: Permissao | Permissao[], opts?: { cliente?: boolean }) => preHandlerAsyncHookHandler;
     permissoes: PermissoesService;
+    /** Adaptadores por empresa (painel) com fallback no .env. */
+    integracoes: IntegracoesRuntime;
   }
 }
 

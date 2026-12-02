@@ -262,6 +262,7 @@ model Tenant {
   notificacoes       Notificacao[]
   pontos             PontoRetirada[]
   eventosGateway     EventoGateway[]
+  integracoes        Integracao[]
 
   @@map("tenants")
 }
@@ -1024,4 +1025,27 @@ model Notificacao {
   @@unique([tenantId, chaveDedupe])
   @@index([userId, criadaEm])
   @@map("notificacoes")
+}
+
+/// Integração configurada pelo ADMIN da empresa (Configurações → Integrações).
+/// `config` guarda só campos não sensíveis; `segredos` é JSON cifrado com AES-256-GCM (DOCUMENT_ENCRYPTION_KEY).
+model Integracao {
+  id                  String    @id @default(cuid())
+  tenantId            String
+  /// Id do catálogo em packages/shared/src/integracoes.ts (traccar, pagarme, omie...)
+  provedor            String
+  ativo               Boolean   @default(true)
+  config              Json      @default("{}")
+  segredos            Bytes?
+  ultimoTesteEm       DateTime?
+  ultimoTesteOk       Boolean?
+  ultimoTesteMensagem String?
+  atualizadoPorId     String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, provedor])
+  @@map("integracoes")
 }

@@ -21,7 +21,7 @@ export interface TestContext {
   enviados: Array<{ canal: string; destino: string; titulo: string }>;
 }
 
-export async function createTestContext(opts: { signature?: SignatureProvider | null } = {}): Promise<TestContext> {
+export async function createTestContext(opts: { signature?: SignatureProvider | null; integracoesFetch?: typeof fetch } = {}): Promise<TestContext> {
   const env = loadEnv();
   const prisma = createPrismaClient(env.DATABASE_URL, []);
   const tracker = new MockTrackerService();
@@ -34,7 +34,7 @@ export async function createTestContext(opts: { signature?: SignatureProvider | 
     email: async (destino, titulo) => void enviados.push({ canal: 'EMAIL', destino, titulo }),
     whatsapp: async (destino, titulo) => void enviados.push({ canal: 'WHATSAPP', destino, titulo }),
   };
-  const app = await buildApp({ env, prisma, tracker, payment, storage, events, notificationTransports, logger: false, realtime: false, signature: opts.signature ?? null });
+  const app = await buildApp({ env, prisma, tracker, payment, storage, events, notificationTransports, logger: false, realtime: false, signature: opts.signature ?? null, integracoesFetch: opts.integracoesFetch });
   await app.ready();
   return { app, prisma, tracker, payment, storage, events, enviados };
 }
@@ -45,6 +45,7 @@ export async function closeTestContext(ctx: TestContext) {
 }
 
 const TABELAS = [
+  'integracoes',
   'eventos_gateway',
   'notificacoes',
   'mensagens_chat',

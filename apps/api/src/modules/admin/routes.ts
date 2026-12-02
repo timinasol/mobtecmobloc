@@ -17,11 +17,13 @@ export const adminRoutes: FastifyPluginAsyncZod = async (app) => {
     return {
       empresa: { id: t.id, nome: t.nome, cnpj: t.cnpj, slug: t.slug },
       parametros: lerConfiguracoesTenant(t.configuracoes),
+      // O que vale para esta empresa: o configurado no painel (Integrações) ou o padrão do servidor.
       integracoes: {
-        rastreamento: app.tracker.provider,
-        pagamentos: app.payment.provider,
+        rastreamento: (await app.integracoes.ativoNoPainel(tenantId, 'traccar')) ? 'traccar' : app.tracker.provider,
+        pagamentos: (await app.integracoes.ativoNoPainel(tenantId, 'pagarme')) ? 'pagarme' : app.payment.provider,
+        assinatura: (await app.integracoes.ativoNoPainel(tenantId, 'clicksign')) ? 'clicksign' : (app.signature?.provider ?? 'interno'),
         armazenamento: app.storage.provider,
-        notificacoes: app.env.NOTIFICATION_PROVIDER,
+        notificacoes: (await app.integracoes.ativoNoPainel(tenantId, 'whatsapp')) || (await app.integracoes.ativoNoPainel(tenantId, 'email')) ? 'real' : app.env.NOTIFICATION_PROVIDER,
       },
     };
   });

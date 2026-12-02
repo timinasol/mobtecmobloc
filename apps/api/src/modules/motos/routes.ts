@@ -13,7 +13,7 @@ export const motoRoutes: FastifyPluginAsyncZod = async (app) => {
   const escrita = app.requirePermission('motos.gerenciar');
   const comando = app.requirePermission('motos.bloquear');
 
-  const bloqueio = new BloqueioService(app.prisma, app.tracker, app.log, {
+  const bloqueio = new BloqueioService(app.prisma, (tenantId) => app.integracoes.tracker(tenantId), app.log, {
     blockMaxSpeedKmh: app.env.BLOCK_MAX_SPEED_KMH,
     notifier: app.notifier,
     events: app.events,
@@ -23,7 +23,7 @@ export const motoRoutes: FastifyPluginAsyncZod = async (app) => {
     const ctx = requestContext(req);
     return {
       ctx,
-      svc: new MotoService(ctx.db, ctx.tenantId, app.tracker, req.log, { blockMaxSpeedKmh: app.env.BLOCK_MAX_SPEED_KMH }, bloqueio),
+      svc: new MotoService(ctx.db, ctx.tenantId, app.integracoes.trackerDo(ctx.tenantId), req.log, { blockMaxSpeedKmh: app.env.BLOCK_MAX_SPEED_KMH }, bloqueio),
     };
   };
 

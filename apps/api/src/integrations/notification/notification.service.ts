@@ -1,4 +1,5 @@
 import type { PrismaClient, Prisma } from '@prisma/client';
+import nodemailer, { type Transporter } from 'nodemailer';
 import type { FastifyBaseLogger } from 'fastify';
 import type { EventBus } from '@/lib/events';
 
@@ -34,12 +35,18 @@ export const logTransports = (log: FastifyBaseLogger): NotificationTransports =>
 export const realTransports = (cfg: {
   expoAccessToken?: string;
   smtpUrl?: string;
+  /** Remetente dos e-mails (ex.: "Mobloc <nao-responda@mobtec.com.br>"). */
+  smtpFrom?: string;
   whatsappUrl?: string;
   whatsappToken?: string;
   log: FastifyBaseLogger;
-}): NotificationTransports => ({
+  fetchImpl?: typeof fetch;
+}): NotificationTransports => {
+  const http = cfg.fetchImpl ?? fetch;
+  let smtp: Transporter | null = null;
+  return {
   async push(token, titulo, corpo, dados) {
-    const res = await fetch('https://exp.host/--/api/v2/push/send', {
+    const res = await http('https://exp.host/--/api/v2/push/send', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -51,9 +58,13 @@ export const realTransports = (cfg: {
     });
     if (!res.ok) throw new Error(`Expo push HTTP ${res.status}`);
   },
-  async email(para, assunto) {
-    // TODO(notificacao): integrar provedor de e-mail (SMTP via nodemailer, SES, Resend...) usando SMTP_URL.
-    cfg.log.warn({ para, assunto }, 'E-mail não enviado: provedor ainda não configurado');
+  async email(para, assunto, texto) {
+    if (!cfg.smtpUrl) {
+      cfg.log.warn({ para, assunto }, 'E-mail não enviado: SMTP não configurado');
+      return;
+    }
+    smtp ??= nodemailer.createTransport(cfg.smtpUrl);
+    await smtp.sendMail({ from: cfg.smtpFrom ?? 'Mobloc <nao-responda@mobloc.local>', to: para, subject: assunto, text: texto });
   },
   async whatsapp(telefone, texto) {
     // TODO(notificacao): integrar provedor de WhatsApp (Meta Cloud API, Z-API, Twilio...) com WHATSAPP_API_URL/TOKEN.
@@ -61,14 +72,25 @@ export const realTransports = (cfg: {
       cfg.log.warn({ telefone }, 'WhatsApp não enviado: provedor ainda não configurado');
       return;
     }
-    await fetch(cfg.whatsappUrl, {
+    await http(cfg.whatsappUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.whatsappToken ?? ''}` },
       body: JSON.stringify({ to: telefone, text: texto }),
       signal: AbortSignal.timeout(8000),
     });
   },
-});
+  };
+};
+
+/** Testa as credenciais SMTP sem enviar e-mail (handshake + autenticação). */
+export async function verificarSmtp(smtpUrl: string): Promise<void> {
+  const t = nodemailer.createTransport(smtpUrl, { connectionTimeout: 10_000, greetingTimeout: 10_000 });
+  try {
+    await t.verify();
+  } finally {
+    t.close();
+  }
+}
 
 /**
  * Notificações: grava `Notificacao` (histórico no app) e dispara os canais.
@@ -81,6 +103,12 @@ export class NotificationService {
     private readonly events: EventBus,
     private readonly log: FastifyBaseLogger,
   ) {}
+
+  /** Transportes por empresa (Configurações → Integrações). Sem isso, usa os do servidor. */
+  private porEmpresa: ((tenantId: string) => Promise<NotificationTransports>) | null = null;
+  usarTransportesPorEmpresa(fn: (tenantId: string) => Promise<NotificationTransports>) {
+    this.porEmpresa = fn;
+  }
 
   async notificar(input: NotificarInput): Promise<{ id: string } | null> {
     const canais = input.canais ?? ['PUSH'];
@@ -109,11 +137,12 @@ export class NotificationService {
       select: { email: true, telefone: true, expoPushToken: true },
     });
     const erros: string[] = [];
+    const transports = this.porEmpresa ? await this.porEmpresa(input.tenantId).catch(() => this.transports) : this.transports;
     for (const canal of canais) {
       try {
-        if (canal === 'PUSH' && user?.expoPushToken) await this.transports.push(user.expoPushToken, input.titulo, input.corpo, input.dados);
-        if (canal === 'EMAIL' && user?.email) await this.transports.email(user.email, input.titulo, input.corpo);
-        if ((canal === 'WHATSAPP' || canal === 'SMS') && user?.telefone) await this.transports.whatsapp(user.telefone, `${input.titulo}\n${input.corpo}`);
+        if (canal === 'PUSH' && user?.expoPushToken) await transports.push(user.expoPushToken, input.titulo, input.corpo, input.dados);
+        if (canal === 'EMAIL' && user?.email) await transports.email(user.email, input.titulo, input.corpo);
+        if ((canal === 'WHATSAPP' || canal === 'SMS') && user?.telefone) await transports.whatsapp(user.telefone, `${input.titulo}\n${input.corpo}`);
       } catch (err) {
         erros.push(`${canal}: ${(err as Error).message}`);
         this.log.warn({ err, canal, userId: input.userId }, 'Falha ao enviar notificação');

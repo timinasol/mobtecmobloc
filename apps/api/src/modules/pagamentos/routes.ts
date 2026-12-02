@@ -12,11 +12,11 @@ import { PagamentoService } from './service';
 export function criarPagamentoService(app: Parameters<FastifyPluginAsyncZod>[0]) {
   return new PagamentoService({
     prisma: app.prisma,
-    gateway: app.payment,
+    gateway: (tenantId: string) => app.integracoes.pagamento(tenantId),
     notifier: app.notifier,
     events: app.events,
     log: app.log,
-    bloqueio: new BloqueioService(app.prisma, app.tracker, app.log, { blockMaxSpeedKmh: app.env.BLOCK_MAX_SPEED_KMH, notifier: app.notifier, events: app.events }),
+    bloqueio: new BloqueioService(app.prisma, (tenantId) => app.integracoes.tracker(tenantId), app.log, { blockMaxSpeedKmh: app.env.BLOCK_MAX_SPEED_KMH, notifier: app.notifier, events: app.events }),
   });
 }
 
@@ -27,10 +27,9 @@ export const pagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
   const financeiro = app.requirePermission('pagamentos.gerenciar');
   const ler = app.requirePermission('pagamentos.ver');
 
-  app.get('/config-publica', { preHandler: app.authenticate, schema: { tags, summary: 'Chave pública do gateway (tokenização de cartão no app/painel)', security } }, async () => ({
-    provider: app.payment.provider,
-    publicKey: app.env.PAGARME_PUBLIC_KEY ?? null,
-  }));
+  app.get('/config-publica', { preHandler: app.authenticate, schema: { tags, summary: 'Chave pública do gateway da empresa (tokenização de cartão no app/painel)', security } }, async (req) =>
+    app.integracoes.pagarmePublicKey(req.user.tenantId),
+  );
 
   app.get('/', { preHandler: ler, schema: { tags, summary: 'Listar pagamentos (faturas)', security, querystring: pagamentoListQuerySchema } }, async (req) => {
     const { db, tenantId } = requestContext(req);
@@ -151,8 +150,8 @@ export const webhookPagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     },
     async (req) => {
-      if (!app.payment.validarWebhook(req.headers)) throw new UnauthorizedError('Webhook não autenticado', 'INVALID_WEBHOOK_AUTH');
-      const evento = app.payment.normalizarWebhook(req.body);
+      const { valido, evento } = await app.integracoes.webhookPagamento(req.headers, req.body);
+      if (!valido) throw new UnauthorizedError('Webhook não autenticado', 'INVALID_WEBHOOK_AUTH');
       if (!evento) return { resultado: 'IGNORADO' };
       return { resultado: await service.processarWebhook(evento) };
     },

@@ -51,7 +51,7 @@ lib/             erros, prisma (escopo de tenant), events (EventBus), crypto (SH
 
 Módulos: `auth`, `me` (app), `usuarios`, `clientes` (KYC), `planos`, `motos`, `locacoes`, `pagamentos`, `contratos`,
 `reservas`, `vistorias`, `uploads`, `geofences` (+ `MonitorService`), `alertas`, `rastreamento` (+ `BloqueioService`),
-`manutencoes`, `sinistros`, `pontos`, `suporte` (chamados + chat), `dashboard`, `relatorios`, `admin` (config, auditoria, tenants),
+`manutencoes`, `sinistros`, `pontos`, `suporte` (chamados + chat), `dashboard`, `relatorios`, `admin` (config, auditoria, tenants), `permissoes`, `integracoes`,
 `webhooks` (Traccar), `public` (site), `health`.
 
 Regras: **rotas finas**, **regras nos services**, regras puras reutilizáveis em `packages/shared`.
@@ -85,6 +85,7 @@ o plugin `realtime` repassa ao painel/app e o `metrics` conta.
 12. **LGPD** — consentimento no cadastro, documentos criptografados (AES-256-GCM) com acesso auditado, `GET /me/lgpd/exportar`, `DELETE /me` (anonimização, mantendo registros financeiros obrigatórios).
 13. **Atendimento** — chamados com SLA por categoria (acidente/roubo = urgente → alerta crítico), chat em tempo real, respostas rápidas.
 14. **Permissões por perfil** — catálogo em `shared/permissoes.ts` (padrões = regras originais); a empresa edita a matriz em Configurações → Permissões (`Tenant.permissoes`, auditado, cache de 30 s). Rotas da equipe usam `app.requirePermission('modulo.acao')`; `requireRole` só para o app do cliente e o que não é configurável. ADMIN/SUPER_ADMIN têm tudo e só o ADMIN edita a matriz. Permissão nova: adicione ao catálogo com o padrão certo, use na rota e no painel (`tem(...)`).
+15. **Integrações por empresa** — Configurações → Integrações (só ADMIN): catálogo em `shared/integracoes.ts`, segredos cifrados na tabela `integracoes`. `app.integracoes` (`IntegracoesRuntime`) entrega o adaptador da empresa (`tracker(t)`, `pagamento(t)`, `assinatura(t)`, `transports(t)`) com fallback no `.env`; use-o em vez de `app.tracker`/`app.payment`/`app.signature` em código novo. Omie, Stone, banco e Genesis só guardam credenciais (`TODO(integracao)`).
 
 O app **não** expõe bloqueio nem rastreamento em tempo real (só status e bateria).
 

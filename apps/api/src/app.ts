@@ -23,6 +23,7 @@ import realtimePlugin from '@/plugins/realtime';
 import metricsPlugin from '@/plugins/metrics';
 import { authRoutes } from '@/modules/auth/routes';
 import { permissaoRoutes } from '@/modules/permissoes/routes';
+import { integracaoRoutes } from '@/modules/integracoes/routes';
 import { usuarioRoutes } from '@/modules/usuarios/routes';
 import { clienteRoutes } from '@/modules/clientes/routes';
 import { meRoutes } from '@/modules/me/routes';
@@ -61,6 +62,8 @@ export interface BuildAppOptions {
   signature?: SignatureProvider | null;
   events?: EventBus;
   notificationTransports?: NotificationTransports;
+  /** Testes: fetch falso para os adaptadores montados a partir do painel. */
+  integracoesFetch?: typeof fetch;
   logger?: boolean;
   /** Socket.IO (desligado nos testes de rota). */
   realtime?: boolean;
@@ -94,7 +97,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   const storage = opts.storage ?? createStorageService(env);
   const signature = opts.signature !== undefined ? opts.signature : createSignatureProvider(env);
 
-  await app.register(contextPlugin, { env, prisma, redis, tracker, payment, storage, signature, events: opts.events, notificationTransports: opts.notificationTransports });
+  await app.register(contextPlugin, { env, prisma, redis, tracker, payment, storage, signature, events: opts.events, notificationTransports: opts.notificationTransports, integracoesFetch: opts.integracoesFetch });
   await app.register(errorHandlerPlugin);
   // Cabeçalhos de segurança (CSP desligada: a API só serve JSON e o Swagger UI usa scripts inline).
   await app.register(helmet, { contentSecurityPolicy: false, crossOriginResourcePolicy: { policy: 'cross-origin' } });
@@ -140,6 +143,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       await v1.register(relatorioRoutes, { prefix: '/relatorios' });
       await v1.register(adminRoutes, { prefix: '/admin' });
       await v1.register(permissaoRoutes, { prefix: '/admin/permissoes' });
+      await v1.register(integracaoRoutes, { prefix: '/admin/integracoes' });
       await v1.register(webhookRoutes, { prefix: '/webhooks' });
       await v1.register(webhookPagamentoRoutes, { prefix: '/webhooks' });
       await v1.register(webhookAssinaturaRoutes, { prefix: '/webhooks' });

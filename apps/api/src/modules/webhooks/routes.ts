@@ -16,7 +16,7 @@ function segredoValido(recebido: string | undefined, esperado: string): boolean 
 }
 
 export const webhookRoutes: FastifyPluginAsyncZod = async (app) => {
-  const bloqueio = new BloqueioService(app.prisma, app.tracker, app.log, { blockMaxSpeedKmh: app.env.BLOCK_MAX_SPEED_KMH, notifier: app.notifier, events: app.events });
+  const bloqueio = new BloqueioService(app.prisma, (tenantId) => app.integracoes.tracker(tenantId), app.log, { blockMaxSpeedKmh: app.env.BLOCK_MAX_SPEED_KMH, notifier: app.notifier, events: app.events });
   const monitor = new MonitorService(app.prisma, bloqueio, app.notifier, app.events, app.log);
   const service = new TelemetriaWebhookService(new TelemetriaRepository(app.prisma), app.tracker, app.log, { monitor, events: app.events });
 
