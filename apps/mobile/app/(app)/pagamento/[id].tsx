@@ -1,6 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
+import { apenasDigitos, mascaraCartao, mascaraValidadeCartao } from '@mobloc/shared';
 import { Alert, Linking, Pressable, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { Botao, Campo, Card, Carregando, Selo, Tela, Titulo, s } from '@/components/ui';
@@ -86,11 +87,11 @@ export default function Pagamento() {
               ))}
               {!cartaoId && (
                 <>
-                  <Campo rotulo="Número do cartão" value={cartao.numero} onChangeText={(v) => setCartao({ ...cartao, numero: v })} keyboardType="number-pad" />
+                  <Campo rotulo="Número do cartão" value={cartao.numero} onChangeText={(v) => setCartao({ ...cartao, numero: mascaraCartao(v) })} keyboardType="number-pad" />
                   <Campo rotulo="Nome impresso" value={cartao.nome} onChangeText={(v) => setCartao({ ...cartao, nome: v })} autoCapitalize="characters" />
                   <View style={{ flexDirection: 'row', gap: 10 }}>
-                    <View style={{ flex: 1 }}><Campo rotulo="Validade (MM/AA)" value={cartao.validade} onChangeText={(v) => setCartao({ ...cartao, validade: v })} keyboardType="number-pad" /></View>
-                    <View style={{ flex: 1 }}><Campo rotulo="CVV" value={cartao.cvv} onChangeText={(v) => setCartao({ ...cartao, cvv: v })} keyboardType="number-pad" secureTextEntry /></View>
+                    <View style={{ flex: 1 }}><Campo rotulo="Validade (MM/AA)" value={cartao.validade} onChangeText={(v) => setCartao({ ...cartao, validade: mascaraValidadeCartao(v) })} keyboardType="number-pad" /></View>
+                    <View style={{ flex: 1 }}><Campo rotulo="CVV" value={cartao.cvv} onChangeText={(v) => setCartao({ ...cartao, cvv: apenasDigitos(v, 4) })} keyboardType="number-pad" secureTextEntry /></View>
                   </View>
                   <Pressable onPress={() => setCartao({ ...cartao, salvar: !cartao.salvar })}><Text style={s.sub}>{cartao.salvar ? '☑' : '☐'} Salvar cartão para próximas renovações</Text></Pressable>
                   <Text style={[s.sub, { fontSize: 12, marginTop: 6 }]}>🔒 Os dados do cartão vão direto para a Pagar.me; a Mobloc não armazena o número.</Text>

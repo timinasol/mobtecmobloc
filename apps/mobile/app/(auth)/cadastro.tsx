@@ -1,7 +1,7 @@
 import { Linking, Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { isCpfValido } from '@mobloc/shared';
+import { apenasDigitos, isCpfValido, isDataBrValida, mascaraCep, mascaraCpf, mascaraData, mascaraTelefone, mascaraUf } from '@mobloc/shared';
 import { Botao, Campo, Tela, Titulo, s } from '@/components/ui';
 import { api, TENANT_SLUG } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -23,6 +23,7 @@ export default function Cadastro() {
   };
 
   async function buscarCep(cep: string) {
+    cep = mascaraCep(cep);
     set('cep')(cep);
     const limpo = cep.replace(/\D/g, '');
     if (limpo.length !== 8) return;
@@ -45,7 +46,7 @@ export default function Cadastro() {
           nome: f.nome,
           cpf: f.cpf,
           email: f.email,
-          telefone: f.telefone,
+          telefone: apenasDigitos(f.telefone),
           senha: f.senha,
           dataNascimento: nascimentoISO(),
           endereco: { cep: f.cep, logradouro: f.logradouro, numero: f.numero, complemento: f.complemento || undefined, bairro: f.bairro, cidade: f.cidade, uf: f.uf },
@@ -63,7 +64,7 @@ export default function Cadastro() {
   }
 
   const etapaValida = [
-    f.nome.length >= 3 && isCpfValido(f.cpf) && /^\d{2}\/\d{2}\/\d{4}$/.test(f.dataNascimento) && f.telefone.replace(/\D/g, '').length >= 10,
+    f.nome.length >= 3 && isCpfValido(f.cpf) && isDataBrValida(f.dataNascimento) && f.telefone.replace(/\D/g, '').length >= 10,
     f.cep.replace(/\D/g, '').length === 8 && !!f.logradouro && !!f.numero && !!f.bairro && !!f.cidade && f.uf.length === 2,
     /\S+@\S+\.\S+/.test(f.email) && f.senha.length >= 8 && aceite,
   ][etapa];
@@ -74,11 +75,12 @@ export default function Cadastro() {
       {etapa === 0 && (
         <>
           <Campo rotulo="Nome completo" value={f.nome} onChangeText={set('nome')} />
-          <Campo rotulo="CPF" value={f.cpf} onChangeText={set('cpf')} keyboardType="number-pad" />
+          <Campo rotulo="CPF" value={f.cpf} onChangeText={(v) => set('cpf')(mascaraCpf(v))} keyboardType="number-pad" />
           {!!f.cpf && f.cpf.replace(/\D/g, '').length === 11 && !isCpfValido(f.cpf) && <Text style={{ color: cores.vermelho, marginTop: -8, marginBottom: 8 }}>CPF inválido</Text>}
-          <Campo rotulo="Data de nascimento (DD/MM/AAAA)" value={f.dataNascimento} onChangeText={set('dataNascimento')} keyboardType="number-pad" />
-          <Campo rotulo="Celular com DDD" value={f.telefone} onChangeText={set('telefone')} keyboardType="phone-pad" />
-          <Campo rotulo="CNH (opcional)" value={f.cnhNumero} onChangeText={set('cnhNumero')} keyboardType="number-pad" />
+          <Campo rotulo="Data de nascimento (DD/MM/AAAA)" value={f.dataNascimento} onChangeText={(v) => set('dataNascimento')(mascaraData(v))} keyboardType="number-pad" />
+          {f.dataNascimento.length === 10 && !isDataBrValida(f.dataNascimento) && <Text style={{ color: cores.vermelho, marginTop: -8, marginBottom: 8 }}>Data inválida</Text>}
+          <Campo rotulo="Celular com DDD" value={f.telefone} onChangeText={(v) => set('telefone')(mascaraTelefone(v))} keyboardType="phone-pad" />
+          <Campo rotulo="CNH (opcional)" value={f.cnhNumero} onChangeText={(v) => set('cnhNumero')(apenasDigitos(v, 11))} keyboardType="number-pad" />
         </>
       )}
       {etapa === 1 && (
@@ -92,7 +94,7 @@ export default function Cadastro() {
           <Campo rotulo="Bairro" value={f.bairro} onChangeText={set('bairro')} />
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <View style={{ flex: 3 }}><Campo rotulo="Cidade" value={f.cidade} onChangeText={set('cidade')} /></View>
-            <View style={{ flex: 1 }}><Campo rotulo="UF" value={f.uf} onChangeText={set('uf')} maxLength={2} autoCapitalize="characters" /></View>
+            <View style={{ flex: 1 }}><Campo rotulo="UF" value={f.uf} onChangeText={(v) => set('uf')(mascaraUf(v))} maxLength={2} autoCapitalize="characters" /></View>
           </View>
         </>
       )}

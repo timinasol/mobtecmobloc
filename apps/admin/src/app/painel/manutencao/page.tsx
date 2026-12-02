@@ -8,6 +8,7 @@ import { Tabela } from '@/components/ui/table';
 import { Status } from '@/components/status';
 import { patch, post, useAcao, useGet } from '@/hooks/use-api';
 import { brl, data, reaisParaCentavos } from '@/lib/utils';
+import { mascaraMoeda } from '@mobloc/shared';
 
 interface OS { id: string; tipo: string; status: string; descricao: string; oficina: string | null; custoCentavos: number; abertaEm: string; concluidaEm: string | null; moto: { chassi: string; modelo: string; hodometroKm: number } }
 
@@ -65,7 +66,7 @@ function ConcluirOS({ os, onFechar }: { os: OS | null; onFechar: () => void }) {
   return (
     <Dialog aberto={!!os} onFechar={onFechar} titulo="Concluir OS">
       <div className="grid gap-3">
-        <Field label="Custo total (R$)"><Input value={f.custo} onChange={(e) => setF({ ...f, custo: e.target.value })} placeholder="0,00" /></Field>
+        <Field label="Custo total (R$)"><Input value={f.custo} onChange={(e) => setF({ ...f, custo: mascaraMoeda(e.target.value) })} placeholder="0,00" inputMode="numeric" /></Field>
         <Field label="Próxima preventiva (km)"><Input type="number" value={f.proximaKm} onChange={(e) => setF({ ...f, proximaKm: e.target.value })} /></Field>
         <Field label="Próxima preventiva (data)"><Input type="date" value={f.proximaData} onChange={(e) => setF({ ...f, proximaData: e.target.value })} /></Field>
       </div>

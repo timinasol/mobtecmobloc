@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useGet } from '@/lib/hooks';
 import { cores } from '@/lib/theme';
+import { mascaraCpf, mascaraTelefone } from '@mobloc/shared';
 
 interface Me { nome: string; email: string; cpf: string | null; telefone: string | null; clienteProfile: { statusKyc: string; logradouro: string | null; numero: string | null; cidade: string | null; uf: string | null } | null }
 
@@ -48,8 +49,8 @@ export default function Perfil() {
       <Card>
         <Text style={s.valor}>{me?.nome}</Text>
         <Linha rotulo="E-mail" valor={me?.email ?? ''} />
-        <Linha rotulo="CPF" valor={me?.cpf ?? ''} />
-        <Linha rotulo="Celular" valor={me?.telefone ?? ''} />
+        <Linha rotulo="CPF" valor={mascaraCpf(me?.cpf ?? '')} />
+        <Linha rotulo="Celular" valor={mascaraTelefone(me?.telefone ?? '')} />
         <Linha rotulo="Endereço" valor={`${me?.clienteProfile?.logradouro ?? ''}, ${me?.clienteProfile?.numero ?? ''} · ${me?.clienteProfile?.cidade ?? ''}/${me?.clienteProfile?.uf ?? ''}`} />
         <Linha rotulo="Cadastro" valor={me?.clienteProfile?.statusKyc ?? ''} />
       </Card>

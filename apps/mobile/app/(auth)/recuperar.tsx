@@ -1,6 +1,7 @@
 import { Alert } from 'react-native';
 import { router } from 'expo-router';
 import { useState } from 'react';
+import { mascaraLogin } from '@mobloc/shared';
 import { Botao, Campo, Tela, Titulo } from '@/components/ui';
 import { api, TENANT_SLUG } from '@/lib/api';
 
@@ -10,7 +11,7 @@ export default function Recuperar() {
   return (
     <Tela>
       <Titulo sub="Enviaremos um link por e-mail e WhatsApp.">Recuperar senha</Titulo>
-      <Campo rotulo="CPF ou e-mail" value={login} onChangeText={setLogin} autoCapitalize="none" />
+      <Campo rotulo="CPF ou e-mail" value={login} onChangeText={(v) => setLogin(mascaraLogin(v))} autoCapitalize="none" />
       <Botao
         titulo="Enviar"
         carregando={carregando}

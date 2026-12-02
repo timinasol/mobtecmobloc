@@ -2,7 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
-import { isVinValido, type MotoResponse } from '@mobloc/shared';
+import { apenasDigitos, isVinValido, mascaraVin, type MotoResponse } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, PageHeader, Select } from '@/components/ui/primitives';
@@ -70,10 +70,10 @@ function NovaMoto({ aberto, onFechar }: { aberto: boolean; onFechar: () => void 
     <Dialog aberto={aberto} onFechar={onFechar} titulo="Cadastrar moto" largura="max-w-2xl">
       <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); criar.mutate(undefined); }}>
         <Field label="Chassi (VIN)" dica={vinOk ? '17 caracteres, sem I, O e Q' : '⚠️ VIN inválido'} className="sm:col-span-2">
-          <Input value={f.chassi} onChange={set('chassi')} maxLength={17} className={`font-mono uppercase ${vinOk ? '' : 'border-danger'}`} required />
+          <Input value={f.chassi} onChange={(e) => setF({ ...f, chassi: mascaraVin(e.target.value) })} maxLength={17} className={`font-mono uppercase ${vinOk ? '' : 'border-danger'}`} required />
         </Field>
-        <Field label="Nº do motor"><Input value={f.numeroMotor} onChange={set('numeroMotor')} required /></Field>
-        <Field label="IMEI do rastreador" dica="Sem rastreador a moto não pode ser locada"><Input value={f.imeiRastreador} onChange={set('imeiRastreador')} inputMode="numeric" /></Field>
+        <Field label="Nº do motor"><Input value={f.numeroMotor} onChange={(e) => setF({ ...f, numeroMotor: e.target.value.toUpperCase().replace(/\s/g, '') })} className="font-mono uppercase" required /></Field>
+        <Field label="IMEI do rastreador" dica="Sem rastreador a moto não pode ser locada"><Input value={f.imeiRastreador} onChange={(e) => setF({ ...f, imeiRastreador: apenasDigitos(e.target.value, 20) })} inputMode="numeric" className="font-mono" placeholder="Somente números" /></Field>
         <Field label="Marca"><Input value={f.marca} onChange={set('marca')} required /></Field>
         <Field label="Modelo"><Input value={f.modelo} onChange={set('modelo')} required /></Field>
         <Field label="Cor"><Input value={f.cor} onChange={set('cor')} required /></Field>
