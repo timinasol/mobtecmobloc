@@ -103,7 +103,7 @@ export default function Cadastro() {
           <Pressable onPress={() => setAceite(!aceite)} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start', marginVertical: 10 }} accessibilityRole="checkbox" accessibilityState={{ checked: aceite }}>
             <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: cores.azul, backgroundColor: aceite ? cores.azul : 'transparent' }} />
             <Text style={[s.sub, { flex: 1 }]}>
-              Li e aceito os <Text style={{ color: cores.azul }} onPress={() => void Linking.openURL('https://mobloc.com.br/termos')}>Termos de Uso</Text> e a <Text style={{ color: cores.azul }} onPress={() => void Linking.openURL('https://mobloc.com.br/privacidade')}>Política de Privacidade</Text> (LGPD).
+              Li e aceito os <Text style={{ color: cores.azul }} onPress={() => void Linking.openURL('https://mobtec.com.br/termos')}>Termos de Uso</Text> e a <Text style={{ color: cores.azul }} onPress={() => void Linking.openURL('https://mobtec.com.br/privacidade')}>Política de Privacidade</Text> (LGPD).
             </Text>
           </Pressable>
         </>

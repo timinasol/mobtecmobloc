@@ -41,7 +41,7 @@ jobs:
       - run: pnpm test
       - run: pnpm --filter @mobloc/api build
       - run: pnpm --filter @mobloc/admin build
-        env: { NEXT_PUBLIC_API_URL: https://api.mobloc.com.br }
+        env: { NEXT_PUBLIC_API_URL: https://apimobloc.mobtec.com.br }
       - name: Bundle do app (Android)
         run: pnpm --filter @mobloc/mobile exec expo export --platform android --output-dir /tmp/dist-android
         env: { CI: "1", EXPO_OFFLINE: "1" }
@@ -53,4 +53,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -f apps/api/Dockerfile -t mobloc-api .
-      - run: docker build -f apps/admin/Dockerfile --build-arg NEXT_PUBLIC_API_URL=https://api.mobloc.com.br -t mobloc-admin .
+      - run: docker build -f apps/admin/Dockerfile --build-arg NEXT_PUBLIC_API_URL=https://apimobloc.mobtec.com.br -t mobloc-admin .
