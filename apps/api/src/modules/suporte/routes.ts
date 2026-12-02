@@ -12,7 +12,7 @@ const SLA_FATOR: Record<string, number> = { ACIDENTE: 0.25, ROUBO_FURTO: 0.25, P
 /** Chamados de suporte técnico + chat (REST). O tempo real vai pelo Socket.IO (src/plugins/realtime.ts). */
 export const suporteRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Atendimento'];
-  const atendimento = app.requireRole(Role.ADMIN, Role.ATENDIMENTO, Role.OPERACAO);
+  const atendimento = app.requirePermission('suporte.atender');
 
   app.get('/chamados', { preHandler: atendimento, schema: { tags, summary: 'Fila de chamados (ordenada por SLA)', security, querystring: chamadoListQuerySchema } }, async (req) => {
     const { db, tenantId } = requestContext(req);

@@ -7,6 +7,11 @@ import { loadEnv } from '@/config/env';
 import { createPrismaClient } from '@/lib/prisma';
 import { EventBus } from '@/lib/events';
 import { createTrackerService } from '@/integrations/tracker';
+import { createPaymentGateway } from '@/integrations/payment';
+import { createSignatureProvider } from '@/integrations/signature';
+import { DocumentCipher } from '@/lib/crypto';
+import { IntegracoesService } from '@/modules/integracoes/service';
+import { IntegracoesRuntime } from '@/modules/integracoes/runtime';
 import { NotificationService, logTransports, realTransports } from '@/integrations/notification';
 import { BloqueioService } from '@/modules/rastreamento/bloqueio.service';
 import { TarefasAgendadas } from '@/jobs/tarefas';
@@ -19,10 +24,18 @@ async function main() {
   const events = new EventBus();
   const tracker = createTrackerService(env);
   const transports = env.NOTIFICATION_PROVIDER === 'real'
-    ? realTransports({ expoAccessToken: env.EXPO_ACCESS_TOKEN, smtpUrl: env.SMTP_URL, whatsappUrl: env.WHATSAPP_API_URL, whatsappToken: env.WHATSAPP_TOKEN, log })
+    ? realTransports({ expoAccessToken: env.EXPO_ACCESS_TOKEN, smtpUrl: env.SMTP_URL, smtpFrom: env.SMTP_FROM, whatsappUrl: env.WHATSAPP_API_URL, whatsappToken: env.WHATSAPP_TOKEN, log })
     : logTransports(log);
   const notifier = new NotificationService(prisma, transports, events, log);
-  const bloqueio = new BloqueioService(prisma, tracker, log, { blockMaxSpeedKmh: env.BLOCK_MAX_SPEED_KMH, notifier, events });
+  // Integrações por empresa (painel) com fallback no .env — igual à API.
+  const integracoes = new IntegracoesRuntime(
+    new IntegracoesService(prisma, new DocumentCipher(env.DOCUMENT_ENCRYPTION_KEY), env),
+    { tracker, payment: createPaymentGateway(env), signature: createSignatureProvider(env), transports },
+    env,
+    log,
+  );
+  notifier.usarTransportesPorEmpresa((tenantId) => integracoes.transports(tenantId));
+  const bloqueio = new BloqueioService(prisma, (tenantId) => integracoes.tracker(tenantId), log, { blockMaxSpeedKmh: env.BLOCK_MAX_SPEED_KMH, notifier, events });
   const agendador = await iniciarAgendador(env.REDIS_URL, new TarefasAgendadas({ prisma, notifier, bloqueio, events, log }), log);
   log.info('Worker de tarefas iniciado');
   const sair = async () => {

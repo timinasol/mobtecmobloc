@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apenasDigitos, isDataBrValida, mascaraCartao, mascaraCep, mascaraCnpj, mascaraCpf, mascaraData, mascaraLogin, mascaraMoeda, mascaraTelefone, mascaraUf, mascaraValidadeCartao, mascaraVin } from '../src';
+import { apenasDigitos, mascaraCpfOuCnpj, isDataBrValida, mascaraCartao, mascaraCep, mascaraCnpj, mascaraCpf, mascaraData, mascaraLogin, mascaraMoeda, mascaraTelefone, mascaraUf, mascaraValidadeCartao, mascaraVin } from '../src';
 
 describe('máscaras de digitação', () => {
   it('data: insere as barras a partir só de dígitos', () => {
@@ -48,5 +48,13 @@ describe('máscaras adicionais', () => {
     expect(apenasDigitos('12a34', 3)).toBe('123');
     expect(mascaraLogin('11090697660')).toBe('110.906.976-60');
     expect(mascaraLogin('ti@empresa.com')).toBe('ti@empresa.com');
+  });
+});
+
+describe('CPF ou CNPJ', () => {
+  it('troca de formato pelo número de dígitos', () => {
+    expect(mascaraCpfOuCnpj('11090697660')).toBe('110.906.976-60');
+    expect(mascaraCpfOuCnpj('401319010001')).toBe('40.131.901/0001');
+    expect(mascaraCpfOuCnpj('40131901000137')).toBe('40.131.901/0001-37');
   });
 });

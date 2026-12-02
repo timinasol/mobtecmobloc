@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { geofenceCreateSchema, geofenceUpdateSchema, idParamSchema, Role, ROLES_INTERNOS } from '@mobloc/shared';
+import { geofenceCreateSchema, geofenceUpdateSchema, idParamSchema } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { security } from '@/lib/route-schemas';
 import { NotFoundError } from '@/lib/errors';
@@ -12,9 +12,9 @@ const select = { id: true, nome: true, tipo: true, acao: true, geojson: true, at
 export const geofenceRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Cercas virtuais'];
   const repo = new GeofenceRepository(app.prisma);
-  const gerir = app.requireRole(Role.ADMIN, Role.OPERACAO);
+  const gerir = app.requirePermission('geofences.gerenciar');
 
-  app.get('/', { preHandler: app.requireRole(...ROLES_INTERNOS), schema: { tags, summary: 'Listar cercas (GeoJSON para o mapa)', security } }, async (req) => {
+  app.get('/', { preHandler: app.requirePermission('geofences.ver'), schema: { tags, summary: 'Listar cercas (GeoJSON para o mapa)', security } }, async (req) => {
     const { db, tenantId } = requestContext(req);
     return db.geofence.findMany({ where: { tenantId }, select, orderBy: { nome: 'asc' } });
   });
@@ -45,7 +45,7 @@ export const geofenceRoutes: FastifyPluginAsyncZod = async (app) => {
     return reply.status(204).send();
   });
 
-  app.get('/eventos', { preHandler: app.requireRole(...ROLES_INTERNOS), schema: { tags, summary: 'Eventos de entrada/saída', security, querystring: z.object({ motoId: z.string().optional(), geofenceId: z.string().optional() }) } }, async (req) => {
+  app.get('/eventos', { preHandler: app.requirePermission('geofences.ver'), schema: { tags, summary: 'Eventos de entrada/saída', security, querystring: z.object({ motoId: z.string().optional(), geofenceId: z.string().optional() }) } }, async (req) => {
     const { db, tenantId } = requestContext(req);
     return db.eventoGeofence.findMany({ where: { tenantId, ...req.query }, include: { geofence: { select: { nome: true, tipo: true } }, moto: { select: { chassi: true } } }, orderBy: { ocorridoEm: 'desc' }, take: 300 });
   });

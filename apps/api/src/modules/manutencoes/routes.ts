@@ -1,5 +1,5 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
-import { idParamSchema, manutencaoCreateSchema, manutencaoListQuerySchema, manutencaoUpdateSchema, podeTransicionarMoto, Role } from '@mobloc/shared';
+import { idParamSchema, manutencaoCreateSchema, manutencaoListQuerySchema, manutencaoUpdateSchema, podeTransicionarMoto } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { security } from '@/lib/route-schemas';
 import { buildMeta, toSkipTake } from '@/lib/pagination';
@@ -9,9 +9,9 @@ import { registrarAuditoria } from '@/modules/audit/audit.service';
 /** Ordens de serviço. Abrir leva a moto para MANUTENCAO; concluir devolve ao status anterior possível. */
 export const manutencaoRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Manutenção'];
-  const gerir = app.requireRole(Role.ADMIN, Role.OPERACAO);
+  const gerir = app.requirePermission('manutencoes.gerenciar');
 
-  app.get('/', { preHandler: app.requireRole(Role.ADMIN, Role.OPERACAO, Role.FINANCEIRO), schema: { tags, summary: 'Ordens de serviço', security, querystring: manutencaoListQuerySchema } }, async (req) => {
+  app.get('/', { preHandler: app.requirePermission('manutencoes.ver'), schema: { tags, summary: 'Ordens de serviço', security, querystring: manutencaoListQuerySchema } }, async (req) => {
     const { db, tenantId } = requestContext(req);
     const where = { tenantId, ...(req.query.status ? { status: req.query.status } : {}), ...(req.query.motoId ? { motoId: req.query.motoId } : {}) };
     const [data, total] = await Promise.all([

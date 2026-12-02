@@ -95,3 +95,8 @@ export function mascaraUf(v: string): string {
 export function mascaraLogin(v: string): string {
   return /^[\d.\-\s]+$/.test(v) ? mascaraCpf(v) : v;
 }
+
+/** Campo único de CPF ou CNPJ: até 11 dígitos formata como CPF, acima disso como CNPJ. */
+export function mascaraCpfOuCnpj(v: string): string {
+  return digitos(v, 14).length <= 11 ? mascaraCpf(v) : mascaraCnpj(v);
+}

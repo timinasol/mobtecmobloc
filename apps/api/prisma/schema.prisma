@@ -230,6 +230,8 @@ model Tenant {
   slug          String   @unique
   /// { toleranciaHoras, reservaHoras, bateriaMinima, rastreadorOnlineHoras, regua... }
   configuracoes Json     @default("{}")
+  /// Permissões por perfil editadas pela empresa: { OPERACAO: ["motos.ver", ...] }. Perfil ausente = padrão do sistema.
+  permissoes    Json     @default("{}")
   ativo         Boolean  @default(true)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -260,6 +262,7 @@ model Tenant {
   notificacoes       Notificacao[]
   pontos             PontoRetirada[]
   eventosGateway     EventoGateway[]
+  integracoes        Integracao[]
 
   @@map("tenants")
 }
@@ -307,14 +310,20 @@ model User {
 model Moto {
   id                     String                                @id @default(cuid())
   tenantId               String
+  /// Nome do device (igual ao campo "Nome" do Traccar)
+  nome                   String
   /// Número do chassi (VIN, 17 caracteres) — identificador principal (não há placa)
   chassi                 String
-  numeroMotor            String
-  modelo                 String
-  marca                  String
-  cor                    String
+  /// CPF/CNPJ do pagador, só dígitos (campo do Traccar; obrigatório no cadastro pelo Mobloc)
+  cpfCnpjPagador         String?
+  /// Nº da nota fiscal (campo do Traccar)
+  numeroNota             String?
+  numeroMotor            String?
+  modelo                 String                                @default("")
+  marca                  String                                @default("Mobloc")
+  cor                    String                                @default("")
   ano                    Int
-  /// IMEI do rastreador — único globalmente (o webhook localiza a moto por ele)
+  /// Identificador do rastreador = uniqueId no Traccar (IMEI, serial...) — único globalmente (o webhook localiza a moto por ele)
   imeiRastreador         String?                               @unique
   /// ID do device no Traccar
   trackerDeviceId        Int?
@@ -1016,4 +1025,27 @@ model Notificacao {
   @@unique([tenantId, chaveDedupe])
   @@index([userId, criadaEm])
   @@map("notificacoes")
+}
+
+/// Integração configurada pelo ADMIN da empresa (Configurações → Integrações).
+/// `config` guarda só campos não sensíveis; `segredos` é JSON cifrado com AES-256-GCM (DOCUMENT_ENCRYPTION_KEY).
+model Integracao {
+  id                  String    @id @default(cuid())
+  tenantId            String
+  /// Id do catálogo em packages/shared/src/integracoes.ts (traccar, pagarme, omie...)
+  provedor            String
+  ativo               Boolean   @default(true)
+  config              Json      @default("{}")
+  segredos            Bytes?
+  ultimoTesteEm       DateTime?
+  ultimoTesteOk       Boolean?
+  ultimoTesteMensagem String?
+  atualizadoPorId     String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, provedor])
+  @@map("integracoes")
 }

@@ -74,6 +74,7 @@ export const envSchema = z
     NOTIFICATION_PROVIDER: z.enum(['log', 'real']).default('log'),
     EXPO_ACCESS_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
     SMTP_URL: z.preprocess(emptyToUndefined, z.string().optional()),
+    SMTP_FROM: z.preprocess(emptyToUndefined, z.string().optional()),
     EMAIL_FROM: z.string().default('Mobloc <nao-responda@mobloc.com.br>'),
     WHATSAPP_API_URL: z.preprocess(emptyToUndefined, z.string().url().optional()),
     WHATSAPP_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
