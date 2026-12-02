@@ -37,7 +37,7 @@ case "${1:-}" in
   backup)
     mkdir -p backups; ts=$(date +%Y%m%d-%H%M%S)
     dc exec -T postgres pg_dump -U mobloc -d mobloc -Fc > "backups/db-$ts.dump"
-    dc run --rm --no-deps -v "$PWD/backups:/backups" --entrypoint sh api -c "tar czf /backups/arquivos-$ts.tgz -C /data storage"
+    dc run --rm --no-deps -u 0 -v "$PWD/backups:/backups" --entrypoint sh api -c "tar czf /backups/arquivos-$ts.tgz -C /data storage"
     find backups -type f -mtime +14 -delete
     echo "Backup em backups/ (db-$ts.dump, arquivos-$ts.tgz)" ;;
   *) sed -n '2,8p' "$0"; exit 1 ;;
