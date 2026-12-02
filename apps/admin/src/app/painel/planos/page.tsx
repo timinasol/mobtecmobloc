@@ -8,6 +8,7 @@ import { Tabela } from '@/components/ui/table';
 import { Badge } from '@/components/ui/primitives';
 import { patch, post, useAcao, useGet } from '@/hooks/use-api';
 import { brl, reaisParaCentavos } from '@/lib/utils';
+import { mascaraMoeda } from '@mobloc/shared';
 
 interface Plano { id: string; nome: string; tipo: string; duracaoDias: number; valorCentavos: number; caucaoCentavos: number; franquiaKm: number | null; ativo: boolean }
 const DIAS: Record<string, number> = { DIARIO: 1, SEMANAL: 7, QUINZENAL: 15, MENSAL: 30, PERSONALIZADO: 10 };
@@ -42,8 +43,8 @@ function PlanoDialog({ plano, onFechar }: { plano: Plano | null; onFechar: () =>
         <Field label="Nome" className="sm:col-span-2"><Input value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} /></Field>
         <Field label="Tipo"><Select value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value, duracaoDias: String(DIAS[e.target.value]) })}>{Object.keys(DIAS).map((t) => <option key={t}>{t}</option>)}</Select></Field>
         <Field label="Duração (dias)"><Input type="number" value={f.duracaoDias} onChange={(e) => setF({ ...f, duracaoDias: e.target.value })} /></Field>
-        <Field label="Valor (R$)"><Input value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value })} placeholder="249,00" /></Field>
-        <Field label="Caução (R$)"><Input value={f.caucao} onChange={(e) => setF({ ...f, caucao: e.target.value })} /></Field>
+        <Field label="Valor (R$)"><Input value={f.valor} onChange={(e) => setF({ ...f, valor: mascaraMoeda(e.target.value) })} placeholder="249,00" inputMode="numeric" /></Field>
+        <Field label="Caução (R$)"><Input value={f.caucao} onChange={(e) => setF({ ...f, caucao: mascaraMoeda(e.target.value) })} placeholder="0,00" inputMode="numeric" /></Field>
         <Field label="Franquia (km, vazio = livre)"><Input type="number" value={f.franquiaKm} onChange={(e) => setF({ ...f, franquiaKm: e.target.value })} /></Field>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.ativo} onChange={(e) => setF({ ...f, ativo: e.target.checked })} /> Ativo</label>
       </div>

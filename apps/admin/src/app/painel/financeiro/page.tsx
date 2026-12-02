@@ -11,6 +11,7 @@ import { post, useAcao, useGet } from '@/hooks/use-api';
 import { baixar } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { brl, data, dataHora, reaisParaCentavos } from '@/lib/utils';
+import { mascaraMoeda } from '@mobloc/shared';
 
 interface Pag { id: string; tipo: string; status: string; metodo: string; valorCentavos: number; vencimento: string; pagoEm: string | null; descricao: string | null; locacao: { id: string; cliente: { id: string; nome: string }; moto: { chassi: string } } | null }
 interface Lista { data: Pag[]; meta: { page: number; pageSize: number; total: number; totalPages: number }; totais: Record<string, number> }
@@ -73,7 +74,7 @@ function BaixaDialog({ pag, onFechar }: { pag: Pag | null; onFechar: () => void 
     <Dialog aberto={!!pag} onFechar={onFechar} titulo={`Baixa manual · ${brl(pag?.valorCentavos)}`}>
       <div className="grid gap-3">
         <Field label="Método"><Select value={f.metodo} onChange={(e) => setF({ ...f, metodo: e.target.value })}>{['DINHEIRO', 'PIX', 'CARTAO', 'BOLETO'].map((m) => <option key={m}>{m}</option>)}</Select></Field>
-        <Field label="Valor recebido (opcional)"><Input placeholder="0,00" value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value })} /></Field>
+        <Field label="Valor recebido (opcional)"><Input placeholder="0,00" value={f.valor} onChange={(e) => setF({ ...f, valor: mascaraMoeda(e.target.value) })} inputMode="numeric" /></Field>
         <Field label="Observação (auditada)"><Textarea value={f.observacao} onChange={(e) => setF({ ...f, observacao: e.target.value })} /></Field>
       </div>
       <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={onFechar}>Cancelar</Button><Button disabled={f.observacao.length < 3} loading={acao.isPending} onClick={() => acao.mutate(undefined)}>Confirmar baixa</Button></div>

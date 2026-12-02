@@ -1,6 +1,7 @@
 import { Image, Text, View } from 'react-native';
 import { Link, router } from 'expo-router';
 import { useState } from 'react';
+import { mascaraLogin } from '@mobloc/shared';
 import { Botao, Campo, Tela, s } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { cores } from '@/lib/theme';
@@ -18,7 +19,7 @@ export default function Login() {
         <Image source={logo} style={{ width: 220, height: 50 }} resizeMode="contain" accessibilityLabel="Mobloc" />
         <Text style={[s.sub, { marginTop: 10 }]}>Sua moto elétrica, sem burocracia</Text>
       </View>
-      <Campo rotulo="CPF ou e-mail" value={login} onChangeText={setLogin} autoCapitalize="none" keyboardType="email-address" autoComplete="username" />
+      <Campo rotulo="CPF ou e-mail" value={login} onChangeText={(v) => setLogin(mascaraLogin(v))} autoCapitalize="none" keyboardType="email-address" autoComplete="username" />
       <Campo rotulo="Senha" value={senha} onChangeText={setSenha} secureTextEntry autoComplete="password" />
       {!!erro && <Text style={{ color: cores.vermelho, marginBottom: 8 }}>{erro}</Text>}
       <Botao

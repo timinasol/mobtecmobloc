@@ -1,7 +1,7 @@
 'use client';
 import { useRef, useState, type FocusEvent, type FormEvent } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { isCpfOuCnpjValido, isVinValido, type MotoResponse } from '@mobloc/shared';
+import { isCpfOuCnpjValido, isVinValido, mascaraCpfOuCnpj, mascaraVin, type MotoResponse } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select } from '@/components/ui/primitives';
 import { patch, post, useAcao } from '@/hooks/use-api';
@@ -30,13 +30,20 @@ const REGRAS: Partial<Record<Chave, (v: string) => string | undefined>> = {
   ano: (v) => (!v || (Number(v) >= 2000 && Number(v) <= 2100) ? undefined : 'Use um ano entre 2000 e 2100'),
   numeroMotor: (v) => (!v.trim() || v.trim().length >= 3 ? undefined : 'Use pelo menos 3 caracteres'),
 };
+/** Máscaras de digitação por campo (o backend normaliza de novo). */
+const MASCARAS: Partial<Record<Chave, (v: string) => string>> = {
+  cpfCnpjPagador: mascaraCpfOuCnpj,
+  chassi: mascaraVin,
+  numeroMotor: (v) => v.toUpperCase().replace(/\s/g, ''),
+};
+
 const ORDEM: Chave[] = ['nome', 'imeiRastreador', 'cpfCnpjPagador', 'chassi', 'numeroMotor', 'ano'];
 
 function inicial(m?: MotoResponse): Campos {
   return {
     nome: m?.nome ?? '',
     imeiRastreador: m?.imeiRastreador ?? '',
-    cpfCnpjPagador: m?.cpfCnpjPagador ?? '',
+    cpfCnpjPagador: mascaraCpfOuCnpj(m?.cpfCnpjPagador ?? ''),
     numeroNota: m?.numeroNota ?? '',
     chassi: m?.chassi ?? '',
     numeroMotor: m?.numeroMotor ?? '',
@@ -92,7 +99,7 @@ export function MotoForm({ moto, onFechar }: { moto?: MotoResponse; onFechar: ()
     'aria-invalid': erros[k] ? true : undefined,
     className: cn(erros[k] && 'border-danger'),
     onChange: (e: { target: { value: string } }) => {
-      setF((a) => ({ ...a, [k]: e.target.value }));
+      setF((a) => ({ ...a, [k]: (MASCARAS[k] ?? ((v: string) => v))(e.target.value) }));
       if (erros[k]) setErros((a) => ({ ...a, [k]: undefined }));
     },
     onFocus: () => {
@@ -133,7 +140,7 @@ export function MotoForm({ moto, onFechar }: { moto?: MotoResponse; onFechar: ()
         <Field label="Identificador" obrigatorio erro={erros.imeiRastreador} dica="IMEI, número de série ou outro ID. Precisa ser único, igual ao do device no Traccar.">
           <Input {...props('imeiRastreador')} required autoComplete="off" spellCheck={false} className={cn('font-mono', erros.imeiRastreador && 'border-danger')} />
         </Field>
-        <Field label="CPF/CNPJ do pagador" obrigatorio erro={erros.cpfCnpjPagador} dica="Só números (11 ou 14 dígitos). Usado para consultar os boletos de clientes.">
+        <Field label="CPF/CNPJ do pagador" obrigatorio erro={erros.cpfCnpjPagador} dica="CPF (11 dígitos) ou CNPJ (14 dígitos); a pontuação entra sozinha. Usado para consultar os boletos de clientes.">
           <Input {...props('cpfCnpjPagador')} required inputMode="numeric" autoComplete="off" maxLength={18} />
         </Field>
         <Field label="Nº Nota">
@@ -157,7 +164,7 @@ export function MotoForm({ moto, onFechar }: { moto?: MotoResponse; onFechar: ()
           <ChevronDown className={cn('h-4 w-4 transition-transform duration-200 motion-reduce:transition-none', extraAberto && 'rotate-180')} aria-hidden />
         </button>
         <div id="moto-extra" hidden={!extraAberto} className="grid gap-4 border-t border-border p-4 sm:grid-cols-2">
-          <Field label="Nº do motor" erro={erros.numeroMotor}><Input {...props('numeroMotor')} autoComplete="off" /></Field>
+          <Field label="Nº do motor" erro={erros.numeroMotor}><Input {...props('numeroMotor')} autoComplete="off" className={cn('font-mono uppercase', erros.numeroMotor && 'border-danger')} /></Field>
           <Field label="Marca"><Input {...props('marca')} /></Field>
           <Field label="Modelo"><Input {...props('modelo')} /></Field>
           <Field label="Cor"><Input {...props('cor')} /></Field>
