@@ -6,7 +6,10 @@ export function toMotoResponse(m: Moto): MotoResponse {
   return {
     id: m.id,
     tenantId: m.tenantId,
+    nome: m.nome,
     chassi: m.chassi,
+    cpfCnpjPagador: m.cpfCnpjPagador,
+    numeroNota: m.numeroNota,
     numeroMotor: m.numeroMotor,
     modelo: m.modelo,
     marca: m.marca,

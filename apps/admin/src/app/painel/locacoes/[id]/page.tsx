@@ -16,7 +16,7 @@ import { brl, data, dataHora } from '@/lib/utils';
 
 export default function LocacaoDetalhe({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { pode } = useAuth();
+  const { tem } = useAuth();
   const { data: l } = useGet<LocacaoResponse>(`/locacoes/${id}`);
   const [cancelar, setCancelar] = useState(false);
   const [trocar, setTrocar] = useState(false);
@@ -36,12 +36,12 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
       <PageHeader
         titulo={`Locação · ${l.cliente?.nome ?? ''}`}
         descricao={`${l.moto?.modelo} · ${l.moto?.chassi}`}
-        acoes={pode('ADMIN', 'OPERACAO', 'ATENDIMENTO') && (
+        acoes={(
           <>
-            {(l.status === 'ATIVA' || l.status === 'VENCIDA') && <Button variant="secondary" loading={renovar.isPending} onClick={() => renovar.mutate(undefined)}>Renovar</Button>}
-            {(l.status === 'ATIVA' || l.status === 'VENCIDA') && <Button variant="outline" onClick={() => setTrocar(true)}>Trocar moto</Button>}
-            {(l.status === 'ATIVA' || l.status === 'VENCIDA' || l.status === 'PENDENTE_VISTORIA') && <Link href={`/painel/vistorias/nova?locacao=${id}`}><Button variant="outline">Registrar vistoria</Button></Link>}
-            {(l.status === 'PENDENTE_ASSINATURA' || l.status === 'PENDENTE_VISTORIA') && <Button variant="danger" onClick={() => setCancelar(true)}>Cancelar</Button>}
+            {tem('locacoes.operar') && (l.status === 'ATIVA' || l.status === 'VENCIDA') && <Button variant="secondary" loading={renovar.isPending} onClick={() => renovar.mutate(undefined)}>Renovar</Button>}
+            {tem('locacoes.trocar_moto') && (l.status === 'ATIVA' || l.status === 'VENCIDA') && <Button variant="outline" onClick={() => setTrocar(true)}>Trocar moto</Button>}
+            {tem('vistorias.realizar') && (l.status === 'ATIVA' || l.status === 'VENCIDA' || l.status === 'PENDENTE_VISTORIA') && <Link href={`/painel/vistorias/nova?locacao=${id}`}><Button variant="outline">Registrar vistoria</Button></Link>}
+            {tem('locacoes.operar') && (l.status === 'PENDENTE_ASSINATURA' || l.status === 'PENDENTE_VISTORIA') && <Button variant="danger" onClick={() => setCancelar(true)}>Cancelar</Button>}
           </>
         )}
       />
@@ -100,7 +100,7 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
         { titulo: 'Método', render: (p) => p.metodo },
         { titulo: 'Status', render: (p) => <Status valor={p.status} /> },
         { titulo: 'Pago em', render: (p) => dataHora(p.pagoEm) },
-        { titulo: '', render: (p) => (p.status === 'PENDENTE' || p.status === 'ATRASADO') && pode('ADMIN', 'FINANCEIRO', 'ATENDIMENTO') ? <Button size="sm" variant="outline" onClick={() => setCobrar(p.id)}>Cobrar</Button> : null },
+        { titulo: '', render: (p) => (p.status === 'PENDENTE' || p.status === 'ATRASADO') && tem('pagamentos.cobrar') ? <Button size="sm" variant="outline" onClick={() => setCobrar(p.id)}>Cobrar</Button> : null },
       ]} />
       <CancelarDialog id={id} aberto={cancelar} onFechar={() => setCancelar(false)} />
       <TrocarMotoDialog id={id} aberto={trocar} onFechar={() => setTrocar(false)} />

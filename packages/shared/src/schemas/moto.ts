@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isCpfOuCnpjValido } from '../cpf';
 import { StatusMoto } from '../enums';
 import { normalizarVin, validarVin } from '../vin';
 import { paginacaoQuerySchema, paginado } from './common';
@@ -10,22 +11,38 @@ export const vinSchema = z
   .transform(normalizarVin)
   .refine((v) => validarVin(v).valido, { message: MENSAGEM_VIN });
 
-/** IMEI: 15 dígitos (alguns rastreadores usam IDs de 10–20 dígitos). */
+/**
+ * Identificador do rastreador = `uniqueId` do device no Traccar: IMEI, número de série ou outro ID.
+ * Precisa ser único (o webhook localiza a moto por ele).
+ */
 export const imeiSchema = z
   .string()
   .trim()
-  .regex(/^\d{10,20}$/, 'IMEI deve conter de 10 a 20 dígitos');
+  .regex(/^[A-Za-z0-9._:-]{4,40}$/, 'Identificador inválido: use de 4 a 40 letras, números, ponto, hífen ou dois-pontos');
+
+/** CPF ou CNPJ do pagador (Traccar: "Só números, 11 ou 14 dígitos"). Guardado só com dígitos. */
+export const cpfCnpjSchema = z
+  .string()
+  .transform((s) => s.replace(/\D/g, ''))
+  .refine(isCpfOuCnpjValido, { message: 'CPF ou CNPJ inválido (11 ou 14 dígitos)' });
 
 export const statusMotoSchema = z.nativeEnum(StatusMoto);
 
+/**
+ * Cadastro espelha o formulário "Necessário" do Traccar:
+ * Nome*, Identificador*, CPF/CNPJ do pagador*, Nº Nota, Chassi*. O resto é opcional ("Extra").
+ */
 export const motoCreateSchema = z.object({
+  nome: z.string().trim().min(1, 'Informe o nome').max(80),
+  imeiRastreador: imeiSchema,
+  cpfCnpjPagador: cpfCnpjSchema,
+  numeroNota: z.string().trim().max(40).optional(),
   chassi: vinSchema,
-  numeroMotor: z.string().trim().min(3).max(40).transform((s) => s.toUpperCase()),
-  modelo: z.string().trim().min(1).max(80),
-  marca: z.string().trim().min(1).max(80),
-  cor: z.string().trim().min(1).max(40),
-  ano: z.number().int().min(2000).max(2100),
-  imeiRastreador: imeiSchema.optional(),
+  numeroMotor: z.string().trim().min(3).max(40).transform((s) => s.toUpperCase()).optional(),
+  modelo: z.string().trim().max(80).optional(),
+  marca: z.string().trim().max(80).optional(),
+  cor: z.string().trim().max(40).optional(),
+  ano: z.number().int().min(2000).max(2100).optional(),
   hodometroKm: z.number().nonnegative().default(0),
   autonomiaKm: z.number().int().positive().optional(),
   potenciaW: z.number().int().positive().optional(),
@@ -40,7 +57,7 @@ export type MotoCreateInput = z.infer<typeof motoCreateSchema>;
 export const motoUpdateSchema = motoCreateSchema
   .omit({ chassi: true })
   .partial()
-  .extend({ imeiRastreador: imeiSchema.nullable().optional() })
+  .extend({ numeroMotor: z.string().trim().min(3).max(40).transform((s) => s.toUpperCase()).nullable().optional() })
   .refine((o) => Object.keys(o).length > 0, { message: 'Informe ao menos um campo' });
 export type MotoUpdateInput = z.infer<typeof motoUpdateSchema>;
 
@@ -54,7 +71,7 @@ export const motoListQuerySchema = paginacaoQuerySchema.extend({
   status: statusMotoSchema.optional(),
   modelo: z.string().trim().optional(),
   cor: z.string().trim().optional(),
-  /** Busca parcial por chassi ou IMEI. */
+  /** Busca parcial por nome, chassi, identificador, motor ou CPF/CNPJ. */
   busca: z.string().trim().optional(),
   pontoRetiradaId: z.string().optional(),
 });
@@ -69,8 +86,11 @@ export type MotoBloqueioInput = z.infer<typeof motoBloqueioSchema>;
 export const motoResponseSchema = z.object({
   id: z.string(),
   tenantId: z.string(),
+  nome: z.string(),
   chassi: z.string(),
-  numeroMotor: z.string(),
+  cpfCnpjPagador: z.string().nullable(),
+  numeroNota: z.string().nullable(),
+  numeroMotor: z.string().nullable(),
   modelo: z.string(),
   marca: z.string(),
   cor: z.string(),

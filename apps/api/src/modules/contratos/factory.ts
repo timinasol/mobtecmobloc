@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { ContratoService } from './service';
 
-/** ContratoService com o provedor de assinatura configurado (Clicksign) ou assinatura interna. */
+/** ContratoService com o provedor de assinatura da empresa (painel → Integrações, ou .env) ou assinatura interna. */
 export function criarContratoService(app: FastifyInstance) {
   return new ContratoService(app.prisma, app.storage, {
     provider: app.signature,
@@ -9,5 +9,6 @@ export function criarContratoService(app: FastifyInstance) {
     prazoDias: app.env.CLICKSIGN_PRAZO_DIAS,
     notifier: app.notifier,
     log: app.log,
+    porEmpresa: (tenantId) => app.integracoes.assinatura(tenantId),
   });
 }

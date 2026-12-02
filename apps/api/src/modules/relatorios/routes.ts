@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { FastifyReply } from 'fastify';
-import { periodoQuerySchema, Role } from '@mobloc/shared';
+import { periodoQuerySchema } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { security } from '@/lib/route-schemas';
 
@@ -23,7 +23,7 @@ const reais = (c: number | null | undefined) => ((c ?? 0) / 100).toFixed(2);
 /** Relatórios gerenciais (JSON ou CSV, compatível com Excel). */
 export const relatorioRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Relatórios'];
-  const pre = app.requireRole(Role.ADMIN, Role.FINANCEIRO, Role.OPERACAO);
+  const pre = app.requirePermission('relatorios.ver');
 
   app.get('/receita', { preHandler: pre, schema: { tags, summary: 'Receita por modelo e plano', security, querystring: periodoQuerySchema } }, async (req, reply) => {
     const { db, tenantId } = requestContext(req);

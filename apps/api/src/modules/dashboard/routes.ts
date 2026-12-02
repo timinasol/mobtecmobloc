@@ -1,11 +1,11 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
-import { ROLES_INTERNOS } from '@mobloc/shared';
+
 import { requestContext } from '@/lib/request-context';
 import { security } from '@/lib/route-schemas';
 
 /** KPIs do painel. */
 export const dashboardRoutes: FastifyPluginAsyncZod = async (app) => {
-  app.get('/kpis', { preHandler: app.requireRole(...ROLES_INTERNOS), schema: { tags: ['Dashboard'], summary: 'KPIs: frota, ocupação, receita, inadimplência, vencimentos, alertas', security } }, async (req) => {
+  app.get('/kpis', { preHandler: app.requirePermission('dashboard.ver'), schema: { tags: ['Dashboard'], summary: 'KPIs: frota, ocupação, receita, inadimplência, vencimentos, alertas', security } }, async (req) => {
     const { db, tenantId } = requestContext(req);
     const agora = new Date();
     const inicioMes = new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth(), 1));

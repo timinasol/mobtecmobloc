@@ -28,9 +28,11 @@ export class MotoRepository {
       ...(q.busca
         ? {
             OR: [
+              { nome: { contains: q.busca, mode: 'insensitive' } },
               { chassi: { contains: q.busca.toUpperCase() } },
               { imeiRastreador: { contains: q.busca } },
               { numeroMotor: { contains: q.busca.toUpperCase() } },
+              ...(q.busca.replace(/\D/g, '') ? [{ cpfCnpjPagador: { contains: q.busca.replace(/\D/g, '') } }] : []),
             ],
           }
         : {}),

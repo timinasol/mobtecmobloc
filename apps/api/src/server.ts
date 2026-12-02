@@ -19,11 +19,11 @@ async function main() {
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
 
   await app.listen({ host: env.HOST, port: env.PORT });
-  app.log.info(`📘 Swagger em http://localhost:${env.PORT}/docs  •  rastreador: ${app.tracker.provider}  •  pagamentos: ${app.payment.provider}`);
+  app.log.info(`📘 Swagger em http://localhost:${env.PORT}/docs  •  rastreador: ${app.tracker.provider}  •  pagamentos: ${app.payment.provider} (padrão; cada empresa pode configurar o seu em Integrações)`);
 
   // Jobs só depois de a API estar no ar: Redis fora não pode impedir a API de subir.
   if (env.JOBS_IN_PROCESS) {
-    const bloqueio = new BloqueioService(app.prisma, app.tracker, app.log, { blockMaxSpeedKmh: env.BLOCK_MAX_SPEED_KMH, notifier: app.notifier, events: app.events });
+    const bloqueio = new BloqueioService(app.prisma, (tenantId) => app.integracoes.tracker(tenantId), app.log, { blockMaxSpeedKmh: env.BLOCK_MAX_SPEED_KMH, notifier: app.notifier, events: app.events });
     const tarefas = new TarefasAgendadas({ prisma: app.prisma, notifier: app.notifier, bloqueio, events: app.events, log: app.log });
     try {
       const ag = await iniciarAgendador(env.REDIS_URL, tarefas, app.log);

@@ -32,10 +32,14 @@ export const webhookAssinaturaRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req) => {
-      if (!app.signature) return { resultado: 'ASSINATURA_INTERNA' };
       const raw = (req as unknown as { rawBody?: string }).rawBody ?? '';
-      if (!app.signature.validarWebhook(raw, req.headers)) throw new UnauthorizedError('Webhook não autenticado', 'INVALID_WEBHOOK_HMAC');
-      const evento = app.signature.normalizarWebhook(req.body, raw);
+      // Confere o HMAC com o segredo do .env ou de qualquer empresa com Clicksign configurada no painel.
+      const provider = await app.integracoes.assinaturaDoWebhook(raw, req.headers);
+      if (!provider) {
+        if (!app.signature && !(await app.integracoes.service.ativasDeTodos('clicksign')).length) return { resultado: 'ASSINATURA_INTERNA' };
+        throw new UnauthorizedError('Webhook não autenticado', 'INVALID_WEBHOOK_HMAC');
+      }
+      const evento = provider.normalizarWebhook(req.body, raw);
       if (!evento) return { resultado: 'IGNORADO' };
       return { resultado: await service.processarWebhook(evento) };
     },

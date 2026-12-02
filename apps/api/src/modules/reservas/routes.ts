@@ -1,7 +1,7 @@
 import { criarContratoService } from '@/modules/contratos/factory';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { idParamSchema, rastreadorOnline, lerConfiguracoesTenant, reservaCreateSchema, Role, ROLES_INTERNOS } from '@mobloc/shared';
+import { idParamSchema, rastreadorOnline, lerConfiguracoesTenant, reservaCreateSchema, Role } from '@mobloc/shared';
 import { requestContext, type RequestContext } from '@/lib/request-context';
 import { security } from '@/lib/route-schemas';
 import { BusinessRuleError, ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
@@ -44,9 +44,9 @@ async function criarReserva(ctx: RequestContext, input: { motoId: string; planoI
 export const reservaRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Reservas'];
   const contratos = criarContratoService(app);
-  const operar = app.requireRole(Role.ADMIN, Role.OPERACAO, Role.ATENDIMENTO);
+  const operar = app.requirePermission('reservas.operar');
 
-  app.get('/', { preHandler: app.requireRole(...ROLES_INTERNOS), schema: { tags, summary: 'Fila de reservas', security, querystring: z.object({ status: z.enum(['AGUARDANDO_PAGAMENTO', 'CONFIRMADA', 'CONVERTIDA', 'EXPIRADA', 'CANCELADA']).optional() }) } }, async (req) => {
+  app.get('/', { preHandler: app.requirePermission('reservas.ver'), schema: { tags, summary: 'Fila de reservas', security, querystring: z.object({ status: z.enum(['AGUARDANDO_PAGAMENTO', 'CONFIRMADA', 'CONVERTIDA', 'EXPIRADA', 'CANCELADA']).optional() }) } }, async (req) => {
     const { db, tenantId } = requestContext(req);
     return db.reserva.findMany({
       where: { tenantId, ...(req.query.status ? { status: req.query.status } : {}) },

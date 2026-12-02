@@ -6,6 +6,24 @@ Nada no código precisa mudar se a sua instância seguir a API pública document
 
 > 🔐 Nunca coloque chaves no código nem no Git. Use o `.env` (dev) e o cofre de segredos do servidor (produção).
 
+## 0. Pelo painel — Configurações → Integrações (ADMIN)
+
+O ADMIN de cada empresa pode cadastrar as credenciais no painel, sem mexer no servidor. Os segredos ficam
+cifrados (AES-256-GCM com `DOCUMENT_ENCRYPTION_KEY`) na tabela `integracoes` e nunca voltam para o navegador
+(só "salvo, termina em 1234"). Toda alteração vai para a auditoria (`INTEGRACAO_SALVA` / `INTEGRACAO_REMOVIDA`), sem os segredos.
+
+| Integração | No painel | Teste de conexão (só leitura) |
+|---|---|---|
+| Traccar | ✅ passa a valer para a empresa no lugar do `.env` | `GET /api/devices?uniqueId=` |
+| Pagar.me | ✅ idem (cobranças, cartões, webhook com o Basic Auth da empresa, chave pública do app) | `GET /charges/{id}` inexistente → 404 = chave aceita |
+| Clicksign | ✅ idem (ambiente produção/sandbox, canal do link, prazo) | leitura de documento inexistente → 404 (`TODO(clicksign)`) |
+| WhatsApp / E-mail (SMTP) | ✅ idem para as notificações da empresa | e-mail: login SMTP (`verify`) |
+| Omie | 🔑 só credenciais por enquanto | `ListarEmpresas` em `https://app.omie.com.br/api/v1/geral/empresas/` |
+| Stone, Banco (boleto/PIX), ERP Genesis | 🔑 só credenciais por enquanto (`TODO(integracao)`) | — |
+
+Sem configuração ativa no painel, vale o `.env` do servidor. Mudanças valem em até 30 s (cache por empresa).
+Trocar a `DOCUMENT_ENCRYPTION_KEY` invalida os segredos salvos: será preciso cadastrá-los de novo.
+
 ---
 
 ## 1. Rastreamento — Traccar
@@ -152,8 +170,8 @@ Use os cartões de teste da Pagar.me; para PIX em sandbox, simule o pagamento pe
 | Canal | Status | Configuração |
 |---|---|---|
 | Push (Expo) | ✅ pronto | `NOTIFICATION_PROVIDER=real`, opcional `EXPO_ACCESS_TOKEN`; no app, `eas init` preenche `extra.eas.projectId` (`TODO(push)`) |
-| E-mail | 🔌 ponto de extensão | `SMTP_URL` + implementar `email()` em `notification.service.ts` (`TODO(notificacao)`) |
-| WhatsApp | 🔌 ponto de extensão | `WHATSAPP_API_URL` / `WHATSAPP_TOKEN` + ajustar o payload do provedor (`TODO(notificacao)`) |
+| E-mail | ✅ pronto (nodemailer) | `SMTP_URL` (`smtps://usuario:senha@servidor:465`) + `SMTP_FROM`, ou pelo painel |
+| WhatsApp | 🔌 ponto de extensão | `WHATSAPP_API_URL` / `WHATSAPP_TOKEN` (ou pelo painel) + ajustar o payload do provedor (`TODO(notificacao)`) |
 
 Sem `real`, as notificações ficam registradas no banco (histórico no app) e no log.
 

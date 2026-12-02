@@ -20,7 +20,7 @@ const planoSchema = z.object({
 export const planoRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Planos'];
   const ler = app.requireRole(...ROLES_INTERNOS, Role.CLIENTE);
-  const gerir = app.requireRole(Role.ADMIN, Role.FINANCEIRO);
+  const gerir = app.requirePermission('planos.gerenciar');
 
   app.get('/', { preHandler: ler, schema: { tags, summary: 'Listar planos (cliente vê só os ativos)', security, querystring: z.object({ incluirInativos: z.coerce.boolean().default(false) }), response: { 200: z.array(planoSchema), ...erros } } }, async (req) => {
     const { db, tenantId, role } = requestContext(req);

@@ -1,6 +1,7 @@
 'use client';
 import { use, useState } from 'react';
-import { Lock, LockOpen, RefreshCw } from 'lucide-react';
+import { Lock, LockOpen, Pencil, RefreshCw } from 'lucide-react';
+import { MotoForm } from '@/components/moto-form';
 import { transicoesPermitidas, type MotoResponse, type StatusMoto } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -17,7 +18,7 @@ interface Comando { id: string; tipo: string; origem: string; status: string; mo
 
 export default function MotoDetalhe({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { pode } = useAuth();
+  const { tem } = useAuth();
   const { data: m } = useGet<MotoResponse>(`/motos/${id}`);
   const tel = useGet<Telemetria>(`/motos/${id}/telemetria`);
   const { data: comandos } = useGet<Comando[]>('/rastreamento/comandos', { motoId: id });
@@ -25,18 +26,20 @@ export default function MotoDetalhe({ params }: { params: Promise<{ id: string }
   const { data: manut } = useGet<{ data: Array<{ id: string; tipo: string; status: string; descricao: string; abertaEm: string; custoCentavos: number }> }>('/manutencoes', { motoId: id });
   const [bloqueio, setBloqueio] = useState<null | boolean>(null);
   const [mudarStatus, setMudarStatus] = useState(false);
+  const [editar, setEditar] = useState(false);
 
   if (!m) return null;
   const t = tel.data;
   return (
     <>
       <PageHeader
-        titulo={`${m.marca} ${m.modelo}`}
+        titulo={m.nome}
         descricao={`Chassi ${m.chassi}`}
         acoes={
           <>
-            {pode('ADMIN', 'OPERACAO') && <Button variant="outline" onClick={() => setMudarStatus(true)}>Alterar status</Button>}
-            {pode('ADMIN', 'OPERACAO', 'FINANCEIRO') && (m.bloqueada
+            {tem('motos.gerenciar') && <Button variant="outline" onClick={() => setEditar(true)}><Pencil className="h-4 w-4" /> Editar</Button>}
+            {tem('motos.gerenciar') && <Button variant="outline" onClick={() => setMudarStatus(true)}>Alterar status</Button>}
+            {tem('motos.bloquear') && (m.bloqueada
               ? <Button variant="secondary" onClick={() => setBloqueio(false)}><LockOpen className="h-4 w-4" /> Desbloquear</Button>
               : <Button variant="danger" onClick={() => setBloqueio(true)}><Lock className="h-4 w-4" /> Bloquear</Button>)}
           </>
@@ -49,10 +52,13 @@ export default function MotoDetalhe({ params }: { params: Promise<{ id: string }
             <Info rotulo="Status"><Status valor={m.status} /></Info>
             <Info rotulo="Bloqueada">{m.bloqueada ? 'Sim' : 'Não'}</Info>
             <Info rotulo="Chassi"><span className="font-mono text-xs">{m.chassi}</span></Info>
+            <Info rotulo="Identificador"><span className="font-mono text-xs">{m.imeiRastreador}</span></Info>
+            <Info rotulo="CPF/CNPJ do pagador">{m.cpfCnpjPagador ? formatarDocumento(m.cpfCnpjPagador) : <span className="text-danger">Falta preencher</span>}</Info>
+            <Info rotulo="Nº Nota">{m.numeroNota}</Info>
+            <Info rotulo="Marca / modelo">{[m.marca, m.modelo].filter(Boolean).join(' ') || null}</Info>
             <Info rotulo="Motor">{m.numeroMotor}</Info>
-            <Info rotulo="IMEI">{m.imeiRastreador}</Info>
             <Info rotulo="Device Traccar">{m.trackerDeviceId}</Info>
-            <Info rotulo="Cor / ano">{m.cor} · {m.ano}</Info>
+            <Info rotulo="Cor / ano">{[m.cor, m.ano].filter(Boolean).join(' · ')}</Info>
             <Info rotulo="Hodômetro">{m.hodometroKm} km</Info>
             <Info rotulo="Autonomia">{m.autonomiaKm ? `${m.autonomiaKm} km` : null}</Info>
             <Info rotulo="Potência">{m.potenciaW ? `${m.potenciaW} W` : null}</Info>
@@ -109,6 +115,9 @@ export default function MotoDetalhe({ params }: { params: Promise<{ id: string }
 
       <BloqueioDialog motoId={id} bloquear={bloqueio} onFechar={() => setBloqueio(null)} />
       <StatusDialog motoId={id} atual={m.status} aberto={mudarStatus} onFechar={() => setMudarStatus(false)} />
+      <Dialog aberto={editar} onFechar={() => setEditar(false)} titulo="Editar moto" largura="max-w-xl">
+        {editar && <MotoForm moto={m} onFechar={() => setEditar(false)} />}
+      </Dialog>
     </>
   );
 }
@@ -141,4 +150,8 @@ function StatusDialog({ motoId, atual, aberto, onFechar }: { motoId: string; atu
       <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={onFechar}>Cancelar</Button><Button disabled={!status} loading={acao.isPending} onClick={() => acao.mutate(undefined)}>Salvar</Button></div>
     </Dialog>
   );
+}
+
+function formatarDocumento(d: string) {
+  return d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
 }

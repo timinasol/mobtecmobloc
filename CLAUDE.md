@@ -45,13 +45,13 @@ integrations/                   Ports & Adapters
   notification/  NotificationService (push Expo, e-mail, WhatsApp)               (NOTIFICATION_PROVIDER)
   signature/     SignatureProvider → ClicksignProvider | Mock | null (interno)   (SIGNATURE_PROVIDER)
 jobs/            TarefasAgendadas (funções idempotentes) + scheduler BullMQ; worker.ts = processo dedicado
-plugins/         context, auth (JWT/RBAC), error-handler, swagger, realtime (Socket.IO), metrics (Prometheus)
+plugins/         context, auth (JWT + `requirePermission`), error-handler, swagger, realtime (Socket.IO), metrics (Prometheus)
 lib/             erros, prisma (escopo de tenant), events (EventBus), crypto (SHA-256, AES-GCM), paginação
 ```
 
 Módulos: `auth`, `me` (app), `usuarios`, `clientes` (KYC), `planos`, `motos`, `locacoes`, `pagamentos`, `contratos`,
 `reservas`, `vistorias`, `uploads`, `geofences` (+ `MonitorService`), `alertas`, `rastreamento` (+ `BloqueioService`),
-`manutencoes`, `sinistros`, `pontos`, `suporte` (chamados + chat), `dashboard`, `relatorios`, `admin` (config, auditoria, tenants),
+`manutencoes`, `sinistros`, `pontos`, `suporte` (chamados + chat), `dashboard`, `relatorios`, `admin` (config, auditoria, tenants), `permissoes`, `integracoes`,
 `webhooks` (Traccar), `public` (site), `health`.
 
 Regras: **rotas finas**, **regras nos services**, regras puras reutilizáveis em `packages/shared`.
@@ -67,6 +67,7 @@ o plugin `realtime` repassa ao painel/app e o `metrics` conta.
 ## 3. Regras de negócio
 
 1. **Identidade do veículo** — VIN 17 caracteres sem I/O/Q (também `CHECK` no banco). Só loca com **rastreador vinculado e online** nas últimas `rastreadorOnlineHoras`.
+   O cadastro espelha o formulário "Necessário" do Traccar: **Nome\*, Identificador\*** (`imeiRastreador` = `uniqueId` do device: IMEI, serial ou outro ID), **CPF/CNPJ do pagador\*** (só dígitos, com dígito verificador), Nº Nota e **Chassi\***; motor, marca, modelo, cor, ano etc. ficam em "Extra" (opcionais).
 2. **Status da moto** — transições só pela tabela `TRANSICOES_MOTO` (`MANUTENCAO → LOCADA` proibido; manutenção concluída volta a `DISPONIVEL`).
 3. **Planos** — diário, semanal, quinzenal, mensal, personalizado; valor, caução, franquia. Centavos (Int). Alterações auditadas.
 4. **Fluxo de locação** — cadastro → **KYC aprovado** (selfie + CNH/RG criptografados; lista restritiva bloqueia) → abertura (transação + lock otimista; moto `RESERVADA`; 1º pagamento = valor + caução; **contrato gerado**) → pagamento → **assinatura no app** (`PENDENTE_VISTORIA`) → **vistoria de entrega** (exige pagamento inicial pago; moto `LOCADA`; locação `ATIVA`) → renovações (aditivo + fatura; início no fim da anterior) → **vistoria de devolução** (avarias, acerto de caução, `ENCERRADA`, moto `DISPONIVEL` ou `MANUTENCAO`). Também: cancelamento (antes de iniciar) e troca de moto.
@@ -83,6 +84,8 @@ o plugin `realtime` repassa ao painel/app e o `metrics` conta.
 11. **Auditoria** — ações sensíveis via `registrarAuditoria()` na mesma transação; consulta em `/admin/auditoria`.
 12. **LGPD** — consentimento no cadastro, documentos criptografados (AES-256-GCM) com acesso auditado, `GET /me/lgpd/exportar`, `DELETE /me` (anonimização, mantendo registros financeiros obrigatórios).
 13. **Atendimento** — chamados com SLA por categoria (acidente/roubo = urgente → alerta crítico), chat em tempo real, respostas rápidas.
+14. **Permissões por perfil** — catálogo em `shared/permissoes.ts` (padrões = regras originais); a empresa edita a matriz em Configurações → Permissões (`Tenant.permissoes`, auditado, cache de 30 s). Rotas da equipe usam `app.requirePermission('modulo.acao')`; `requireRole` só para o app do cliente e o que não é configurável. ADMIN/SUPER_ADMIN têm tudo e só o ADMIN edita a matriz. Permissão nova: adicione ao catálogo com o padrão certo, use na rota e no painel (`tem(...)`).
+15. **Integrações por empresa** — Configurações → Integrações (só ADMIN): catálogo em `shared/integracoes.ts`, segredos cifrados na tabela `integracoes`. `app.integracoes` (`IntegracoesRuntime`) entrega o adaptador da empresa (`tracker(t)`, `pagamento(t)`, `assinatura(t)`, `transports(t)`) com fallback no `.env`; use-o em vez de `app.tracker`/`app.payment`/`app.signature` em código novo. Omie, Stone, banco e Genesis só guardam credenciais (`TODO(integracao)`).
 
 O app **não** expõe bloqueio nem rastreamento em tempo real (só status e bateria).
 

@@ -20,7 +20,7 @@ import { toMotoResponse } from './mapper';
 const CAMPOS_UNICOS: Record<string, string> = {
   chassi: 'Já existe uma moto com este chassi',
   numeroMotor: 'Já existe uma moto com este número de motor',
-  imeiRastreador: 'Este IMEI já está vinculado a outra moto',
+  imeiRastreador: 'Este identificador já está vinculado a outra moto',
 };
 
 function traduzirUnicidade(err: unknown): never {
@@ -61,7 +61,7 @@ export class MotoService {
     const trackerDeviceId = await this.tentarResolverDeviceId(input.imeiRastreador);
     const moto = await this.db
       .$transaction(async (tx) => {
-        const m = await new MotoRepository(tx, this.tenantId).create({ ...input, trackerDeviceId });
+        const m = await new MotoRepository(tx, this.tenantId).create({ ...input, ano: input.ano ?? new Date().getFullYear(), trackerDeviceId });
         await registrarAuditoria(tx, audit, { acao: 'MOTO_CRIADA', entidade: 'Moto', entidadeId: m.id, depois: m });
         return m;
       })

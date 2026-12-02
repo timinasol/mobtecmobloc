@@ -15,13 +15,13 @@ import { brl, data } from '@/lib/utils';
 
 export default function LocacoesPage() {
   const router = useRouter();
-  const { pode } = useAuth();
+  const { tem } = useAuth();
   const [f, setF] = useState({ status: '', statusPagamento: '', page: 1 });
   const [nova, setNova] = useState(false);
   const { data: r, isLoading } = useGet<Paginado<LocacaoResponse>>('/locacoes', f);
   return (
     <>
-      <PageHeader titulo="Locações" descricao="Contratos, renovações e encerramentos" acoes={pode('ADMIN', 'OPERACAO', 'ATENDIMENTO') && <Button onClick={() => setNova(true)}><Plus className="h-4 w-4" /> Abrir locação</Button>} />
+      <PageHeader titulo="Locações" descricao="Contratos, renovações e encerramentos" acoes={tem('locacoes.operar') && <Button onClick={() => setNova(true)}><Plus className="h-4 w-4" /> Abrir locação</Button>} />
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
         <Select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value, page: 1 })}>
           <option value="">Todos os status</option>

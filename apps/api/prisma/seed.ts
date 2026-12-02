@@ -127,6 +127,8 @@ async function main() {
       update: { ultimaComunicacaoEm: new Date() },
       create: {
         tenantId: tenant.id,
+        nome: `${m.modelo} ${m.chassi.slice(-6)}`,
+        cpfCnpjPagador: '11222333000181',
         chassi: m.chassi,
         numeroMotor: m.numeroMotor,
         modelo: m.modelo,
