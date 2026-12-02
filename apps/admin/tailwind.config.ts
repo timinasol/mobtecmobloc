@@ -9,6 +9,7 @@ export default {
         'brand-navy': '#2B3A58',
         'brand-blue': '#2E66A5',
         'brand-yellow': '#FCC917',
+        'brand-green': '#3DDC4F',
         bg: '#F7F7F7',
         border: '#E3E6EC',
         muted: '#6B7489',

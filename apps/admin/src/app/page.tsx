@@ -1,144 +1,312 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { BatteryCharging, CalendarClock, FileSignature, Headphones, MapPin, ShieldCheck, Smartphone, Zap } from 'lucide-react';
-import { PlanosPublicos } from './planos-publicos';
+import {
+  BatteryCharging,
+  Bike,
+  ChevronDown,
+  FileSignature,
+  Headphones,
+  IdCard,
+  Leaf,
+  Menu,
+  MessageCircle,
+  PiggyBank,
+  ShieldCheck,
+  Wallet,
+} from 'lucide-react';
+import { Planos } from '@/components/site/planos';
+import { SeletorCor } from '@/components/site/seletor-cor';
+import { CIDADE, CORES, MOTO_ALTURA, MOTO_LARGURA, WHATSAPP_EXIBICAO, linkWhatsApp } from '@/components/site/dados';
 
-const PASSOS = [
-  { icone: Smartphone, titulo: 'Baixe o app', texto: 'Cadastro com CPF, selfie e documento. A aprovação sai rapidinho.' },
-  { icone: Zap, titulo: 'Escolha sua moto', texto: 'Veja modelos, cores e autonomia disponíveis perto de você.' },
-  { icone: FileSignature, titulo: 'Pague e assine', texto: 'PIX, cartão ou boleto. O contrato é assinado pelo próprio celular.' },
-  { icone: MapPin, titulo: 'Retire e rode', texto: 'Vistoria rápida no pátio e pronto: é só sair rodando.' },
+const NAV = [
+  ['#planos', 'Planos'],
+  ['#como-funciona', 'Como funciona'],
+  ['#cores', 'Cores'],
+  ['#duvidas', 'Dúvidas'],
+] as const;
+
+const BENEFICIOS = [
+  { icone: IdCard, titulo: 'Sem CNH', texto: 'Moto elétrica de baixa potência. Basta documento oficial com foto.' },
+  { icone: PiggyBank, titulo: 'Gaste menos', texto: 'Recarga custa centavos perto da gasolina. Sobra mais no fim do dia.' },
+  { icone: ShieldCheck, titulo: 'Rastreada 24h', texto: 'Toda a frota é monitorada. Mais segurança para você e para a moto.' },
+  { icone: Headphones, titulo: 'Suporte de verdade', texto: 'Pneu, bateria ou pane: fale com a gente e resolvemos rápido.' },
 ];
 
-const VANTAGENS = [
-  { icone: ShieldCheck, titulo: 'Moto rastreada 24h', texto: 'Toda a frota é monitorada. Mais segurança para você e para a moto.' },
-  { icone: BatteryCharging, titulo: 'Bateria na palma da mão', texto: 'Acompanhe o nível de carga e receba aviso quando estiver baixa.' },
-  { icone: CalendarClock, titulo: 'Renove em 1 minuto', texto: 'Escolha o novo período no app, pague e siga rodando.' },
-  { icone: Headphones, titulo: 'Suporte de verdade', texto: 'Pneu, bateria, pane ou acidente: abra um chamado com sua localização.' },
+const PASSOS = [
+  { icone: MessageCircle, titulo: 'Chama no WhatsApp', texto: 'Conta qual plano você quer. A gente tira suas dúvidas na hora.' },
+  { icone: FileSignature, titulo: 'Cadastro rápido', texto: 'Documento com foto e selfie. Contrato assinado pelo celular.' },
+  { icone: Wallet, titulo: 'Paga o plano', texto: 'PIX, cartão ou boleto. A caução pode ser parcelada.' },
+  { icone: Bike, titulo: 'Retira e roda', texto: 'Vistoria rápida na retirada e pronto: é só sair rodando.' },
+];
+
+const REQUISITOS = [
+  'Ter 18 anos ou mais',
+  'Documento oficial com foto (RG ou CNH)',
+  'CPF',
+  'Selfie para validar o cadastro',
 ];
 
 const FAQ = [
-  ['Preciso de CNH?', 'As motos elétricas da Mobloc são de baixa potência e não exigem emplacamento. Ainda assim, pedimos documento com foto e análise de cadastro.'],
-  ['Como funciona a caução?', 'Ela é paga junto com o primeiro período e devolvida na entrega da moto, descontadas eventuais avarias.'],
-  ['E se eu atrasar o pagamento?', 'Você recebe lembretes antes do vencimento. Após o período de tolerância, a moto é bloqueada remotamente — sempre com ela parada, por segurança — e liberada assim que o pagamento é confirmado.'],
-  ['Onde posso rodar?', 'Dentro da área de circulação da sua cidade, mostrada no app.'],
+  ['Preciso de CNH?', 'Não. Nossas motos elétricas são de baixa potência e dispensam CNH. Pedimos só documento oficial com foto e uma análise rápida de cadastro.'],
+  ['Como funciona a caução?', 'A caução é de R$ 600 e pode ser parcelada em 3x de R$ 200. Ela é devolvida quando você entrega a moto, descontadas eventuais avarias. Na locação por hora, a garantia é uma pré-autorização de ~R$ 300 no cartão.'],
+  ['Serve para trabalhar com entrega?', 'Serve, e é para isso que ela foi pensada. Os planos semanal, quinzenal e mensal saem bem mais em conta por dia para quem roda todo dia com app.'],
+  ['Como recarrego a bateria?', 'Na tomada, como um celular. A gente explica tudo na retirada.'],
+  ['E se eu atrasar o pagamento?', 'Você recebe lembretes antes do vencimento. Depois do prazo de tolerância a moto é bloqueada remotamente, sempre com ela parada, e liberada assim que o pagamento é confirmado.'],
+  ['Onde posso rodar?', `Dentro da área de circulação de ${CIDADE.split(',')[0]}, informada na contratação.`],
 ];
+
+function BotaoWhatsApp({ className = '', texto = 'Chamar no WhatsApp' }: { className?: string; texto?: string }) {
+  return (
+    <a
+      href={linkWhatsApp()}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-brand-green px-6 font-bold text-brand-navy transition-colors hover:bg-brand-green/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow ${className}`}
+    >
+      <MessageCircle className="h-5 w-5" aria-hidden /> {texto}
+    </a>
+  );
+}
 
 export default function Home() {
   return (
-    <main>
-      <header className="sticky top-0 z-50 border-b border-border/60 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-          <Image src="/logo-mobloc.png" alt="Mobloc" width={132} height={30} priority />
-          <nav className="hidden gap-6 text-sm font-medium md:flex">
-            <a href="#como-funciona" className="hover:text-brand-blue">Como funciona</a>
-            <a href="#planos" className="hover:text-brand-blue">Planos</a>
-            <a href="#duvidas" className="hover:text-brand-blue">Dúvidas</a>
+    <>
+      <header className="sticky top-0 z-50 border-b border-border bg-white">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
+          <Link href="/" aria-label="Mobloc, início">
+            <Image src="/logo-mobloc.png" alt="Mobloc" width={128} height={29} priority />
+          </Link>
+          <nav aria-label="Principal" className="hidden gap-7 text-sm font-medium md:flex">
+            {NAV.map(([href, rotulo]) => (
+              <a key={href} href={href} className="hover:text-brand-blue">{rotulo}</a>
+            ))}
           </nav>
-          <Link href="/login" className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-bg">Área da equipe</Link>
+          <div className="flex items-center gap-2">
+            <Link href="/login" className="hidden h-10 items-center rounded-lg px-3 text-sm font-medium text-muted hover:text-brand-navy lg:inline-flex">
+              Área da equipe
+            </Link>
+            <a
+              href={linkWhatsApp()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-10 items-center gap-2 rounded-lg bg-brand-blue px-4 text-sm font-semibold text-white hover:bg-brand-blue/90"
+            >
+              <MessageCircle className="h-4 w-4" aria-hidden /> Alugar
+            </a>
+            <details className="group relative md:hidden">
+              <summary className="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-lg hover:bg-bg" aria-label="Abrir menu">
+                <Menu className="h-5 w-5" aria-hidden />
+              </summary>
+              <nav aria-label="Menu" className="absolute right-0 top-12 w-56 rounded-xl border border-border bg-white p-2 shadow-lg">
+                {NAV.map(([href, rotulo]) => (
+                  <a key={href} href={href} className="block rounded-lg px-3 py-3 text-sm font-medium hover:bg-bg">{rotulo}</a>
+                ))}
+                <Link href="/login" className="block rounded-lg px-3 py-3 text-sm text-muted hover:bg-bg">Área da equipe</Link>
+              </nav>
+            </details>
+          </div>
         </div>
       </header>
 
-      <section className="bg-white">
-        <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-16 md:grid-cols-2 md:py-24">
-          <div>
-            <span className="inline-flex items-center gap-2 rounded-full bg-brand-yellow/20 px-3 py-1 text-xs font-semibold text-brand-navy">
-              <Zap className="h-3.5 w-3.5" /> 100% elétrica · zero combustível
-            </span>
-            <h1 className="mt-4 text-4xl font-bold leading-tight md:text-5xl">
-              Sua moto elétrica, <span className="text-brand-blue">sem burocracia.</span>
-            </h1>
-            <p className="mt-4 max-w-lg text-lg text-muted">
-              Alugue por dia, semana ou mês. Pague pelo app, assine pelo celular e acompanhe a bateria em tempo real.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <a href="#baixar" className="rounded-lg bg-brand-blue px-6 py-3 font-semibold text-white hover:bg-brand-blue/90">Quero alugar</a>
-              <a href="#planos" className="rounded-lg bg-brand-yellow px-6 py-3 font-semibold text-brand-navy hover:bg-brand-yellow/90">Ver planos</a>
+      <main>
+        {/* Hero */}
+        <section className="overflow-hidden bg-brand-navy text-white">
+          <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 pb-14 pt-12 md:grid-cols-[1.1fr_1fr] md:pb-20 md:pt-16">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] sm:text-sm">
+                Locação de <span className="text-brand-green">motos elétricas</span> · {CIDADE}
+              </p>
+              <h1 className="mt-5 text-5xl font-extrabold uppercase italic leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl">
+                Alugue sua moto
+                <span className="mt-2 block text-3xl sm:text-4xl lg:text-5xl">
+                  e faça mais <span className="text-brand-green">entregas!</span>
+                </span>
+              </h1>
+              <p className="mt-6 max-w-md text-lg text-white/80">
+                Moto 100% elétrica, <strong className="text-white">sem CNH</strong>, a partir de <strong className="text-white">R$ 37 por dia</strong> no plano mensal. Economia e liberdade para o seu dia a dia.
+              </p>
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+                <BotaoWhatsApp />
+                <a
+                  href="#planos"
+                  className="inline-flex h-12 items-center justify-center rounded-lg px-6 font-semibold text-white ring-1 ring-white/40 hover:bg-white/10"
+                >
+                  Ver planos
+                </a>
+              </div>
+              <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/80">
+                <li className="flex items-center gap-2"><IdCard className="h-4 w-4 text-brand-yellow" aria-hidden /> Sem CNH</li>
+                <li className="flex items-center gap-2"><BatteryCharging className="h-4 w-4 text-brand-yellow" aria-hidden /> Recarga na tomada</li>
+                <li className="flex items-center gap-2"><Leaf className="h-4 w-4 text-brand-yellow" aria-hidden /> Zero gasolina</li>
+              </ul>
             </div>
+            <SeletorCor />
           </div>
-          <div className="relative rounded-3xl bg-bg p-10">
-            <div className="absolute -right-3 -top-3 rounded-2xl bg-brand-yellow px-4 py-2 text-sm font-bold shadow">⚡ até 100 km por carga</div>
-            <Image src="/logo-mobloc.png" alt="" width={520} height={120} className="mx-auto w-full" />
-            <div className="mt-8 grid grid-cols-3 gap-3 text-center text-sm">
-              {[['Rastreada', '24h'], ['Renovação', 'no app'], ['Pagamento', 'PIX']].map(([a, b]) => (
-                <div key={a} className="rounded-xl bg-white p-3 shadow-sm">
-                  <p className="text-muted">{a}</p>
-                  <p className="font-semibold">{b}</p>
+        </section>
+
+        {/* Benefícios */}
+        <section aria-labelledby="titulo-beneficios" className="bg-white">
+          <div className="mx-auto max-w-6xl px-4 py-16">
+            <h2 id="titulo-beneficios" className="sr-only">Por que alugar com a Mobloc</h2>
+            <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+              {BENEFICIOS.map(({ icone: I, titulo, texto }) => (
+                <div key={titulo}>
+                  <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-blue/10 text-brand-blue">
+                    <I className="h-6 w-6" aria-hidden />
+                  </span>
+                  <h3 className="mt-4 text-lg font-bold">{titulo}</h3>
+                  <p className="mt-1 text-sm text-muted">{texto}</p>
                 </div>
               ))}
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section id="como-funciona" className="mx-auto max-w-6xl px-4 py-16">
-        <h2 className="text-3xl font-bold">Como funciona</h2>
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {PASSOS.map(({ icone: I, titulo, texto }, i) => (
-            <div key={titulo} className="rounded-2xl border border-border bg-white p-6">
-              <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-blue text-white"><I className="h-5 w-5" /></span>
-                <span className="text-sm font-semibold text-muted">Passo {i + 1}</span>
-              </div>
-              <h3 className="mt-4 text-lg font-semibold">{titulo}</h3>
-              <p className="mt-1 text-sm text-muted">{texto}</p>
+        {/* Planos */}
+        <section id="planos" aria-labelledby="titulo-planos" className="scroll-mt-16">
+          <div className="mx-auto max-w-6xl px-4 py-20">
+            <div className="mx-auto mb-10 max-w-2xl text-center">
+              <h2 id="titulo-planos" className="text-3xl font-extrabold sm:text-4xl">Escolha o plano que cabe no seu bolso</h2>
+              <p className="mt-3 text-muted">Quanto mais tempo, menos você paga por dia. Preço claro, sem surpresa.</p>
             </div>
-          ))}
-        </div>
-      </section>
+            <Planos />
+          </div>
+        </section>
 
-      <section className="bg-brand-navy text-white">
-        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-16 md:grid-cols-4">
-          {VANTAGENS.map(({ icone: I, titulo, texto }) => (
-            <div key={titulo}>
-              <I className="h-7 w-7 text-brand-yellow" />
-              <h3 className="mt-3 font-semibold">{titulo}</h3>
-              <p className="mt-1 text-sm text-white/70">{texto}</p>
+        {/* Como funciona */}
+        <section id="como-funciona" aria-labelledby="titulo-como" className="scroll-mt-16 bg-white">
+          <div className="mx-auto max-w-6xl px-4 py-20">
+            <h2 id="titulo-como" className="text-3xl font-extrabold sm:text-4xl">Da conversa à moto em 4 passos</h2>
+            <ol className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {PASSOS.map(({ icone: I, titulo, texto }, i) => (
+                <li key={titulo} className="rounded-2xl bg-bg p-6">
+                  <div className="flex items-center justify-between">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-blue text-white">
+                      <I className="h-5 w-5" aria-hidden />
+                    </span>
+                    <span className="text-4xl font-extrabold italic text-brand-navy/15">{i + 1}</span>
+                  </div>
+                  <h3 className="mt-5 text-lg font-bold">{titulo}</h3>
+                  <p className="mt-1 text-sm text-muted">{texto}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        {/* Cores */}
+        <section id="cores" aria-labelledby="titulo-cores" className="scroll-mt-16">
+          <div className="mx-auto max-w-6xl px-4 py-20">
+            <div className="max-w-2xl">
+              <h2 id="titulo-cores" className="text-3xl font-extrabold sm:text-4xl">4 cores. Mesma economia.</h2>
+              <p className="mt-3 text-muted">Escolha a que combina com você. Disponibilidade sujeita à frota do dia.</p>
             </div>
-          ))}
-        </div>
-      </section>
-
-      <section id="planos" className="mx-auto max-w-6xl px-4 py-16">
-        <h2 className="text-3xl font-bold">Planos</h2>
-        <p className="mt-2 text-muted">Valores por período. A caução é devolvida no fim da locação.</p>
-        <PlanosPublicos />
-      </section>
-
-      <section id="duvidas" className="bg-white">
-        <div className="mx-auto max-w-3xl px-4 py-16">
-          <h2 className="text-3xl font-bold">Dúvidas frequentes</h2>
-          <div className="mt-6 divide-y divide-border">
-            {FAQ.map(([p, r]) => (
-              <details key={p} className="group py-4">
-                <summary className="cursor-pointer list-none font-semibold group-open:text-brand-blue">{p}</summary>
-                <p className="mt-2 text-sm text-muted">{r}</p>
-              </details>
-            ))}
+            <ul className="mt-10 grid grid-cols-2 gap-4 lg:grid-cols-4">
+              {CORES.map((c) => (
+                <li key={c.id} className="flex flex-col overflow-hidden rounded-2xl bg-white ring-1 ring-border">
+                  <div className="flex flex-1 items-end justify-center bg-gradient-to-b from-white to-bg px-4 pt-6">
+                    <Image
+                      src={c.imagem}
+                      alt={`Moto elétrica ${c.nome.toLowerCase()}`}
+                      width={MOTO_LARGURA}
+                      height={MOTO_ALTURA}
+                      sizes="(min-width: 1024px) 260px, 45vw"
+                      className="h-auto w-full max-w-[220px] drop-shadow-[0_16px_20px_rgba(0,0,0,0.18)]"
+                    />
+                  </div>
+                  <div className="flex items-center gap-3 border-t border-border px-4 py-3">
+                    <span className="h-5 w-5 rounded-full ring-1 ring-border" style={{ backgroundColor: c.hex }} aria-hidden />
+                    <span className="font-semibold">{c.nome}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section id="baixar" className="mx-auto max-w-6xl px-4 py-16">
-        <div className="flex flex-col items-start justify-between gap-6 rounded-3xl bg-brand-blue p-10 text-white md:flex-row md:items-center">
-          <div>
-            <h2 className="text-3xl font-bold">Baixe o app Mobloc</h2>
-            <p className="mt-2 text-white/80">Disponível para Android e iOS.</p>
+        {/* Requisitos */}
+        <section aria-labelledby="titulo-requisitos" className="bg-brand-blue text-white">
+          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 md:grid-cols-2 md:items-center">
+            <div>
+              <h2 id="titulo-requisitos" className="text-3xl font-extrabold sm:text-4xl">O que você precisa</h2>
+              <p className="mt-3 text-white/85">Sem burocracia. Separe isso e chame a gente.</p>
+            </div>
+            <ul className="grid gap-3">
+              {REQUISITOS.map((r) => (
+                <li key={r} className="flex items-center gap-3 rounded-xl bg-white/10 px-4 py-3 font-medium ring-1 ring-white/20">
+                  <ShieldCheck className="h-5 w-5 shrink-0 text-brand-yellow" aria-hidden /> {r}
+                </li>
+              ))}
+            </ul>
           </div>
-          <div className="flex gap-3">
-            {/* TODO(lojas): links reais da Google Play e App Store após a publicação (Fase 7). */}
-            <span className="rounded-xl bg-white px-5 py-3 font-semibold text-brand-navy">Google Play</span>
-            <span className="rounded-xl bg-white px-5 py-3 font-semibold text-brand-navy">App Store</span>
+        </section>
+
+        {/* FAQ */}
+        <section id="duvidas" aria-labelledby="titulo-duvidas" className="scroll-mt-16 bg-white">
+          <div className="mx-auto max-w-3xl px-4 py-20">
+            <h2 id="titulo-duvidas" className="text-3xl font-extrabold sm:text-4xl">Dúvidas frequentes</h2>
+            <div className="mt-8 divide-y divide-border border-y border-border">
+              {FAQ.map(([pergunta, resposta]) => (
+                <details key={pergunta} className="group">
+                  <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-4 font-semibold group-open:text-brand-blue">
+                    {pergunta}
+                    <ChevronDown className="h-5 w-5 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
+                  </summary>
+                  <p className="pb-5 text-muted">{resposta}</p>
+                </details>
+              ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+
+        {/* CTA final */}
+        <section aria-labelledby="titulo-cta" className="px-4 py-20">
+          <div className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl bg-brand-navy px-6 py-12 text-white sm:px-12 md:py-16">
+            <div className="relative z-10 max-w-xl">
+              <h2 id="titulo-cta" className="text-4xl font-extrabold uppercase italic leading-none sm:text-5xl">
+                Conquiste a sua <span className="text-brand-green">liberdade!</span>
+              </h2>
+              <p className="mt-4 text-white/80">Consulte os planos e a disponibilidade pelo WhatsApp {WHATSAPP_EXIBICAO}.</p>
+              <BotaoWhatsApp className="mt-8 w-full sm:w-auto" />
+            </div>
+            <Image
+              src={CORES[0]!.imagem}
+              alt=""
+              width={MOTO_LARGURA}
+              height={MOTO_ALTURA}
+              sizes="320px"
+              className="pointer-events-none absolute -bottom-10 right-0 hidden h-auto w-[300px] opacity-95 md:block lg:right-10"
+            />
+          </div>
+        </section>
+      </main>
 
       <footer className="border-t border-border bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-8 text-sm text-muted">
-          <Image src="/logo-mobloc.png" alt="Mobloc" width={110} height={25} />
-          <p>© {new Date().getFullYear()} Mobloc · Locação de motos elétricas · Uberlândia/MG</p>
+        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 text-sm text-muted md:flex-row md:items-center md:justify-between">
+          <div>
+            <Image src="/logo-mobloc.png" alt="Mobloc" width={110} height={25} />
+            <p className="mt-3">Locação de motos elétricas · {CIDADE}</p>
+          </div>
+          <div className="flex flex-col gap-2 md:items-end">
+            <a href={linkWhatsApp()} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-navy hover:text-brand-blue">
+              WhatsApp {WHATSAPP_EXIBICAO}
+            </a>
+            <Link href="/login" className="hover:text-brand-navy">Área da equipe</Link>
+            <p>© {new Date().getFullYear()} Mobloc</p>
+          </div>
         </div>
       </footer>
-    </main>
+
+      {/* WhatsApp flutuante (celular) */}
+      <a
+        href={linkWhatsApp()}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Chamar no WhatsApp"
+        className="fixed bottom-4 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-brand-green text-brand-navy shadow-lg ring-4 ring-white md:hidden"
+      >
+        <MessageCircle className="h-6 w-6" aria-hidden />
+      </a>
+    </>
   );
 }
