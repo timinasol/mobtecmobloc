@@ -307,14 +307,20 @@ model User {
 model Moto {
   id                     String                                @id @default(cuid())
   tenantId               String
+  /// Nome do device (igual ao campo "Nome" do Traccar)
+  nome                   String
   /// Número do chassi (VIN, 17 caracteres) — identificador principal (não há placa)
   chassi                 String
-  numeroMotor            String
-  modelo                 String
-  marca                  String
-  cor                    String
+  /// CPF/CNPJ do pagador, só dígitos (campo do Traccar; obrigatório no cadastro pelo Mobloc)
+  cpfCnpjPagador         String?
+  /// Nº da nota fiscal (campo do Traccar)
+  numeroNota             String?
+  numeroMotor            String?
+  modelo                 String                                @default("")
+  marca                  String                                @default("Mobloc")
+  cor                    String                                @default("")
   ano                    Int
-  /// IMEI do rastreador — único globalmente (o webhook localiza a moto por ele)
+  /// Identificador do rastreador = uniqueId no Traccar (IMEI, serial...) — único globalmente (o webhook localiza a moto por ele)
   imeiRastreador         String?                               @unique
   /// ID do device no Traccar
   trackerDeviceId        Int?

@@ -16,6 +16,8 @@ beforeEach(async () => {
 });
 
 const novaMoto = () => ({
+  nome: `Moto ${Date.now()}`,
+  cpfCnpjPagador: '11.222.333/0001-81',
   chassi: vin(),
   numeroMotor: `qs-${Date.now()}`,
   modelo: 'Volt X3000',
@@ -36,6 +38,35 @@ describe('POST /api/v1/motos', () => {
     expect(moto.status).toBe('DISPONIVEL');
     expect(moto.trackerDeviceId).toEqual(expect.any(Number));
     expect(await ctx.prisma.auditLog.count({ where: { acao: 'MOTO_CRIADA', entidadeId: moto.id } })).toBe(1);
+  });
+
+  it('cadastra só com os campos obrigatórios do Traccar (Nome, Identificador, CPF/CNPJ, Chassi) + Nº Nota', async () => {
+    const payload = { nome: 'Moto 07', imeiRastreador: 'SN-0007', cpfCnpjPagador: '529.982.247-25', numeroNota: 'NF 1234', chassi: vin() };
+    const res = await ctx.app.inject({ method: 'POST', url: '/api/v1/motos', headers: auth(base.adminToken), payload });
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({
+      nome: 'Moto 07',
+      imeiRastreador: 'SN-0007',
+      cpfCnpjPagador: '52998224725',
+      numeroNota: 'NF 1234',
+      numeroMotor: null,
+      marca: 'Mobloc',
+      ano: new Date().getFullYear(),
+    });
+
+    const busca = await ctx.app.inject({ method: 'GET', url: '/api/v1/motos?busca=529.982', headers: auth(base.adminToken) });
+    expect(busca.json().data.map((m: { nome: string }) => m.nome)).toEqual(['Moto 07']);
+  });
+
+  it.each(['nome', 'imeiRastreador', 'cpfCnpjPagador', 'chassi'] as const)('exige %s', async (campo) => {
+    const { [campo]: _omitido, ...payload } = novaMoto();
+    const res = await ctx.app.inject({ method: 'POST', url: '/api/v1/motos', headers: auth(base.adminToken), payload });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it('recusa CPF/CNPJ com dígito verificador errado', async () => {
+    const res = await ctx.app.inject({ method: 'POST', url: '/api/v1/motos', headers: auth(base.adminToken), payload: { ...novaMoto(), cpfCnpjPagador: '11222333000182' } });
+    expect(res.statusCode).toBe(400);
   });
 
   it('não bloqueia o cadastro se o rastreador falhar ao resolver o deviceId', async () => {

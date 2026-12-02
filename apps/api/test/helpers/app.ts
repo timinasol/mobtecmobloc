@@ -133,6 +133,8 @@ export async function criarMoto(
   return ctx.prisma.moto.create({
     data: {
       tenantId,
+      nome: `Moto ${next()}`,
+      cpfCnpjPagador: '52998224725',
       chassi: vin(),
       numeroMotor: `MOT-${next()}`,
       modelo: 'Volt X3000',

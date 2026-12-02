@@ -96,7 +96,7 @@ export class ContratoService {
     const conteudo = renderizarTemplate(template.conteudo, {
       empresa: { nome: loc.tenant.nome, cnpj: loc.tenant.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') },
       cliente: { nome: loc.cliente.nome, cpf: loc.cliente.cpf ? formatarCpf(loc.cliente.cpf) : 'não informado', endereco },
-      moto: { chassi: loc.moto.chassi, numeroMotor: loc.moto.numeroMotor, marca: loc.moto.marca, modelo: loc.moto.modelo, cor: loc.moto.cor, ano: loc.moto.ano },
+      moto: { chassi: loc.moto.chassi, numeroMotor: loc.moto.numeroMotor ?? 'não informado', marca: loc.moto.marca || 'não informada', modelo: loc.moto.modelo || 'não informado', cor: loc.moto.cor || 'não informada', ano: loc.moto.ano },
       plano: { nome: loc.plano.nome, duracaoDias: loc.plano.duracaoDias },
       locacao: { valor: formatarBRL(loc.valorCentavos), caucao: formatarBRL(loc.caucaoCentavos), dataInicio: dataBR(loc.dataInicio), dataFim: dataBR(loc.dataFim) },
       data: { hoje: dataBR(new Date()) },

@@ -48,9 +48,10 @@ export const motoRoutes: FastifyPluginAsyncZod = async (app) => {
       preHandler: escrita,
       schema: {
         tags: ['Motos'],
-        summary: 'Cadastrar moto pelo chassi (VIN)',
+        summary: 'Cadastrar moto (mesmos campos do Traccar)',
         description:
-          'Valida o VIN (17 caracteres, sem I/O/Q) e a unicidade de chassi, motor e IMEI. Tenta resolver o `trackerDeviceId` no rastreador sem impedir o cadastro se falhar.',
+          'Obrigatórios, como no Traccar: Nome, Identificador (IMEI/serial = uniqueId do device), CPF/CNPJ do pagador e Chassi (VIN, 17 caracteres, sem I/O/Q). ' +
+          'Nº Nota e os demais campos são opcionais. Valida a unicidade de chassi, motor e identificador e tenta resolver o `trackerDeviceId` no rastreador sem impedir o cadastro se falhar.',
         security,
         body: motoCreateSchema,
         response: { 201: motoResponseSchema, 409: errorResponseSchema, ...erros },
