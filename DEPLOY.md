@@ -14,6 +14,8 @@ Internet ─▶ Caddy :443 ─┬─ SITE_DOMAIN    → admin:3000 (site institu
 - VPS Ubuntu 22.04/24.04 ou Debian 12, **2 vCPU / 4 GB RAM / 40 GB** (mínimo; o build do Next.js usa memória).
 - Domínio com acesso ao DNS. Crie registros **A** apontando para o IP da VPS:
   `SITE_DOMAIN` (ex.: `mobtec.com.br`), `PAINEL_DOMAIN` (ex.: `painelmobloc.mobtec.com.br`), `API_DOMAIN` (ex.: `apimobloc.mobtec.com.br`).
+  Crie também `www.SITE_DOMAIN` (ex.: `www.mobtec.com.br`): o Caddy redireciona para o domínio principal.
+  Suba o Caddy só depois que todos resolverem: tentativas com DNS inexistente fazem o Let's Encrypt recusar e o Caddy esperar cada vez mais para tentar de novo (`./deploy/mobloc.sh restart caddy` força nova tentativa).
 - Portas 80 e 443 livres (sem Apache/Nginx rodando na VPS).
 
 ## 2. Instalação (uma vez, como root na VPS)
