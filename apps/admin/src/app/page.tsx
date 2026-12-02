@@ -15,7 +15,9 @@ import {
   Wallet,
 } from 'lucide-react';
 import { Planos } from '@/components/site/planos';
-import { SeletorCor } from '@/components/site/seletor-cor';
+import { CartaoMoto } from '@/components/site/cartao-moto';
+import { Revelar } from '@/components/site/revelar';
+import { Vitrine } from '@/components/site/vitrine';
 import { CIDADE, CORES, MOTO_ALTURA, MOTO_LARGURA, WHATSAPP_EXIBICAO, linkWhatsApp } from '@/components/site/dados';
 
 const NAV = [
@@ -71,10 +73,10 @@ function BotaoWhatsApp({ className = '', texto = 'Chamar no WhatsApp' }: { class
 export default function Home() {
   return (
     <>
-      <header className="sticky top-0 z-50 border-b border-border bg-white">
+      <header className="sticky top-0 z-50 border-b border-border bg-white/85 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
           <Link href="/" aria-label="Mobloc, início">
-            <Image src="/logo-mobloc.png" alt="Mobloc" width={128} height={29} priority />
+            <Image src="/logo-mobloc.png" alt="Mobloc" width={128} height={29} priority className="h-auto w-[128px]" />
           </Link>
           <nav aria-label="Principal" className="hidden gap-7 text-sm font-medium md:flex">
             {NAV.map(([href, rotulo]) => (
@@ -110,22 +112,38 @@ export default function Home() {
 
       <main>
         {/* Hero */}
-        <section className="overflow-hidden bg-brand-navy text-white">
-          <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 pb-14 pt-12 md:grid-cols-[1.1fr_1fr] md:pb-20 md:pt-16">
+        <section className="relative isolate overflow-hidden bg-brand-navy text-white">
+          {/* Fundo vivo: estrada de energia e riscos de velocidade */}
+          <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+            <div className="estrada absolute -left-1/4 bottom-[-30%] h-[80%] w-[150%]" />
+            {[
+              ['18%', '2.8s', '0s', 'w-40'],
+              ['46%', '3.6s', '1.2s', 'w-64'],
+              ['72%', '3.1s', '2.1s', 'w-52'],
+              ['88%', '4.2s', '0.6s', 'w-72'],
+            ].map(([top, dur, atraso, w]) => (
+              <span
+                key={top}
+                className={`risco absolute left-0 h-px ${w} bg-gradient-to-r from-transparent via-brand-yellow/70 to-transparent`}
+                style={{ top, '--dur': dur, '--atraso': atraso } as React.CSSProperties}
+              />
+            ))}
+          </div>
+          <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 pb-14 pt-12 md:grid-cols-[1.1fr_1fr] md:pb-16 md:pt-10">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] sm:text-sm">
+              <p data-reveal className="text-xs font-semibold uppercase tracking-[0.2em] sm:text-sm">
                 Locação de <span className="text-brand-green">motos elétricas</span> · {CIDADE}
               </p>
-              <h1 className="mt-5 text-5xl font-extrabold uppercase italic leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl">
+              <h1 data-reveal style={{ '--reveal-delay': '100ms' } as React.CSSProperties} className="mt-5 text-5xl font-extrabold uppercase italic leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl">
                 Alugue sua moto
                 <span className="mt-2 block text-3xl sm:text-4xl lg:text-5xl">
                   e faça mais <span className="text-brand-green">entregas!</span>
                 </span>
               </h1>
-              <p className="mt-6 max-w-md text-lg text-white/80">
+              <p data-reveal style={{ '--reveal-delay': '200ms' } as React.CSSProperties} className="mt-6 max-w-md text-lg text-white/80">
                 Moto 100% elétrica, <strong className="text-white">sem CNH</strong>, a partir de <strong className="text-white">R$ 37 por dia</strong> no plano mensal. Economia e liberdade para o seu dia a dia.
               </p>
-              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <div data-reveal style={{ '--reveal-delay': '300ms' } as React.CSSProperties} className="mt-8 flex flex-col gap-3 sm:flex-row">
                 <BotaoWhatsApp />
                 <a
                   href="#planos"
@@ -134,13 +152,13 @@ export default function Home() {
                   Ver planos
                 </a>
               </div>
-              <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/80">
+              <ul data-reveal style={{ '--reveal-delay': '400ms' } as React.CSSProperties} className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/80">
                 <li className="flex items-center gap-2"><IdCard className="h-4 w-4 text-brand-yellow" aria-hidden /> Sem CNH</li>
                 <li className="flex items-center gap-2"><BatteryCharging className="h-4 w-4 text-brand-yellow" aria-hidden /> Recarga na tomada</li>
                 <li className="flex items-center gap-2"><Leaf className="h-4 w-4 text-brand-yellow" aria-hidden /> Zero gasolina</li>
               </ul>
             </div>
-            <SeletorCor />
+            <Vitrine />
           </div>
         </section>
 
@@ -149,8 +167,8 @@ export default function Home() {
           <div className="mx-auto max-w-6xl px-4 py-16">
             <h2 id="titulo-beneficios" className="sr-only">Por que alugar com a Mobloc</h2>
             <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-              {BENEFICIOS.map(({ icone: I, titulo, texto }) => (
-                <div key={titulo}>
+              {BENEFICIOS.map(({ icone: I, titulo, texto }, i) => (
+                <div key={titulo} data-reveal style={{ '--reveal-delay': `${i * 100}ms` } as React.CSSProperties}>
                   <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-blue/10 text-brand-blue">
                     <I className="h-6 w-6" aria-hidden />
                   </span>
@@ -165,21 +183,23 @@ export default function Home() {
         {/* Planos */}
         <section id="planos" aria-labelledby="titulo-planos" className="scroll-mt-16">
           <div className="mx-auto max-w-6xl px-4 py-20">
-            <div className="mx-auto mb-10 max-w-2xl text-center">
+            <div data-reveal className="mx-auto mb-10 max-w-2xl text-center">
               <h2 id="titulo-planos" className="text-3xl font-extrabold sm:text-4xl">Escolha o plano que cabe no seu bolso</h2>
               <p className="mt-3 text-muted">Quanto mais tempo, menos você paga por dia. Preço claro, sem surpresa.</p>
             </div>
-            <Planos />
+            <div data-reveal style={{ '--reveal-delay': '100ms' } as React.CSSProperties}>
+              <Planos />
+            </div>
           </div>
         </section>
 
         {/* Como funciona */}
         <section id="como-funciona" aria-labelledby="titulo-como" className="scroll-mt-16 bg-white">
           <div className="mx-auto max-w-6xl px-4 py-20">
-            <h2 id="titulo-como" className="text-3xl font-extrabold sm:text-4xl">Da conversa à moto em 4 passos</h2>
+            <h2 id="titulo-como" data-reveal className="text-3xl font-extrabold sm:text-4xl">Da conversa à moto em 4 passos</h2>
             <ol className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {PASSOS.map(({ icone: I, titulo, texto }, i) => (
-                <li key={titulo} className="rounded-2xl bg-bg p-6">
+                <li key={titulo} data-reveal style={{ '--reveal-delay': `${i * 100}ms` } as React.CSSProperties} className="rounded-2xl bg-bg p-6 transition-transform duration-300 hover:-translate-y-1">
                   <div className="flex items-center justify-between">
                     <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-blue text-white">
                       <I className="h-5 w-5" aria-hidden />
@@ -197,27 +217,14 @@ export default function Home() {
         {/* Cores */}
         <section id="cores" aria-labelledby="titulo-cores" className="scroll-mt-16">
           <div className="mx-auto max-w-6xl px-4 py-20">
-            <div className="max-w-2xl">
+            <div data-reveal className="max-w-2xl">
               <h2 id="titulo-cores" className="text-3xl font-extrabold sm:text-4xl">4 cores. Mesma economia.</h2>
               <p className="mt-3 text-muted">Escolha a que combina com você. Disponibilidade sujeita à frota do dia.</p>
             </div>
             <ul className="mt-10 grid grid-cols-2 gap-4 lg:grid-cols-4">
-              {CORES.map((c) => (
-                <li key={c.id} className="flex flex-col overflow-hidden rounded-2xl bg-white ring-1 ring-border">
-                  <div className="flex flex-1 items-end justify-center bg-gradient-to-b from-white to-bg px-4 pt-6">
-                    <Image
-                      src={c.imagem}
-                      alt={`Moto elétrica ${c.nome.toLowerCase()}`}
-                      width={MOTO_LARGURA}
-                      height={MOTO_ALTURA}
-                      sizes="(min-width: 1024px) 260px, 45vw"
-                      className="h-auto w-full max-w-[220px] drop-shadow-[0_16px_20px_rgba(0,0,0,0.18)]"
-                    />
-                  </div>
-                  <div className="flex items-center gap-3 border-t border-border px-4 py-3">
-                    <span className="h-5 w-5 rounded-full ring-1 ring-border" style={{ backgroundColor: c.hex }} aria-hidden />
-                    <span className="font-semibold">{c.nome}</span>
-                  </div>
+              {CORES.map((c, i) => (
+                <li key={c.id} data-reveal style={{ '--reveal-delay': `${i * 100}ms` } as React.CSSProperties}>
+                  <CartaoMoto cor={c} />
                 </li>
               ))}
             </ul>
@@ -228,12 +235,12 @@ export default function Home() {
         <section aria-labelledby="titulo-requisitos" className="bg-brand-blue text-white">
           <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 md:grid-cols-2 md:items-center">
             <div>
-              <h2 id="titulo-requisitos" className="text-3xl font-extrabold sm:text-4xl">O que você precisa</h2>
+              <h2 id="titulo-requisitos" data-reveal className="text-3xl font-extrabold sm:text-4xl">O que você precisa</h2>
               <p className="mt-3 text-white/85">Sem burocracia. Separe isso e chame a gente.</p>
             </div>
             <ul className="grid gap-3">
-              {REQUISITOS.map((r) => (
-                <li key={r} className="flex items-center gap-3 rounded-xl bg-white/10 px-4 py-3 font-medium ring-1 ring-white/20">
+              {REQUISITOS.map((r, i) => (
+                <li key={r} data-reveal style={{ '--reveal-delay': `${i * 100}ms` } as React.CSSProperties} className="flex items-center gap-3 rounded-xl bg-white/10 px-4 py-3 font-medium ring-1 ring-white/20">
                   <ShieldCheck className="h-5 w-5 shrink-0 text-brand-yellow" aria-hidden /> {r}
                 </li>
               ))}
@@ -244,7 +251,7 @@ export default function Home() {
         {/* FAQ */}
         <section id="duvidas" aria-labelledby="titulo-duvidas" className="scroll-mt-16 bg-white">
           <div className="mx-auto max-w-3xl px-4 py-20">
-            <h2 id="titulo-duvidas" className="text-3xl font-extrabold sm:text-4xl">Dúvidas frequentes</h2>
+            <h2 id="titulo-duvidas" data-reveal className="text-3xl font-extrabold sm:text-4xl">Dúvidas frequentes</h2>
             <div className="mt-8 divide-y divide-border border-y border-border">
               {FAQ.map(([pergunta, resposta]) => (
                 <details key={pergunta} className="group">
@@ -261,7 +268,7 @@ export default function Home() {
 
         {/* CTA final */}
         <section aria-labelledby="titulo-cta" className="px-4 py-20">
-          <div className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl bg-brand-navy px-6 py-12 text-white sm:px-12 md:py-16">
+          <div data-reveal className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl bg-brand-navy px-6 py-12 text-white sm:px-12 md:py-16">
             <div className="relative z-10 max-w-xl">
               <h2 id="titulo-cta" className="text-4xl font-extrabold uppercase italic leading-none sm:text-5xl">
                 Conquiste a sua <span className="text-brand-green">liberdade!</span>
@@ -275,7 +282,7 @@ export default function Home() {
               width={MOTO_LARGURA}
               height={MOTO_ALTURA}
               sizes="320px"
-              className="pointer-events-none absolute -bottom-10 right-0 hidden h-auto w-[300px] opacity-95 md:block lg:right-10"
+              className="vitrine-flutua pointer-events-none absolute -bottom-10 right-0 hidden h-auto w-[300px] opacity-95 md:block lg:right-10"
             />
           </div>
         </section>
@@ -284,7 +291,7 @@ export default function Home() {
       <footer className="border-t border-border bg-white">
         <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 text-sm text-muted md:flex-row md:items-center md:justify-between">
           <div>
-            <Image src="/logo-mobloc.png" alt="Mobloc" width={110} height={25} />
+            <Image src="/logo-mobloc.png" alt="Mobloc" width={110} height={25} className="h-auto w-[110px]" />
             <p className="mt-3">Locação de motos elétricas · {CIDADE}</p>
           </div>
           <div className="flex flex-col gap-2 md:items-end">
@@ -307,6 +314,7 @@ export default function Home() {
       >
         <MessageCircle className="h-6 w-6" aria-hidden />
       </a>
+      <Revelar />
     </>
   );
 }
