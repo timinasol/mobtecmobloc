@@ -19,3 +19,4 @@ export * from './schemas/fase6';
 export * from './mascaras';
 export * from './permissoes';
 export * from './integracoes';
+export * from './prova-vida';

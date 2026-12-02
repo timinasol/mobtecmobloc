@@ -13,7 +13,7 @@ export default function Perfil() {
   const { sair, biometria } = useAuth();
   const { data: me } = useGet<Me>('/me');
   const itens: Array<[string, () => void]> = [
-    ['Meus documentos (KYC)', () => router.push('/(app)/documentos')],
+    ['Verificação de identidade', () => router.push('/(app)/documentos')],
     ['Cartões salvos', () => router.push('/(app)/cartoes')],
     ['Minhas vistorias', () => router.push('/(app)/vistorias')],
     ['Notificações', () => router.push('/(app)/notificacoes')],

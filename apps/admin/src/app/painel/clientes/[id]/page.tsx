@@ -1,6 +1,7 @@
 'use client';
 import { use, useState } from 'react';
-import { FileImage } from 'lucide-react';
+import { FileImage, ShieldCheck, ShieldAlert } from 'lucide-react';
+import { INSTRUCAO_DESAFIO, provaVidaSchema } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Card, CardTitle, Field, Info, Input, PageHeader, Textarea } from '@/components/ui/primitives';
@@ -14,7 +15,7 @@ import { brl, data } from '@/lib/utils';
 interface Ficha {
   id: string; nome: string; email: string; cpf: string | null; telefone: string | null; createdAt: string;
   clienteProfile: { statusKyc: string; motivoReprovacao: string | null; score: number; listaRestritiva: boolean; motivoRestricao: string | null; logradouro: string | null; numero: string | null; bairro: string | null; cidade: string | null; uf: string | null; cep: string | null; cnhNumero: string | null; dataNascimento: string | null; consentimentoLgpdEm: string | null } | null;
-  documentos: Array<{ id: string; tipo: string; createdAt: string; mimeType: string }>;
+  documentos: Array<{ id: string; tipo: string; createdAt: string; mimeType: string; provaVida: unknown }>;
   locacoes: Array<{ id: string; status: string; statusPagamento: string; dataInicio: string; dataFim: string; valorCentavos: number; moto: { chassi: string; modelo: string } }>;
   financeiro: Array<{ status: string; _sum: { valorCentavos: number | null }; _count: number }>;
 }
@@ -61,11 +62,16 @@ export default function ClienteFicha({ params }: { params: Promise<{ id: string 
           {p?.listaRestritiva && <p className="mt-3 rounded bg-red-50 p-2 text-sm text-danger">Lista restritiva: {p.motivoRestricao}</p>}
         </Card>
         <Card>
-          <CardTitle>Documentos (KYC)</CardTitle>
-          <p className="mb-3 text-xs text-muted">Armazenados criptografados. Cada visualização é registrada na auditoria.</p>
+          <CardTitle>Verificação de identidade</CardTitle>
+          <p className="mb-3 text-xs text-muted">Selfie com prova de vida feita no app. Compare o rosto e os dados antes de aprovar. Arquivos criptografados; cada visualização fica na auditoria.</p>
           {c.documentos.length ? c.documentos.map((d) => (
             <button key={d.id} onClick={() => verDocumento(d.id)} className="mb-2 flex w-full items-center gap-3 rounded-lg border border-border p-3 text-left text-sm hover:bg-bg">
-              <FileImage className="h-5 w-5 text-brand-blue" /> {d.tipo.replace(/_/g, ' ')} <span className="ml-auto text-xs text-muted">{data(d.createdAt)}</span>
+              <FileImage className="h-5 w-5 text-brand-blue" aria-hidden />
+              <span className="flex flex-col">
+                {d.tipo.replace(/_/g, ' ')}
+                {d.tipo === 'SELFIE' && <ProvaVidaInfo valor={d.provaVida} />}
+              </span>
+              <span className="ml-auto text-xs text-muted">{data(d.createdAt)}</span>
             </button>
           )) : <p className="text-sm text-muted">Nenhum documento enviado.</p>}
         </Card>
@@ -113,5 +119,19 @@ function Restricao({ clienteId, aberto, restrito, onFechar }: { clienteId: strin
       <Field label="Motivo"><Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} /></Field>
       <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={onFechar}>Cancelar</Button><Button disabled={motivo.length < 3} loading={acao.isPending} onClick={() => acao.mutate(undefined)}>Confirmar</Button></div>
     </Dialog>
+  );
+}
+
+/** Resumo da prova de vida da selfie: o que o app conferiu antes de tirar a foto. */
+function ProvaVidaInfo({ valor }: { valor: unknown }) {
+  const r = provaVidaSchema.safeParse(valor);
+  if (!r.success) {
+    return <span className="mt-0.5 flex items-center gap-1 text-xs text-danger"><ShieldAlert className="h-3.5 w-3.5" aria-hidden /> Sem prova de vida: peça para refazer pelo app</span>;
+  }
+  const gestos = r.data.desafios.map((d) => INSTRUCAO_DESAFIO[d].toLowerCase()).join(', ');
+  return (
+    <span className="mt-0.5 flex items-center gap-1 text-xs text-success">
+      <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> Prova de vida ok · {gestos} · {Math.round(r.data.duracaoMs / 1000)} s
+    </span>
   );
 }

@@ -643,6 +643,8 @@ model Documento {
   hashSha256    String
   /// Conteúdo criptografado (AES-256-GCM) antes de ir ao storage — LGPD
   criptografado Boolean       @default(true)
+  /// Resumo da prova de vida feita no app (selfie): desafios, quadros, duração — ver shared/prova-vida.ts
+  provaVida     Json?
   createdAt     DateTime      @default(now())
   deletedAt     DateTime?
 
