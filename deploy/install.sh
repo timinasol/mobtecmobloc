@@ -4,6 +4,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Swap de 4 GB em VPS com menos de 4 GB de RAM (o build do Next.js pode estourar a memória).
+mem_mb=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
+if [ "$mem_mb" -lt 3800 ] && ! swapon --show | grep -q .; then
+  echo "→ RAM de ${mem_mb} MB: criando swap de 4 GB"
+  fallocate -l 4G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=4096
+  chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile
+  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
 if ! command -v docker >/dev/null 2>&1; then
   echo "→ Instalando Docker..."
   curl -fsSL https://get.docker.com | sh
