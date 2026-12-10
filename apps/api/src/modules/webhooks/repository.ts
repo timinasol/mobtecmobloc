@@ -62,6 +62,20 @@ export class TelemetriaRepository {
     return n > 0;
   }
 
+  /**
+   * Pacote de status sem posição nova (mesmo imei + fixTime de uma posição já gravada):
+   * atualiza ignição/bateria se ele não for mais antigo que a última posição da moto.
+   */
+  async atualizarAtributosDeStatus(moto: MotoRastreada, t: VehicleTelemetry): Promise<void> {
+    await this.prisma.$executeRaw`
+      UPDATE "motos" SET
+        "ignicao" = COALESCE(${t.ignition}::boolean, "ignicao"),
+        "bateriaAtual" = COALESCE(${t.batteryPercent}::int, "bateriaAtual"),
+        "updatedAt" = NOW()
+      WHERE "id" = ${moto.id}
+        AND ("ultimaComunicacaoEm" IS NULL OR "ultimaComunicacaoEm" <= ${t.fixTime})`;
+  }
+
   findTenantConfig(tenantId: string): Promise<{ configuracoes: Prisma.JsonValue } | null> {
     return this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { configuracoes: true } });
   }

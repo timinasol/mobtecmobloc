@@ -35,11 +35,15 @@ export class TelemetriaWebhookService {
       const moto = await this.repo.findMoto(t.imei, t.deviceId);
       if (!moto) {
         r.ignorados++;
-        this.log.warn({ imei: t.imei, deviceId: t.deviceId }, 'Telemetria de rastreador não vinculado a nenhuma moto');
+        // O Traccar encaminha a frota inteira; rastreador de fora do Mobloc é o caso comum.
+        this.log.debug({ imei: t.imei, deviceId: t.deviceId }, 'Telemetria de rastreador não vinculado a nenhuma moto');
         continue;
       }
       const inserido = await this.repo.inserirLogIdempotente(moto, t);
       if (!inserido) {
+        // GT06 e outros mandam ignição/bateria em pacotes de status que reaproveitam a
+        // última posição (mesmo fixTime): aproveita só esses atributos.
+        if (t.ignition !== null || t.batteryPercent !== null) await this.repo.atualizarAtributosDeStatus(moto, t);
         r.duplicados++;
         continue;
       }
