@@ -23,7 +23,8 @@ export const webhookRoutes: FastifyPluginAsyncZod = async (app) => {
   app.post(
     '/tracker',
     {
-      config: { rateLimit: { max: 3000, timeWindow: '1 minute' } },
+      // O Traccar envia todas as posições de um único IP; 3000/min derrubava o encaminhamento com 429.
+      config: { rateLimit: { max: 20000, timeWindow: '1 minute' } },
       schema: {
         tags: ['Webhooks'],
         summary: 'Recebe posições/eventos encaminhados pelo Traccar',

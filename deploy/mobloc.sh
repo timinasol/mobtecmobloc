@@ -15,7 +15,7 @@ case "${1:-}" in
   update)  git pull --ff-only && dc build && dc up -d && dc ps ;;
   status)  dc ps ;;
   logs)    dc logs -f --tail=200 "${@:2}" ;;
-  restart) dc restart "${@:2}" ;;
+  restart) dc up -d --force-recreate "${@:2}" ;;  # recria: `restart` não relê o .env.prod
   down)    dc down ;;
   admin)
     while :; do
