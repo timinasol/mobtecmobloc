@@ -62,3 +62,15 @@ export const GARANTIA_HORA = 30000;
 
 /** Valor em reais sem centavos quando redondo (ex.: "R$ 60", "R$ 7,50"). */
 export const reais = (centavos: number) => brl(centavos).replace(/,00$/, '');
+
+/**
+ * Dados do controlador exibidos nas páginas legais. Preencha razão social, CNPJ e o
+ * e-mail do encarregado (DPO); enquanto vazios, as páginas mostram só o WhatsApp.
+ * TODO(config): dados reais da empresa.
+ */
+export const EMPRESA: { razaoSocial: string | null; cnpj: string | null; emailPrivacidade: string | null } = {
+  razaoSocial: null,
+  cnpj: null,
+  emailPrivacidade: null,
+};
+export const DOCUMENTOS_ATUALIZADOS_EM = '10 de dezembro de 2026';

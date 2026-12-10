@@ -20,9 +20,9 @@ export default function PainelLayout({ children }: { children: ReactNode }) {
   });
   if (carregando || !usuario) return <div className="flex h-screen items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-brand-blue" /></div>;
   return (
-    <div className="flex">
+    <div className="lg:flex">
       <Sidebar />
-      <main className="h-screen flex-1 overflow-y-auto p-8">{children}</main>
+      <main className="min-h-screen flex-1 px-4 pb-8 pt-20 lg:h-screen lg:overflow-y-auto lg:p-8">{children}</main>
     </div>
   );
 }

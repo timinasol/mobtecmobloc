@@ -12,3 +12,9 @@ next-env.d.ts
 *.tsbuildinfo
 .env.local
 .expo
+
+# Chaves de envio às lojas (nunca versionar)
+google-play-service-account.json
+*.p8
+*.p12
+*.mobileprovision
