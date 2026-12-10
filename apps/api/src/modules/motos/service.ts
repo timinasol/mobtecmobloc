@@ -154,7 +154,7 @@ export class MotoService {
         throw new ConflictError(
           r.motivoNegado === 'EM_MOVIMENTO'
             ? `Bloqueio não enviado: moto em movimento (${r.telemetria?.speedKmh ?? '?'} km/h). Comando agendado e central alertada.`
-            : 'Bloqueio não enviado: telemetria indisponível para confirmar que a moto está parada.',
+            : 'Bloqueio não enviado: rastreador offline ou sem telemetria para confirmar que a moto está parada. Comando agendado e central alertada.',
           'BLOQUEIO_INSEGURO',
           {
             motivo: r.motivoNegado,

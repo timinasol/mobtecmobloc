@@ -69,9 +69,20 @@ describe('POST /api/v1/motos/:id/bloqueio — trava de velocidade', () => {
     expect(res.json().comando).toMatchObject({ tipo: 'DESBLOQUEIO', status: 'ENVIADO' });
   });
 
-  it('registra FALHOU quando o rastreador não confirma', async () => {
+  it('rastreador offline: não envia (a última posição pode estar velha), agenda e alerta', async () => {
     const m = await criarMoto(ctx, base.tenant.id, { status: 'LOCADA' });
     ctx.tracker.setTelemetry(m.imeiRastreador!, { speedKmh: 0, ignition: false });
+    ctx.tracker.setOffline(m.imeiRastreador!);
+    const res = await bloquear(m.id);
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error).toMatchObject({ code: 'BLOQUEIO_INSEGURO', details: { motivo: 'TELEMETRIA_INDISPONIVEL' } });
+    expect((await ctx.prisma.comandoRastreador.findFirstOrThrow({ where: { motoId: m.id } })).status).toBe('AGENDADO');
+    expect(ctx.tracker.comandosEnviados).toHaveLength(0);
+  });
+
+  it('registra FALHOU quando o rastreador não confirma o comando', async () => {
+    const m = await criarMoto(ctx, base.tenant.id, { status: 'LOCADA' });
+    ctx.tracker.setTelemetry(m.imeiRastreador!, { speedKmh: 0, ignition: false, online: true });
     ctx.tracker.setOffline(m.imeiRastreador!);
     const res = await bloquear(m.id);
     expect(res.statusCode).toBe(409);
