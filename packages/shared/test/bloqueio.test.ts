@@ -20,6 +20,11 @@ describe('trava de velocidade no bloqueio', () => {
     expect(avaliarSegurancaBloqueio({ ignition: true, speedKmh: null })).toEqual({ permitido: false, motivo: 'TELEMETRIA_INDISPONIVEL' });
   });
 
+  it('nega com o rastreador offline, mesmo que a última posição diga parada', () => {
+    expect(avaliarSegurancaBloqueio({ ignition: false, speedKmh: 0, online: false })).toEqual({ permitido: false, motivo: 'TELEMETRIA_INDISPONIVEL' });
+    expect(avaliarSegurancaBloqueio({ ignition: false, speedKmh: 0, online: true })).toEqual({ permitido: true });
+  });
+
   it('respeita limite configurável', () => {
     expect(avaliarSegurancaBloqueio({ ignition: true, speedKmh: 8 }, 10)).toEqual({ permitido: true });
   });
