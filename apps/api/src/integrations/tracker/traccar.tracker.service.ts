@@ -1,6 +1,6 @@
 import type { CurvaBateria } from '@mobloc/shared';
 import { TrackerDeviceNotFoundError, TrackerService, TrackerUnavailableError } from './tracker.service';
-import type { CommandResult, VehicleTelemetry } from './tracker.types';
+import type { CommandResult, TrackerDevice, VehicleTelemetry } from './tracker.types';
 import { CircuitBreaker, HttpStatusError, withRetry } from './http-resilience';
 import { parseTraccarForward, parseTraccarPosition } from './traccar.payload';
 
@@ -20,6 +20,9 @@ export interface TraccarConfig {
 interface TraccarDeviceDto {
   id: number;
   uniqueId: string;
+  name?: string;
+  model?: string | null;
+  disabled?: boolean;
   status?: string;
   lastUpdate?: string;
   positionId?: number;
@@ -86,6 +89,27 @@ export class TraccarTrackerService extends TrackerService {
     if (!device) return null;
     this.cacheDevice(imei, device.id);
     return device;
+  }
+
+  async listDevices(): Promise<TrackerDevice[]> {
+    // GET /api/devices sem filtro devolve os devices que o usuário do token enxerga.
+    const devices = await this.request<TraccarDeviceDto[]>('GET', 'api/devices');
+    if (!Array.isArray(devices)) return [];
+    return devices
+      .filter((d) => typeof d.id === 'number' && typeof d.uniqueId === 'string')
+      .map((d) => {
+        this.cacheDevice(d.uniqueId, d.id);
+        const ultima = d.lastUpdate ? new Date(d.lastUpdate) : null;
+        return {
+          deviceId: d.id,
+          uniqueId: d.uniqueId,
+          nome: d.name?.trim() || d.uniqueId,
+          online: d.status === 'online',
+          ultimaAtualizacao: ultima && !Number.isNaN(ultima.getTime()) ? ultima : null,
+          modelo: d.model?.trim() || null,
+          desativado: d.disabled === true,
+        };
+      });
   }
 
   private cacheDevice(imei: string, id: number) {

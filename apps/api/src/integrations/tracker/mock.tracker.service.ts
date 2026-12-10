@@ -1,5 +1,5 @@
 import { TrackerService } from './tracker.service';
-import type { CommandResult, VehicleTelemetry } from './tracker.types';
+import type { CommandResult, TrackerDevice, VehicleTelemetry } from './tracker.types';
 import { parseTraccarForward } from './traccar.payload';
 
 /** Centro de Uberlândia-MG. */
@@ -40,6 +40,7 @@ export class MockTrackerService extends TrackerService {
     this.overrides.clear();
     this.offline.clear();
     this.comandosEnviados.length = 0;
+    this.devices = null;
   }
 
   async getVehicleTelemetry(imei: string): Promise<VehicleTelemetry> {
@@ -75,6 +76,27 @@ export class MockTrackerService extends TrackerService {
       message: block ? 'engineStop enviado (mock)' : 'engineResume enviado (mock)',
       raw: { mock: true, type: block ? 'engineStop' : 'engineResume' },
     };
+  }
+
+  /** Devices simulados; nos testes, substitua com `setDevices`. */
+  private devices: TrackerDevice[] | null = null;
+
+  setDevices(devices: TrackerDevice[] | null): void {
+    this.devices = devices;
+  }
+
+  async listDevices(): Promise<TrackerDevice[]> {
+    if (this.devices) return this.devices;
+    const agora = this.now();
+    return ['352093081234561', '352093081234562', '352093081234563'].map((uniqueId, i) => ({
+      deviceId: (hash(uniqueId) % 90_000) + 10_000,
+      uniqueId,
+      nome: `Moto simulada ${i + 1}`,
+      online: !this.offline.has(uniqueId),
+      ultimaAtualizacao: agora,
+      modelo: null,
+      desativado: false,
+    }));
   }
 
   async resolveDeviceId(imei: string): Promise<number | null> {

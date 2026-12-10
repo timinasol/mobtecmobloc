@@ -1,7 +1,7 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type { ProvedorId } from '@mobloc/shared';
 import type { Env } from '@/config/env';
-import { TraccarTrackerService, TrackerService, type CommandResult, type VehicleTelemetry } from '@/integrations/tracker';
+import { TraccarTrackerService, TrackerService, type CommandResult, type TrackerDevice, type VehicleTelemetry } from '@/integrations/tracker';
 import { PagarmeGateway, type PaymentGateway } from '@/integrations/payment';
 import { ClicksignProvider, type SignatureProvider } from '@/integrations/signature';
 import { realTransports, type NotificationTransports } from '@/integrations/notification';
@@ -182,6 +182,9 @@ class TrackerDaEmpresa extends TrackerService {
   }
   async resolveDeviceId(imei: string): Promise<number | null> {
     return (await this.rt.tracker(this.tenantId)).resolveDeviceId(imei);
+  }
+  async listDevices(): Promise<TrackerDevice[]> {
+    return (await this.rt.tracker(this.tenantId)).listDevices();
   }
   normalizeWebhookPayload(body: unknown): VehicleTelemetry[] {
     return this.rt.padroes.tracker.normalizeWebhookPayload(body);

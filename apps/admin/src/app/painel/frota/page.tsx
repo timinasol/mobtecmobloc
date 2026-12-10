@@ -1,12 +1,13 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, Satellite } from 'lucide-react';
 import type { MotoResponse } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, PageHeader, Select } from '@/components/ui/primitives';
 import { MotoForm } from '@/components/moto-form';
+import { ImportarTraccar } from '@/components/importar-traccar';
 import { Paginacao, Tabela } from '@/components/ui/table';
 import { Bateria, Status } from '@/components/status';
 import { useGet } from '@/hooks/use-api';
@@ -21,6 +22,7 @@ export default function FrotaPage() {
   const { tem } = useAuth();
   const [filtros, setFiltros] = useState({ status: '', busca: '', modelo: '', page: 1 });
   const [novo, setNovo] = useState(false);
+  const [importar, setImportar] = useState(false);
   const { data, isLoading } = useGet<Paginado<MotoResponse>>('/motos', { ...filtros, pageSize: 20 });
 
   return (
@@ -28,7 +30,12 @@ export default function FrotaPage() {
       <PageHeader
         titulo="Frota"
         descricao="Motos identificadas pelo chassi (VIN)"
-        acoes={tem('motos.gerenciar') && <Button onClick={() => setNovo(true)}><Plus className="h-4 w-4" /> Cadastrar moto</Button>}
+        acoes={tem('motos.gerenciar') && (
+          <>
+            <Button variant="outline" onClick={() => setImportar(true)}><Satellite className="h-4 w-4" aria-hidden /> Importar do Traccar</Button>
+            <Button onClick={() => setNovo(true)}><Plus className="h-4 w-4" aria-hidden /> Cadastrar moto</Button>
+          </>
+        )}
       />
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
         <Input placeholder="Buscar nome, chassi, identificador ou CPF/CNPJ" value={filtros.busca} onChange={(e) => setFiltros({ ...filtros, busca: e.target.value, page: 1 })} />
@@ -53,6 +60,9 @@ export default function FrotaPage() {
       />
       <Paginacao meta={data?.meta} onPage={(page) => setFiltros({ ...filtros, page })} />
       <NovaMoto aberto={novo} onFechar={() => setNovo(false)} />
+      <Dialog aberto={importar} onFechar={() => setImportar(false)} titulo="Importar moto do Traccar" largura="max-w-xl">
+        {importar && <ImportarTraccar onFechar={() => setImportar(false)} />}
+      </Dialog>
     </>
   );
 }

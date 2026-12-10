@@ -20,3 +20,15 @@ export interface CommandResult {
   message?: string;
   raw?: unknown;
 }
+
+/** Dispositivo cadastrado no rastreador (para importar motos). */
+export interface TrackerDevice {
+  deviceId: number;
+  /** Identificador do device (IMEI, serial…) = `imeiRastreador` no Mobloc. */
+  uniqueId: string;
+  nome: string;
+  online: boolean;
+  ultimaAtualizacao: Date | null;
+  modelo: string | null;
+  desativado: boolean;
+}

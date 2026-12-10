@@ -167,3 +167,39 @@ describe('PATCH /api/v1/motos/:id e /status', () => {
     expect(ok.json().status).toBe('DISPONIVEL');
   });
 });
+
+describe('GET /api/v1/motos/rastreador/dispositivos', () => {
+  const url = '/api/v1/motos/rastreador/dispositivos';
+  const device = (uniqueId: string, nome: string, extra: Partial<{ online: boolean; desativado: boolean }> = {}) => ({
+    deviceId: Number(uniqueId.replace(/\D/g, '').slice(-6)) || 1,
+    uniqueId,
+    nome,
+    online: true,
+    ultimaAtualizacao: new Date('2026-12-10T12:00:00.000Z'),
+    modelo: null,
+    desativado: false,
+    ...extra,
+  });
+
+  it('lista os devices do Traccar e marca os que já são motos da empresa', async () => {
+    const cadastrada = imei();
+    ctx.tracker.setDevices([device('5302652', 'Zeta'), device(cadastrada, 'Alfa'), device('999', 'Beta', { desativado: true })]);
+    const criada = await ctx.app.inject({ method: 'POST', url: '/api/v1/motos', headers: auth(base.adminToken), payload: { ...novaMoto(), imeiRastreador: cadastrada } });
+    expect(criada.statusCode).toBe(201);
+
+    const res = await ctx.app.inject({ method: 'GET', url, headers: auth(base.adminToken) });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.provedor).toBe('mock');
+    expect(body.dispositivos.map((d: { uniqueId: string; motoId: string | null }) => [d.uniqueId, d.motoId])).toEqual([
+      ['5302652', null],
+      [cadastrada, criada.json().id],
+      ['999', null],
+    ]);
+  });
+
+  it('é restrito a quem pode cadastrar motos', async () => {
+    const res = await ctx.app.inject({ method: 'GET', url, headers: auth(base.clienteToken) });
+    expect(res.statusCode).toBe(403);
+  });
+});

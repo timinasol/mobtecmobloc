@@ -1,4 +1,4 @@
-import type { CommandResult, VehicleTelemetry } from './tracker.types';
+import type { CommandResult, TrackerDevice, VehicleTelemetry } from './tracker.types';
 
 /**
  * Porta (Ports & Adapters) para o sistema de rastreamento.
@@ -16,6 +16,9 @@ export abstract class TrackerService {
 
   /** Resolve o ID interno do device no provedor a partir do IMEI. `null` se não existir. */
   abstract resolveDeviceId(imei: string): Promise<number | null>;
+
+  /** Dispositivos que o usuário do rastreador enxerga (para importar motos). */
+  abstract listDevices(): Promise<TrackerDevice[]>;
 
   /** Converte o corpo recebido no webhook para o DTO interno. Ignora itens inválidos. */
   abstract normalizeWebhookPayload(body: unknown): VehicleTelemetry[];

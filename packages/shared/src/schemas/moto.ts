@@ -140,3 +140,24 @@ export const comandoResponseSchema = z.object({
   motivo: z.string(),
   criadoEm: z.date(),
 });
+
+/** Dispositivo do rastreador (Traccar) para importar como moto. */
+export const dispositivoRastreadorSchema = z.object({
+  deviceId: z.number().int(),
+  /** Identificador no rastreador = `imeiRastreador` da moto. */
+  uniqueId: z.string(),
+  nome: z.string(),
+  online: z.boolean(),
+  ultimaAtualizacao: z.date().nullable(),
+  modelo: z.string().nullable(),
+  desativado: z.boolean(),
+  /** Moto desta empresa que já usa esse identificador (null = disponível para importar). */
+  motoId: z.string().nullable(),
+});
+export type DispositivoRastreador = z.infer<typeof dispositivoRastreadorSchema>;
+
+export const dispositivosRastreadorResponseSchema = z.object({
+  provedor: z.string(),
+  dispositivos: z.array(dispositivoRastreadorSchema),
+});
+export type DispositivosRastreadorResponse = z.infer<typeof dispositivosRastreadorResponseSchema>;
