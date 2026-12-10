@@ -69,6 +69,11 @@ export interface BuildAppOptions {
   realtime?: boolean;
 }
 
+/** Troca o valor de parâmetros sensíveis da query string por `[oculto]` (logs). */
+export function ocultarSegredosDaUrl(url: string): string {
+  return url.replace(/([?&](?:token|secret|signature|sig)=)[^&#]*/gi, '$1[oculto]');
+}
+
 export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> {
   const { env } = opts;
   const app = Fastify({
@@ -77,7 +82,17 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
         ? false
         : {
             level: env.LOG_LEVEL,
-            redact: ['req.headers.authorization', 'req.headers["x-tracker-secret"]', 'req.query.token'],
+            redact: ['req.headers.authorization', 'req.headers["x-tracker-secret"]'],
+            // O Traccar envia o segredo do webhook em `?token=`: nunca gravar a URL com ele.
+            serializers: {
+              req: (req: { method: string; url: string; hostname?: string; ip?: string; id?: string }) => ({
+                id: req.id,
+                method: req.method,
+                url: ocultarSegredosDaUrl(req.url),
+                hostname: req.hostname,
+                remoteAddress: req.ip,
+              }),
+            },
             ...(env.NODE_ENV === 'development' ? { transport: { target: 'pino-pretty', options: { translateTime: 'SYS:HH:MM:ss' } } } : {}),
           },
     trustProxy: true,
