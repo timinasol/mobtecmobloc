@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import {
   assertTransicaoMoto,
+  type DispositivosRastreadorResponse,
   type MotoBloqueioInput,
   type MotoCreateInput,
   type MotoListQuery,
@@ -82,6 +83,31 @@ export class MotoService {
 
   async obter(id: string) {
     return toMotoResponse(await this.obterEntidade(id));
+  }
+
+  /**
+   * Dispositivos do rastreador da empresa, marcando os que já viraram moto aqui.
+   * Desativados no Traccar vêm por último; cadastrados depois dos disponíveis.
+   */
+  async listarDispositivosRastreador(provedor: string): Promise<DispositivosRastreadorResponse> {
+    const devices = await this.tracker.listDevices();
+    const ids = devices.map((d) => d.uniqueId);
+    const motos = ids.length
+      ? await this.db.moto.findMany({
+          where: { tenantId: this.tenantId, deletedAt: null, imeiRastreador: { in: ids } },
+          select: { id: true, imeiRastreador: true },
+        })
+      : [];
+    const porImei = new Map(motos.map((m) => [m.imeiRastreador, m.id]));
+    const dispositivos = devices
+      .map((d) => ({ ...d, motoId: porImei.get(d.uniqueId) ?? null }))
+      .sort(
+        (a, b) =>
+          Number(a.desativado) - Number(b.desativado) ||
+          Number(a.motoId !== null) - Number(b.motoId !== null) ||
+          a.nome.localeCompare(b.nome, 'pt-BR'),
+      );
+    return { provedor, dispositivos };
   }
 
   async obterPorChassi(chassi: string) {

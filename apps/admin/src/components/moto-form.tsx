@@ -78,9 +78,9 @@ function corpo(f: Campos, editando: boolean) {
   return Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined));
 }
 
-export function MotoForm({ moto, onFechar }: { moto?: MotoResponse; onFechar: () => void }) {
+export function MotoForm({ moto, onFechar, sugestao }: { moto?: MotoResponse; onFechar: () => void; sugestao?: Partial<Pick<Campos, 'nome' | 'imeiRastreador'>> }) {
   const editando = !!moto;
-  const [f, setF] = useState<Campos>(() => inicial(moto));
+  const [f, setF] = useState<Campos>(() => ({ ...inicial(moto), ...sugestao }));
   const [erros, setErros] = useState<Partial<Record<Chave, string>>>({});
   const [extraAberto, setExtraAberto] = useState(false);
   const form = useRef<HTMLFormElement>(null);

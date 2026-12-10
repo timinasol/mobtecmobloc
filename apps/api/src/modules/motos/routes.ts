@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { comandoResponseSchema, errorResponseSchema, idParamSchema, motoBloqueioSchema, motoCreateSchema, motoListQuerySchema, motoListResponseSchema, motoResponseSchema, motoStatusUpdateSchema, motoUpdateSchema, telemetriaResponseSchema, vinSchema } from '@mobloc/shared';
+import { comandoResponseSchema, dispositivosRastreadorResponseSchema, errorResponseSchema, idParamSchema, motoBloqueioSchema, motoCreateSchema, motoListQuerySchema, motoListResponseSchema, motoResponseSchema, motoStatusUpdateSchema, motoUpdateSchema, telemetriaResponseSchema, vinSchema } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { MotoService } from './service';
 import { BloqueioService } from '@/modules/rastreamento/bloqueio.service';
@@ -61,6 +61,27 @@ export const motoRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     },
     async (req) => service(req).svc.listar(req.query),
+  );
+
+  app.get(
+    '/rastreador/dispositivos',
+    {
+      preHandler: escrita,
+      schema: {
+        tags: ['Motos'],
+        summary: 'Dispositivos do rastreador para importar como moto',
+        description:
+          'Lista os devices que o usuário do Traccar da empresa enxerga (`GET /api/devices`), com `motoId` preenchido quando o identificador já é de uma moto desta empresa. ' +
+          'Use para cadastrar a moto sem digitar o identificador.',
+        security,
+        response: { 200: dispositivosRastreadorResponseSchema, 502: errorResponseSchema, ...erros },
+      },
+    },
+    async (req) => {
+      const { ctx, svc } = service(req);
+      const provedor = (await app.integracoes.tracker(ctx.tenantId)).provider;
+      return svc.listarDispositivosRastreador(provedor);
+    },
   );
 
   app.get(

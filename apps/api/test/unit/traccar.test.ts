@@ -107,4 +107,28 @@ describe('TraccarTrackerService', () => {
     expect(r).toHaveLength(2);
     expect(r[1]).toMatchObject({ eventType: 'geofenceExit', imei: '860' });
   });
+
+  it('lista os devices do usuário do token para importar', async () => {
+    const fetchImpl = fakeFetch((url) => {
+      expect(url.pathname).toBe('/api/devices');
+      expect(url.search).toBe('');
+      return {
+        status: 200,
+        body: [
+          { id: 9, uniqueId: '5302652', name: ' Moto 01 ', status: 'online', lastUpdate: '2026-12-10T12:00:00.000Z', model: 'GT06' },
+          { id: 10, uniqueId: 'SN-2', status: 'offline', disabled: true },
+          { id: 'x', uniqueId: 3 },
+        ],
+      };
+    });
+    const svc = new TraccarTrackerService({ ...cfg, fetchImpl });
+    const devices = await svc.listDevices();
+    expect(devices).toEqual([
+      { deviceId: 9, uniqueId: '5302652', nome: 'Moto 01', online: true, ultimaAtualizacao: new Date('2026-12-10T12:00:00.000Z'), modelo: 'GT06', desativado: false },
+      { deviceId: 10, uniqueId: 'SN-2', nome: 'SN-2', online: false, ultimaAtualizacao: null, modelo: null, desativado: true },
+    ]);
+    // Alimenta o cache: resolver o deviceId depois não chama o Traccar de novo.
+    expect(await svc.resolveDeviceId('5302652')).toBe(9);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
 });

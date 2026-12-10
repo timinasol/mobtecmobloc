@@ -16,7 +16,7 @@ export function Dialog({ aberto, onFechar, titulo, children, largura = 'max-w-lg
       <div role="dialog" aria-modal className={cn('w-full rounded-xl bg-white p-6 shadow-xl', largura)} onMouseDown={(e) => e.stopPropagation()}>
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-semibold">{titulo}</h2>
-          <button onClick={onFechar} aria-label="Fechar" className="rounded p-1 hover:bg-bg"><X className="h-5 w-5" /></button>
+          <button type="button" onClick={onFechar} aria-label="Fechar" className="-mr-2 flex h-11 w-11 items-center justify-center rounded hover:bg-bg"><X className="h-5 w-5" aria-hidden /></button>
         </div>
         {children}
       </div>
