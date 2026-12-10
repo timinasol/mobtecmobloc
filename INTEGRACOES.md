@@ -31,7 +31,7 @@ Trocar a `DOCUMENT_ENCRYPTION_KEY` invalida os segredos salvos: será preciso ca
 **Arquivos:** `apps/api/src/integrations/tracker/traccar.tracker.service.ts` e `traccar.payload.ts`.
 
 ### Nossa instância (confirmado em 01/12/2026)
-- Endereço: `https://emui.minasolpaineis.com.br` — **Traccar 6.3** (`GET /api/server`, rota pública).
+- Endereço: `https://emui.monitoramentominasol.com.br` — **Traccar 6.3** (`GET /api/server`, rota pública).
 - Cadastro público desativado (`registration: false`) → o usuário da integração é criado por um administrador.
 - `speedUnit: kmh` é só preferência de exibição da interface; pela API a velocidade continua em **nós** (o parser converte).
 - Ainda falta confirmar com usuário autenticado: atributos reais das posições (ignição/bateria), tipos de comando aceitos pelos rastreadores e o formato do encaminhamento.
@@ -47,7 +47,7 @@ Trocar a `DOCUMENT_ENCRYPTION_KEY` invalida os segredos salvos: será preciso ca
 1. No `.env` da API:
    ```env
    TRACKER_PROVIDER=traccar
-   TRACCAR_BASE_URL=https://emui.minasolpaineis.com.br
+   TRACCAR_BASE_URL=https://emui.monitoramentominasol.com.br
    TRACCAR_TOKEN=            # token de usuário do Traccar (Configurações → Usuário → Token)
    # ou, se preferir Basic:
    TRACCAR_USER=
