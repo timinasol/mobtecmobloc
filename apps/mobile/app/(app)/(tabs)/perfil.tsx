@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Alert, Pressable, Share, Switch, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, Share, Switch, Text, View } from 'react-native';
 import { Card, Linha, Tela, Titulo, s } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -65,6 +65,8 @@ export default function Perfil() {
       <Card>
         <Text style={s.rotulo}>Privacidade (LGPD)</Text>
         <Pressable onPress={() => void exportar()} style={s.linha}><Text style={s.valor}>Exportar meus dados</Text><Text style={s.sub}>›</Text></Pressable>
+        <Pressable onPress={() => void Linking.openURL('https://mobtec.com.br/privacidade')} style={s.linha}><Text style={s.valor}>Política de privacidade</Text><Text style={s.sub}>›</Text></Pressable>
+        <Pressable onPress={() => void Linking.openURL('https://mobtec.com.br/termos')} style={s.linha}><Text style={s.valor}>Termos de uso</Text><Text style={s.sub}>›</Text></Pressable>
         <Pressable onPress={excluir} style={s.linha}><Text style={[s.valor, { color: cores.vermelho }]}>Excluir minha conta</Text></Pressable>
       </Card>
       <Pressable onPress={async () => { await sair(); router.replace('/(auth)/login'); }}><Text style={{ color: cores.vermelho, textAlign: 'center', marginTop: 10, fontWeight: '600' }}>Sair</Text></Pressable>

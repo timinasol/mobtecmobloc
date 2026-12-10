@@ -299,6 +299,11 @@ export default function Home() {
               WhatsApp {WHATSAPP_EXIBICAO}
             </a>
             <Link href="/login" className="hover:text-brand-navy">Área da equipe</Link>
+            <div className="flex gap-4">
+              <Link href="/privacidade" className="hover:text-brand-navy">Privacidade</Link>
+              <Link href="/termos" className="hover:text-brand-navy">Termos</Link>
+              <Link href="/excluir-conta" className="hover:text-brand-navy">Excluir conta</Link>
+            </div>
             <p>© {new Date().getFullYear()} Mobloc</p>
           </div>
         </div>
