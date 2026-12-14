@@ -1,15 +1,17 @@
 'use client';
-import { use, useState } from 'react';
-import { FileImage, ShieldCheck, ShieldAlert } from 'lucide-react';
-import { INSTRUCAO_DESAFIO, provaVidaSchema } from '@mobloc/shared';
+import { use, useEffect, useRef, useState } from 'react';
+import { Copy, FileImage, MessageCircle, Send, ShieldCheck, ShieldAlert, Upload, UserCheck } from 'lucide-react';
+import { toast } from 'sonner';
+import { conferenciaPresencialSchema, INSTRUCAO_DESAFIO, provaVidaSchema } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { Card, CardTitle, Field, Info, Input, PageHeader, Textarea } from '@/components/ui/primitives';
+import { Card, CardTitle, Field, Info, Input, PageHeader, Select, Textarea } from '@/components/ui/primitives';
 import { Tabela } from '@/components/ui/table';
 import { Status } from '@/components/status';
-import { patch, useAcao, useGet } from '@/hooks/use-api';
+import { patch, post, useAcao, useGet } from '@/hooks/use-api';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { lerLinkAcesso } from '@/lib/link-acesso';
 import { brl, data } from '@/lib/utils';
 
 interface Ficha {
@@ -63,7 +65,7 @@ export default function ClienteFicha({ params }: { params: Promise<{ id: string 
         </Card>
         <Card>
           <CardTitle>Verificação de identidade</CardTitle>
-          <p className="mb-3 text-xs text-muted">Selfie com prova de vida feita no app. Compare o rosto e os dados antes de aprovar. Arquivos criptografados; cada visualização fica na auditoria.</p>
+          <p className="mb-3 text-xs text-muted">Selfie com prova de vida feita no app, ou tirada no balcão pela equipe. Compare o rosto e os dados antes de aprovar. Arquivos criptografados; cada visualização fica na auditoria.</p>
           {c.documentos.length ? c.documentos.map((d) => (
             <button key={d.id} onClick={() => verDocumento(d.id)} className="mb-2 flex w-full items-center gap-3 rounded-lg border border-border p-3 text-left text-sm hover:bg-bg">
               <FileImage className="h-5 w-5 text-brand-blue" aria-hidden />
@@ -74,6 +76,7 @@ export default function ClienteFicha({ params }: { params: Promise<{ id: string 
               <span className="ml-auto text-xs text-muted">{data(d.createdAt)}</span>
             </button>
           )) : <p className="text-sm text-muted">Nenhum documento enviado.</p>}
+          {tem('clientes.cadastrar') && <EnviarDocumento clienteId={id} />}
         </Card>
         <Card>
           <CardTitle>Financeiro</CardTitle>
@@ -81,6 +84,7 @@ export default function ClienteFicha({ params }: { params: Promise<{ id: string 
           {!c.financeiro.length && <p className="text-sm text-muted">Sem faturas.</p>}
         </Card>
       </div>
+      {tem('clientes.cadastrar') && <AcessoApp clienteId={id} telefone={c.telefone} />}
       <CardTitle className="mt-6">Locações</CardTitle>
       <Tabela linhas={c.locacoes} chave={(l) => l.id} vazio="Sem locações." colunas={[
         { titulo: 'Moto', render: (l) => `${l.moto.modelo} · ${l.moto.chassi}` },
@@ -124,14 +128,96 @@ function Restricao({ clienteId, aberto, restrito, onFechar }: { clienteId: strin
 
 /** Resumo da prova de vida da selfie: o que o app conferiu antes de tirar a foto. */
 function ProvaVidaInfo({ valor }: { valor: unknown }) {
+  const presencial = conferenciaPresencialSchema.safeParse(valor);
+  if (presencial.success) {
+    return (
+      <span className="mt-0.5 flex items-center gap-1 text-xs text-success">
+        <UserCheck className="h-3.5 w-3.5" aria-hidden /> Conferida em pessoa por {presencial.data.conferidoPorNome} · {data(presencial.data.conferidoEm)}
+      </span>
+    );
+  }
   const r = provaVidaSchema.safeParse(valor);
   if (!r.success) {
-    return <span className="mt-0.5 flex items-center gap-1 text-xs text-danger"><ShieldAlert className="h-3.5 w-3.5" aria-hidden /> Sem prova de vida: peça para refazer pelo app</span>;
+    return <span className="mt-0.5 flex items-center gap-1 text-xs text-danger"><ShieldAlert className="h-3.5 w-3.5" aria-hidden /> Sem prova de vida: refaça pelo app ou tire no balcão</span>;
   }
   const gestos = r.data.desafios.map((d) => INSTRUCAO_DESAFIO[d].toLowerCase()).join(', ');
   return (
     <span className="mt-0.5 flex items-center gap-1 text-xs text-success">
       <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> Prova de vida ok · {gestos} · {Math.round(r.data.duracaoMs / 1000)} s
     </span>
+  );
+}
+
+const TIPOS_DOCUMENTO = [
+  { valor: 'SELFIE', rotulo: 'Selfie (tirada agora, com o cliente presente)' },
+  { valor: 'CNH', rotulo: 'CNH' },
+  { valor: 'RG_FRENTE', rotulo: 'RG (frente)' },
+  { valor: 'RG_VERSO', rotulo: 'RG (verso)' },
+  { valor: 'COMPROVANTE_RESIDENCIA', rotulo: 'Comprovante de residência' },
+  { valor: 'OUTRO', rotulo: 'Outro' },
+];
+
+/** Envio de documento pela equipe (atendimento no balcão). Substitui o anterior do mesmo tipo. */
+function EnviarDocumento({ clienteId }: { clienteId: string }) {
+  const [tipo, setTipo] = useState('SELFIE');
+  const [arquivo, setArquivo] = useState<File | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const enviar = useAcao(
+    () => {
+      const form = new FormData();
+      form.append('file', arquivo!);
+      return api(`/clientes/${clienteId}/documentos`, { method: 'POST', form, query: { tipo } });
+    },
+    {
+      sucesso: 'Documento enviado',
+      invalidar: [[`/clientes/${clienteId}`]],
+      onSucesso: () => {
+        setArquivo(null);
+        if (input.current) input.current.value = '';
+      },
+    },
+  );
+  return (
+    <div className="mt-4 border-t border-border pt-4">
+      <p className="mb-3 text-sm font-medium">Enviar documento</p>
+      <div className="grid gap-3">
+        <Field label="Tipo"><Select value={tipo} onChange={(e) => setTipo(e.target.value)} className="min-h-11">{TIPOS_DOCUMENTO.map((t) => <option key={t.valor} value={t.valor}>{t.rotulo}</option>)}</Select></Field>
+        <Field label="Arquivo" dica={tipo === 'SELFIE' ? 'Fica registrado que você conferiu o rosto em pessoa.' : 'Foto (JPG, PNG, WebP) ou PDF, até 10 MB.'}>
+          <Input ref={input} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" capture={tipo === 'SELFIE' ? 'user' : undefined} onChange={(e) => setArquivo(e.target.files?.[0] ?? null)} className="h-auto min-h-11 py-2" />
+        </Field>
+        <Button className="min-h-11" disabled={!arquivo} loading={enviar.isPending} onClick={() => enviar.mutate(undefined)}><Upload className="h-4 w-4" aria-hidden /> Enviar documento</Button>
+      </div>
+    </div>
+  );
+}
+
+/** Link para o cliente criar a senha do app. A equipe só vê o link enquanto o cliente cadastrado no painel não criou a senha. */
+function AcessoApp({ clienteId, telefone }: { clienteId: string; telefone: string | null }) {
+  const [link, setLink] = useState<string | null>(null);
+  useEffect(() => setLink(lerLinkAcesso(clienteId)), [clienteId]);
+  const reenviar = useAcao(() => post<{ ok: true; linkAcesso: string | null }>(`/clientes/${clienteId}/enviar-acesso`), {
+    sucesso: 'Link enviado por e-mail e WhatsApp',
+    invalidar: [[`/clientes/${clienteId}`]],
+    onSucesso: (r) => setLink(r.linkAcesso),
+  });
+  const fone = (telefone ?? '').replace(/\D/g, '');
+  const whatsapp = link && fone ? `https://wa.me/55${fone}?text=${encodeURIComponent(`Olá! Crie sua senha do app Mobloc por este link (vale 7 dias): ${link}`)}` : null;
+  return (
+    <Card className="mt-6">
+      <CardTitle>Acesso ao app</CardTitle>
+      <p className="text-sm text-muted">O cliente entra no app com CPF ou e-mail e a senha que ele mesmo cria pelo link de acesso.</p>
+      {link && (
+        <div className="mt-3 grid gap-2">
+          <Field label="Link de primeiro acesso" dica="Vale 7 dias e para de funcionar depois que o cliente cria a senha.">
+            <Input readOnly value={link} onFocus={(e) => e.target.select()} className="min-h-11 font-mono text-xs" />
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" className="min-h-11" onClick={() => { void navigator.clipboard.writeText(link); toast.success('Link copiado'); }}><Copy className="h-4 w-4" aria-hidden /> Copiar link</Button>
+            {whatsapp && <a href={whatsapp} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-white px-4 text-sm font-medium hover:bg-bg"><MessageCircle className="h-4 w-4" aria-hidden /> Abrir no WhatsApp</a>}
+          </div>
+        </div>
+      )}
+      <Button variant={link ? 'ghost' : 'outline'} className="mt-3 min-h-11" loading={reenviar.isPending} onClick={() => reenviar.mutate(undefined)}><Send className="h-4 w-4" aria-hidden /> Reenviar link de acesso</Button>
+    </Card>
   );
 }

@@ -16,9 +16,8 @@ import { isUniqueViolation } from '@/lib/prisma';
 import { erros, security } from '@/lib/route-schemas';
 import { AuthRepository } from './repository';
 import { AuthService, hashSenha } from './service';
+import { fingerprintSenha as fingerprint, gerarTokenSenha, linkDefinirSenha } from '@/lib/token-acesso';
 
-/** Token de redefinição: JWT curto amarrado a um trecho do hash atual (invalida após troca de senha). */
-const fingerprint = (senhaHash: string) => senhaHash.slice(-12);
 
 export const authRoutes: FastifyPluginAsyncZod = async (app) => {
   const service = new AuthService(new AuthRepository(app.prisma), (p) => app.jwt.sign(p));
@@ -92,13 +91,13 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
           })
         : null;
       if (user) {
-        const token = app.jwt.sign({ sub: user.id, tenantId: user.tenantId, role: user.role, nome: user.nome, proposito: 'reset', fp: fingerprint(user.senhaHash) } as never, { expiresIn: '30m' });
+        const token = gerarTokenSenha(app, user, '30m');
         await app.notifier.notificar({
           tenantId: user.tenantId,
           userId: user.id,
           tipo: 'RECUPERAR_SENHA',
           titulo: 'Redefinição de senha Mobloc',
-          corpo: `Use este link em até 30 minutos: ${app.env.APP_URL}/redefinir-senha?token=${token}`,
+          corpo: `Use este link em até 30 minutos: ${linkDefinirSenha(app, token)}`,
           canais: ['EMAIL', 'WHATSAPP'],
         });
       }

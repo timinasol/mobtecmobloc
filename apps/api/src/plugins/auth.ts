@@ -29,6 +29,8 @@ export default fp(
       } catch {
         throw new UnauthorizedError('Token ausente, inválido ou expirado');
       }
+      // Token de redefinição/primeiro acesso só serve para definir a senha, nunca como sessão.
+      if ((req.user as { proposito?: string }).proposito) throw new UnauthorizedError('Token ausente, inválido ou expirado');
     };
 
     const permissoes = new PermissoesService(app.prisma);

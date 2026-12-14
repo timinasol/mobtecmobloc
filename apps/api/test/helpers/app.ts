@@ -129,7 +129,7 @@ export async function seedBase(ctx: TestContext, nome = 'Mobloc Teste') {
 export async function criarMoto(
   ctx: TestContext,
   tenantId: string,
-  over: Partial<{ status: 'DISPONIVEL' | 'MANUTENCAO' | 'LOCADA'; imeiRastreador: string | null; ultimaComunicacaoEm: Date | null }> = {},
+  over: Partial<{ status: 'DISPONIVEL' | 'MANUTENCAO' | 'LOCADA'; imeiRastreador: string | null; ultimaComunicacaoEm: Date | null; ignicao: boolean | null; bateriaAtual: number | null }> = {},
 ) {
   return ctx.prisma.moto.create({
     data: {
@@ -145,6 +145,8 @@ export async function criarMoto(
       imeiRastreador: over.imeiRastreador === undefined ? imei() : over.imeiRastreador,
       status: over.status ?? 'DISPONIVEL',
       ultimaComunicacaoEm: over.ultimaComunicacaoEm === undefined ? new Date() : over.ultimaComunicacaoEm,
+      ...(over.ignicao !== undefined ? { ignicao: over.ignicao } : {}),
+      ...(over.bateriaAtual !== undefined ? { bateriaAtual: over.bateriaAtual } : {}),
     },
   });
 }

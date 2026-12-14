@@ -1,10 +1,24 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { clienteListQuerySchema, idParamSchema, kycDecisaoSchema, listaRestritivaSchema } from '@mobloc/shared';
+import { randomBytes } from 'node:crypto';
+import {
+  clienteCadastroPainelSchema,
+  clienteListQuerySchema,
+  documentoTipoSchema,
+  idParamSchema,
+  kycDecisaoSchema,
+  listaRestritivaSchema,
+  type ConferenciaPresencial,
+} from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
-import { security } from '@/lib/route-schemas';
+import { erros, security } from '@/lib/route-schemas';
 import { buildMeta, toSkipTake } from '@/lib/pagination';
-import { BusinessRuleError, NotFoundError } from '@/lib/errors';
+import { BusinessRuleError, ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
+import { isUniqueViolation } from '@/lib/prisma';
+import { sha256 } from '@/lib/crypto';
+import { gerarStorageKey, TIPOS_PERMITIDOS } from '@/lib/storage-keys';
+import { gerarTokenSenha, linkDefinirSenha } from '@/lib/token-acesso';
+import { hashSenha } from '@/modules/auth/service';
 import { registrarAuditoria } from '@/modules/audit/audit.service';
 
 const perfilSelect = {
@@ -28,10 +42,155 @@ const perfilSelect = {
   termosVersao: true,
 } as const;
 
+/** Link de primeiro acesso: o cliente cadastrado no painel define a própria senha por ele. */
+const VALIDADE_PRIMEIRO_ACESSO = '7d';
+
 export const clienteRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Clientes'];
   const ler = app.requirePermission('clientes.ver');
   const analisar = app.requirePermission('clientes.analisar');
+  const cadastrar = app.requirePermission('clientes.cadastrar');
+
+  /** Envia o link por e-mail/WhatsApp e o devolve (a equipe pode mandar por outro meio enquanto o cliente não criou a senha). */
+  async function enviarPrimeiroAcesso(user: { id: string; tenantId: string; role: string; nome: string; senhaHash: string }): Promise<string> {
+    const token = gerarTokenSenha(app, user, VALIDADE_PRIMEIRO_ACESSO);
+    const link = linkDefinirSenha(app, token);
+    await app.notifier.notificar({
+      tenantId: user.tenantId,
+      userId: user.id,
+      tipo: 'PRIMEIRO_ACESSO',
+      titulo: 'Seu cadastro na Mobloc',
+      corpo: `Olá, ${user.nome.split(' ')[0]}! Crie sua senha para entrar no app Mobloc (o link vale 7 dias): ${link}`,
+      canais: ['EMAIL', 'WHATSAPP'],
+    });
+    return link;
+  }
+
+  /** Cadastrado pelo painel e ainda sem senha própria: só aí a equipe pode ver o link (depois disso, só o cliente recebe). */
+  async function aguardandoPrimeiraSenha(tenantId: string, userId: string): Promise<boolean> {
+    const acoes = await app.prisma.auditLog.findMany({
+      where: { tenantId, entidade: 'User', entidadeId: userId, acao: { in: ['CLIENTE_CADASTRADO_PAINEL', 'SENHA_REDEFINIDA'] } },
+      select: { acao: true },
+    });
+    return acoes.some((a) => a.acao === 'CLIENTE_CADASTRADO_PAINEL') && !acoes.some((a) => a.acao === 'SENHA_REDEFINIDA');
+  }
+
+  const respostaAcesso = z.object({ ok: z.literal(true), linkAcesso: z.string().url().nullable() });
+
+  app.post(
+    '/',
+    {
+      preHandler: cadastrar,
+      schema: {
+        tags,
+        summary: 'Cadastrar cliente pelo painel (atendimento presencial). O cliente cria a senha pelo link de primeiro acesso',
+        security,
+        body: clienteCadastroPainelSchema,
+        response: { 201: z.object({ id: z.string(), acessoEnviado: z.boolean(), linkAcesso: z.string().url() }), ...erros },
+      },
+    },
+    async (req, reply) => {
+      const ctx = requestContext(req);
+      const b = req.body;
+      let user;
+      try {
+        user = await ctx.db.$transaction(async (tx) => {
+          // Senha aleatória que ninguém conhece: o acesso só existe depois que o cliente define a dele.
+          const u = await tx.user.create({
+            data: { tenantId: ctx.tenantId, nome: b.nome, email: b.email, cpf: b.cpf, telefone: b.telefone, senhaHash: await hashSenha(randomBytes(32).toString('base64url')), role: 'CLIENTE' },
+          });
+          await tx.clienteProfile.create({
+            data: {
+              tenantId: ctx.tenantId,
+              userId: u.id,
+              dataNascimento: b.dataNascimento,
+              ...(b.endereco ?? {}),
+              cnhNumero: b.cnhNumero,
+              cnhValidade: b.cnhValidade,
+              termosVersao: b.termosVersao,
+              consentimentoLgpdEm: new Date(),
+            },
+          });
+          await registrarAuditoria(tx, ctx.audit, {
+            acao: 'CLIENTE_CADASTRADO_PAINEL',
+            entidade: 'User',
+            entidadeId: u.id,
+            depois: { termosVersao: b.termosVersao, consentimentoPresencial: true, enviarAcesso: b.enviarAcesso },
+          });
+          return u;
+        });
+      } catch (err) {
+        if (isUniqueViolation(err)) throw new ConflictError('Já existe cliente com este e-mail ou CPF', 'CLIENTE_DUPLICADO');
+        throw err;
+      }
+      const linkAcesso = b.enviarAcesso ? await enviarPrimeiroAcesso(user) : linkDefinirSenha(app, gerarTokenSenha(app, user, VALIDADE_PRIMEIRO_ACESSO));
+      return reply.status(201).send({ id: user.id, acessoEnviado: b.enviarAcesso, linkAcesso });
+    },
+  );
+
+  app.post(
+    '/:id/enviar-acesso',
+    {
+      preHandler: cadastrar,
+      config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
+      schema: {
+        tags,
+        summary: 'Reenviar ao cliente o link para criar/redefinir a senha do app. `linkAcesso` só volta enquanto o cliente cadastrado no painel não criou a senha',
+        security,
+        params: idParamSchema,
+        response: { 202: respostaAcesso, ...erros },
+      },
+    },
+    async (req, reply) => {
+      const ctx = requestContext(req);
+      const user = await ctx.db.user.findFirst({ where: { id: req.params.id, tenantId: ctx.tenantId, role: 'CLIENTE', deletedAt: null } });
+      if (!user) throw new NotFoundError('Cliente');
+      if (!user.ativo) throw new BusinessRuleError('Cliente inativo', 'CLIENTE_INATIVO');
+      const link = await enviarPrimeiroAcesso(user);
+      const mostrar = await aguardandoPrimeiraSenha(ctx.tenantId, user.id);
+      await registrarAuditoria(ctx.db, ctx.audit, { acao: 'ACESSO_CLIENTE_ENVIADO', entidade: 'User', entidadeId: user.id, depois: { linkMostradoAEquipe: mostrar } });
+      return reply.status(202).send({ ok: true as const, linkAcesso: mostrar ? link : null });
+    },
+  );
+
+  app.post(
+    '/:id/documentos',
+    {
+      preHandler: cadastrar,
+      schema: {
+        tags,
+        summary: 'Enviar documento do cliente pelo painel — multipart `file`, criptografado. SELFIE fica registrada como conferida em pessoa por quem enviou',
+        security,
+        consumes: ['multipart/form-data'],
+        params: idParamSchema,
+        querystring: z.object({ tipo: documentoTipoSchema }),
+        response: { 201: z.object({ id: z.string(), tipo: z.string() }), ...erros },
+      },
+    },
+    async (req, reply) => {
+      const ctx = requestContext(req);
+      const cliente = await ctx.db.user.findFirst({ where: { id: req.params.id, tenantId: ctx.tenantId, role: 'CLIENTE', deletedAt: null }, select: { id: true } });
+      if (!cliente) throw new NotFoundError('Cliente');
+      const file = await req.file();
+      if (!file) throw new ValidationError('Envie o arquivo no campo `file`');
+      if (!TIPOS_PERMITIDOS.includes(file.mimetype)) throw new ValidationError(`Tipo não permitido: ${file.mimetype}`);
+      const buffer = await file.toBuffer();
+      const key = gerarStorageKey(ctx.tenantId, `documentos/${cliente.id}`, file.mimetype) + '.enc';
+      await app.storage.put(key, app.cipher.encrypt(buffer), 'application/octet-stream');
+      const conferencia: ConferenciaPresencial | null =
+        req.query.tipo === 'SELFIE' ? { versao: 'presencial-1', conferidoPorId: ctx.userId, conferidoPorNome: req.user.nome, conferidoEm: new Date().toISOString() } : null;
+      const doc = await ctx.db.$transaction(async (tx) => {
+        // Substitui o documento anterior do mesmo tipo.
+        await tx.documento.updateMany({ where: { userId: cliente.id, tenantId: ctx.tenantId, tipo: req.query.tipo, deletedAt: null }, data: { deletedAt: new Date() } });
+        const d = await tx.documento.create({
+          data: { tenantId: ctx.tenantId, userId: cliente.id, tipo: req.query.tipo, storageKey: key, mimeType: file.mimetype, tamanhoBytes: buffer.length, hashSha256: sha256(buffer), criptografado: true, ...(conferencia ? { provaVida: conferencia } : {}) },
+        });
+        await registrarAuditoria(tx, ctx.audit, { acao: 'DOCUMENTO_ENVIADO_PAINEL', entidade: 'Documento', entidadeId: d.id, depois: { tipo: d.tipo, clienteId: cliente.id } });
+        return d;
+      });
+      return reply.status(201).send({ id: doc.id, tipo: doc.tipo });
+    },
+  );
 
   app.get('/', { preHandler: ler, schema: { tags, summary: 'Listar clientes (filtro por KYC, busca, lista restritiva)', security, querystring: clienteListQuerySchema } }, async (req) => {
     const { db, tenantId } = requestContext(req);

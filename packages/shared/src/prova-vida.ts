@@ -109,3 +109,15 @@ export const provaVidaSchema = z.object({
   concluidaEm: z.string().datetime(),
 });
 export type ProvaVida = z.infer<typeof provaVidaSchema>;
+
+/**
+ * Selfie tirada pela equipe com o cliente presente (cadastro no painel). Fica no mesmo campo `provaVida`
+ * do documento, mas registra quem conferiu o rosto em pessoa em vez dos desafios do app.
+ */
+export const conferenciaPresencialSchema = z.object({
+  versao: z.literal('presencial-1'),
+  conferidoPorId: z.string(),
+  conferidoPorNome: z.string(),
+  conferidoEm: z.string().datetime(),
+});
+export type ConferenciaPresencial = z.infer<typeof conferenciaPresencialSchema>;
