@@ -10,9 +10,21 @@ cd "$(dirname "$0")/.."
 [ -f .env.prod ] || { echo "Falta o .env.prod (rode ./deploy/install.sh)"; exit 1; }
 dc() { docker compose --env-file .env.prod -f docker-compose.prod.yml "$@"; }
 
+# WhatsApp (Evolution API): gera a chave na 1ª vez e cria o banco `evolution` no mesmo Postgres.
+preparar_whatsapp() {
+  if ! grep -qE '^EVOLUTION_API_KEY=.+' .env.prod; then
+    printf '\nEVOLUTION_API_KEY=%s\n' "$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')" >> .env.prod
+    echo "Gerada a EVOLUTION_API_KEY no .env.prod (WhatsApp)."
+  fi
+  dc up -d postgres
+  until dc exec -T postgres pg_isready -U mobloc -d mobloc >/dev/null 2>&1; do sleep 2; done
+  dc exec -T postgres psql -U mobloc -d mobloc -tAc "select 1 from pg_database where datname='evolution'" | grep -q 1 \
+    || dc exec -T postgres createdb -U mobloc evolution
+}
+
 case "${1:-}" in
-  up)      dc build && dc up -d && dc ps ;;
-  update)  git pull --ff-only && dc build && dc up -d && dc ps ;;
+  up)      dc build && preparar_whatsapp && dc up -d && dc ps ;;
+  update)  git pull --ff-only && dc build && preparar_whatsapp && dc up -d && dc ps ;;
   status)  dc ps ;;
   logs)    dc logs -f --tail=200 "${@:2}" ;;
   restart) dc up -d --force-recreate "${@:2}" ;;  # recria: `restart` não relê o .env.prod

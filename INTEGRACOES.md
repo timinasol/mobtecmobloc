@@ -171,9 +171,13 @@ Use os cartões de teste da Pagar.me; para PIX em sandbox, simule o pagamento pe
 |---|---|---|
 | Push (Expo) | ✅ pronto | `NOTIFICATION_PROVIDER=real`, opcional `EXPO_ACCESS_TOKEN`; no app, `eas init` preenche `extra.eas.projectId` (`TODO(push)`) |
 | E-mail | ✅ pronto (nodemailer) | `SMTP_URL` (`smtps://usuario:senha@servidor:465`) + `SMTP_FROM`, ou pelo painel |
-| WhatsApp | 🔌 ponto de extensão | `WHATSAPP_API_URL` / `WHATSAPP_TOKEN` (ou pelo painel) + ajustar o payload do provedor (`TODO(notificacao)`) |
+| WhatsApp | ✅ Evolution API na VPS | Serviço `whatsapp` do compose (chave `EVOLUTION_API_KEY` gerada pelo `mobloc.sh`). Painel → Integrações → WhatsApp: provedor Evolution, servidor `http://whatsapp:8080`, **Conectar número** (QR Code) e **Enviar teste**. Provedor genérico: endpoint próprio que recebe `{ to, text }` com Bearer |
 
-Sem `real`, as notificações ficam registradas no banco (histórico no app) e no log.
+Sem `real`, as notificações ficam registradas no banco (histórico no app) e no log. E-mail e WhatsApp configurados no painel valem para a empresa mesmo com `log`.
+
+**E-mail do domínio:** em Integrações → E-mail (SMTP), use `smtps://usuario%40dominio:senha@smtp.provedor:465` (o `@` do usuário vira `%40`; caracteres especiais da senha também precisam ser codificados) e o remetente `Mobloc <nao-responda@dominio>`. "Testar conexão" faz o login no servidor sem enviar e-mail.
+
+**WhatsApp (Evolution):** a Evolution fica só na rede interna do Docker (sem porta pública) e guarda a sessão no banco `evolution` do mesmo Postgres. Use um número dedicado da empresa e evite disparos em massa: é uma conexão não oficial (WhatsApp Web) e números que abusam podem ser bloqueados.
 
 ---
 

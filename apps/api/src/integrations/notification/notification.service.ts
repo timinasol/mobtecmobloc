@@ -1,5 +1,6 @@
 import type { PrismaClient, Prisma } from '@prisma/client';
 import nodemailer, { type Transporter } from 'nodemailer';
+import { EvolutionClient } from './evolution';
 import type { FastifyBaseLogger } from 'fastify';
 import type { EventBus } from '@/lib/events';
 
@@ -39,6 +40,9 @@ export const realTransports = (cfg: {
   smtpFrom?: string;
   whatsappUrl?: string;
   whatsappToken?: string;
+  /** Com `evolution`, envia pela Evolution API (whatsappUrl = servidor, whatsappToken = apikey). */
+  whatsappProvedor?: 'evolution' | 'generico';
+  whatsappInstancia?: string;
   log: FastifyBaseLogger;
   fetchImpl?: typeof fetch;
 }): NotificationTransports => {
@@ -67,17 +71,22 @@ export const realTransports = (cfg: {
     await smtp.sendMail({ from: cfg.smtpFrom ?? 'Mobloc <nao-responda@mobloc.local>', to: para, subject: assunto, text: texto });
   },
   async whatsapp(telefone, texto) {
-    // TODO(notificacao): integrar provedor de WhatsApp (Meta Cloud API, Z-API, Twilio...) com WHATSAPP_API_URL/TOKEN.
     if (!cfg.whatsappUrl) {
       cfg.log.warn({ telefone }, 'WhatsApp não enviado: provedor ainda não configurado');
       return;
     }
-    await http(cfg.whatsappUrl, {
+    if (cfg.whatsappProvedor === 'evolution') {
+      await new EvolutionClient({ baseUrl: cfg.whatsappUrl, apiKey: cfg.whatsappToken ?? '', instancia: cfg.whatsappInstancia || 'mobloc', fetchImpl: http }).enviarTexto(telefone, texto);
+      return;
+    }
+    // Provedor genérico: endpoint próprio que recebe { to, text } com Bearer.
+    const res = await http(cfg.whatsappUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.whatsappToken ?? ''}` },
       body: JSON.stringify({ to: telefone, text: texto }),
       signal: AbortSignal.timeout(8000),
     });
+    if (!res.ok) throw new Error(`WhatsApp HTTP ${res.status}`);
   },
   };
 };
