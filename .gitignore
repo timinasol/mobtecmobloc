@@ -18,3 +18,7 @@ google-play-service-account.json
 *.p8
 *.p12
 *.mobileprovision
+
+# Pastas nativas geradas por `expo prebuild` (o APK de teste é gerado no CI)
+apps/mobile/android
+apps/mobile/ios
