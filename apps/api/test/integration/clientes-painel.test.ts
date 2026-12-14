@@ -131,3 +131,34 @@ describe('POST /api/v1/clientes/:id/documentos', () => {
     expect((await enviar(base.cliente.id, 'CNH', base.tokenPara(Role.FINANCEIRO))).statusCode).toBe(403);
   });
 });
+
+describe('verificação de identidade no cadastro pelo painel', () => {
+  const enviar = (id: string, tipo: string) => {
+    const mp = multipart(PNG_BUF);
+    return ctx.app.inject({ method: 'POST', url: `/api/v1/clientes/${id}/documentos?tipo=${tipo}`, headers: { ...auth(base.adminToken), ...mp.headers }, payload: mp.payload });
+  };
+  const kyc = async (id: string) => (await ctx.prisma.clienteProfile.findFirstOrThrow({ where: { userId: id } })).statusKyc;
+
+  it.each(['SELFIE', 'CNH', 'RG_FRENTE'])('%s aprova o KYC de quem foi cadastrado no painel', async (tipo) => {
+    const { id } = (await cadastrar(base.adminToken, novoCliente())).json();
+    const res = await enviar(id, tipo);
+    expect(res.json().kycAprovado).toBe(true);
+    expect(await kyc(id)).toBe('APROVADO');
+    expect(await ctx.prisma.auditLog.count({ where: { acao: 'KYC_APROVADO', depois: { path: ['origem'], equals: 'CADASTRO_PAINEL' } } })).toBe(1);
+  });
+
+  it('comprovante de residência não aprova; cliente na lista restritiva não aprova', async () => {
+    const { id } = (await cadastrar(base.adminToken, novoCliente())).json();
+    expect((await enviar(id, 'COMPROVANTE_RESIDENCIA')).json().kycAprovado).toBe(false);
+    expect(await kyc(id)).toBe('PENDENTE');
+    await ctx.prisma.clienteProfile.updateMany({ where: { userId: id }, data: { listaRestritiva: true } });
+    expect((await enviar(id, 'CNH')).json().kycAprovado).toBe(false);
+    expect(await kyc(id)).toBe('PENDENTE');
+  });
+
+  it('cliente cadastrado pelo app continua na análise normal', async () => {
+    await ctx.prisma.clienteProfile.updateMany({ where: { userId: base.cliente.id }, data: { statusKyc: 'EM_ANALISE' } });
+    expect((await enviar(base.cliente.id, 'CNH')).json().kycAprovado).toBe(false);
+    expect(await kyc(base.cliente.id)).toBe('EM_ANALISE');
+  });
+});

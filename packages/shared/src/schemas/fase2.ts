@@ -109,6 +109,14 @@ export const clienteListQuerySchema = paginacaoQuerySchema.extend({
 });
 export const documentoTipoSchema = z.nativeEnum(TipoDocumento);
 
+/**
+ * Documentos que verificam a identidade no cadastro feito pela equipe no painel (cliente presente).
+ * Enviar um deles aprova o KYC na hora: a conferência presencial substitui a análise.
+ */
+export const DOCUMENTOS_IDENTIDADE = ['SELFIE', 'CNH', 'RG_FRENTE'] as const satisfies readonly TipoDocumento[];
+export type DocumentoIdentidade = (typeof DOCUMENTOS_IDENTIDADE)[number];
+export const isDocumentoIdentidade = (tipo: string): tipo is DocumentoIdentidade => (DOCUMENTOS_IDENTIDADE as readonly string[]).includes(tipo);
+
 // ─── Planos ───
 export const planoCreateSchema = z.object({
   nome: z.string().trim().min(2).max(80),
