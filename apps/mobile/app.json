@@ -84,6 +84,18 @@
         "projectId": "01c5ef15-25c3-45c6-9e9c-10d4f9e8decc"
       }
     },
-    "owner": "timinasols-team"
+    "owner": "timinasols-team",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/01c5ef15-25c3-45c6-9e9c-10d4f9e8decc",
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0,
+      "requestHeaders": {
+        "expo-channel-name": "production"
+      }
+    }
   }
 }

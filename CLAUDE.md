@@ -150,6 +150,7 @@ Detalhes e passo a passo em [`INTEGRACOES.md`](./INTEGRACOES.md).
 - `TODO(clicksign)` — confirmar atributos do envelope, link do PDF assinado, cancelamento, header HMAC e payload do webhook v3.
 - `TODO(pagarme)` — confirmar idempotência, atualização de cliente, boleto, cartões, webhook e tokenização no app.
 - `TODO(notificacao)` — WhatsApp oficial (Meta Cloud API) se a empresa trocar a Evolution; e-mail e WhatsApp (Evolution) já funcionam pelo painel.
+- App: **atualização automática** pelo EAS Update (canal `production`, `runtimeVersion` = `version` do app.json; workflow `app-update.yml`, segredo `EXPO_TOKEN`). Mudou algo nativo (lib nativa, permissão, plugin, SDK)? **Suba `version`** — senão a atualização chega a um app que não a suporta.
 - `TODO(push)` — `eas init` (projectId); `TODO(lojas)` — links das lojas; `TODO(config)` — contatos da central por tenant.
 - Melhorias futuras: adapter Redis do Socket.IO para múltiplas instâncias, Sentry/OpenTelemetry, modelo `ModeloMoto` para catálogo e curva de bateria por modelo.
 

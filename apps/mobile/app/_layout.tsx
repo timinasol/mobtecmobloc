@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AvisoAtualizacao } from '@/components/atualizacao';
 import { AuthProvider } from '@/lib/auth';
 import { cores } from '@/lib/theme';
 
@@ -18,6 +19,7 @@ export default function RootLayout() {
             <Stack.Screen name="(auth)" options={{ headerShown: false }} />
             <Stack.Screen name="(app)" options={{ headerShown: false }} />
           </Stack>
+          <AvisoAtualizacao />
         </AuthProvider>
       </QueryClientProvider>
     </SafeAreaProvider>
