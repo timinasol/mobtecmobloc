@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import pino from 'pino';
 import { TarefasAgendadas } from '@/jobs/tarefas';
 import { BloqueioService } from '@/modules/rastreamento/bloqueio.service';
@@ -162,6 +162,24 @@ describe('pagamentos', () => {
     const outro = await ctx.prisma.user.create({ data: { tenantId: base.tenant.id, nome: 'X', email: 'x@x.com', senhaHash: 'x', role: 'CLIENTE', cpf: '11144477735' } });
     const tk = ctx.app.jwt.sign({ sub: outro.id, tenantId: base.tenant.id, role: 'CLIENTE', nome: 'X' });
     expect((await ctx.app.inject({ method: 'POST', url: `/api/v1/pagamentos/${pag.id}/cobrar`, headers: auth(tk), payload: { metodo: 'PIX' } })).statusCode).toBe(404);
+  });
+
+  it('sem gateway real em produção, informa pagamentoOnline=false e recusa gerar cobrança simulada', async () => {
+    const pag = await faturaAberta();
+    const cfg = await ctx.app.inject({ url: '/api/v1/pagamentos/config-publica', headers: auth(base.clienteToken) });
+    expect(cfg.json()).toMatchObject({ provider: 'mock', pagamentoOnline: true }); // ambiente de teste
+    const spy = vi.spyOn(ctx.app.integracoes, 'pagarmePublicKey').mockResolvedValue({ provider: 'mock', publicKey: null, pagamentoOnline: false });
+    try {
+      expect((await ctx.app.inject({ url: '/api/v1/pagamentos/config-publica', headers: auth(base.clienteToken) })).json().pagamentoOnline).toBe(false);
+      for (const token of [base.clienteToken, base.tokenPara('FINANCEIRO')]) {
+        const r = await ctx.app.inject({ method: 'POST', url: `/api/v1/pagamentos/${pag.id}/cobrar`, headers: auth(token), payload: { metodo: 'PIX' } });
+        expect(r.statusCode).toBe(422);
+        expect(r.json().error.code).toBe('PAGAMENTO_ONLINE_INDISPONIVEL');
+      }
+      expect((await ctx.prisma.pagamento.findUniqueOrThrow({ where: { id: pag.id } })).pixQrCode).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('estorno de pagamento pago (auditado) e webhook sem autenticação é recusado', async () => {

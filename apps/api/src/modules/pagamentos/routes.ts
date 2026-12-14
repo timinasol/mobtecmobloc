@@ -4,7 +4,7 @@ import { baixaManualSchema, cobrarSchema, estornoSchema, idParamSchema, pagament
 import { requestContext } from '@/lib/request-context';
 import { erros, security } from '@/lib/route-schemas';
 import { buildMeta, toSkipTake } from '@/lib/pagination';
-import { NotFoundError, UnauthorizedError } from '@/lib/errors';
+import { BusinessRuleError, NotFoundError, UnauthorizedError } from '@/lib/errors';
 import { registrarAuditoria } from '@/modules/audit/audit.service';
 import { BloqueioService } from '@/modules/rastreamento/bloqueio.service';
 import { PagamentoService } from './service';
@@ -27,7 +27,7 @@ export const pagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
   const financeiro = app.requirePermission('pagamentos.gerenciar');
   const ler = app.requirePermission('pagamentos.ver');
 
-  app.get('/config-publica', { preHandler: app.authenticate, schema: { tags, summary: 'Chave pública do gateway da empresa (tokenização de cartão no app/painel)', security } }, async (req) =>
+  app.get('/config-publica', { preHandler: app.authenticate, schema: { tags, summary: 'Chave pública do gateway da empresa (tokenização de cartão no app/painel)', security, response: { 200: z.object({ provider: z.string(), publicKey: z.string().nullable(), pagamentoOnline: z.boolean() }) } } }, async (req) =>
     app.integracoes.pagarmePublicKey(req.user.tenantId),
   );
 
@@ -67,6 +67,10 @@ export const pagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/:id/cobrar', { preHandler: app.requirePermission('pagamentos.cobrar', { cliente: true }), schema: { tags, summary: 'Gerar cobrança PIX / boleto / cartão no gateway', security, params: idParamSchema, body: cobrarSchema, response: { 200: pagamentoResponseSchema, ...erros, 502: erros[400] } } }, async (req) => {
     const ctx = requestContext(req);
+    // Em produção sem gateway real, a cobrança seria simulada (PIX de mentira): orienta a baixa manual.
+    if (!(await app.integracoes.pagarmePublicKey(ctx.tenantId)).pagamentoOnline) {
+      throw new BusinessRuleError('Pagamento online ainda não está ativo. Receba na loja e registre a baixa manual.', 'PAGAMENTO_ONLINE_INDISPONIVEL');
+    }
     return service.cobrar(ctx.tenantId, req.params.id, req.body, { userId: ctx.userId, role: ctx.role }, ctx.audit);
   });
 
