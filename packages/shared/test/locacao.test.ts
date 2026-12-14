@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   calcularDataFim,
+  calcularFimPlano,
+  diasDoPlanoPorHoras,
+  duracaoPlanoMs,
+  rotuloDuracaoPlano,
   duracaoCurta,
   statusAposAssinatura,
   calcularInicioRenovacao,
@@ -66,5 +70,22 @@ describe('statusAposAssinatura', () => {
     expect(statusAposAssinatura('ADITIVO', 'PAGO')).toBe('ATIVA');
     expect(statusAposAssinatura('ADITIVO', 'PENDENTE')).toBe('PENDENTE_PAGAMENTO');
     expect(statusAposAssinatura('ADITIVO', 'ATRASADO')).toBe('PENDENTE_PAGAMENTO');
+  });
+});
+
+describe('plano por horas', () => {
+  it('horas valem mais que dias e contam a partir do início', () => {
+    const inicio = new Date('2026-12-14T10:00:00Z');
+    expect(calcularFimPlano(inicio, { duracaoDias: 1, duracaoHoras: 4 }).toISOString()).toBe('2026-12-14T14:00:00.000Z');
+    expect(calcularFimPlano(inicio, { duracaoDias: 7, duracaoHoras: null }).toISOString()).toBe('2026-12-21T10:00:00.000Z');
+    expect(duracaoPlanoMs({ duracaoDias: 2 })).toBe(2 * 86_400_000);
+  });
+  it('rótulos e dias equivalentes', () => {
+    expect(rotuloDuracaoPlano({ duracaoDias: 1, duracaoHoras: 1 })).toBe('1 hora');
+    expect(rotuloDuracaoPlano({ duracaoDias: 1, duracaoHoras: 12 })).toBe('12 horas');
+    expect(rotuloDuracaoPlano({ duracaoDias: 1 })).toBe('1 dia');
+    expect(rotuloDuracaoPlano({ duracaoDias: 30, duracaoHoras: null })).toBe('30 dias');
+    expect(diasDoPlanoPorHoras(4)).toBe(1);
+    expect(diasDoPlanoPorHoras(25)).toBe(2);
   });
 });

@@ -1,5 +1,5 @@
 import {
-  calcularDataFim,
+  calcularFimPlano,
   calcularInicioRenovacao,
   lerConfiguracoesTenant,
   rastreadorOnline,
@@ -80,7 +80,7 @@ export class LocacaoService {
       }
 
       const dataInicio = input.dataInicio ?? this.now();
-      const dataFim = calcularDataFim(dataInicio, plano.duracaoDias);
+      const dataFim = calcularFimPlano(dataInicio, plano);
       const locacao = await repo.create({
         clienteId: cliente.id,
         motoId: moto.id,
@@ -154,7 +154,7 @@ export class LocacaoService {
       if (!plano.ativo) throw new BusinessRuleError('Plano inativo', 'PLANO_INATIVO');
 
       const dataInicio = calcularInicioRenovacao(origem.dataFim, this.now());
-      const dataFim = calcularDataFim(dataInicio, plano.duracaoDias);
+      const dataFim = calcularFimPlano(dataInicio, plano);
       const nova = await repo.create({
         clienteId: origem.clienteId,
         motoId: origem.motoId,

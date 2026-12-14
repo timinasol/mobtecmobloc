@@ -60,7 +60,7 @@ export default function ReservasPage() {
 function NovaReserva({ aberto, onFechar, onCriada, podeCobrar }: { aberto: boolean; onFechar: () => void; onCriada: (pagamentoId: string) => void; podeCobrar: boolean }) {
   const [f, setF] = useState({ clienteId: '', motoId: '', planoId: '' });
   const motos = useGet<Paginado<{ id: string; chassi: string; modelo: string; cor: string; nome: string | null }>>(aberto ? '/motos' : null, { status: 'DISPONIVEL', pageSize: 100 });
-  const planos = useGet<Array<{ id: string; nome: string; valorCentavos: number; caucaoCentavos: number; duracaoDias: number }>>(aberto ? '/planos' : null);
+  const planos = useGet<Array<{ id: string; nome: string; valorCentavos: number; caucaoCentavos: number; duracaoDias: number; duracaoHoras: number | null }>>(aberto ? '/planos' : null);
   const fechar = () => { setF({ clienteId: '', motoId: '', planoId: '' }); onFechar(); };
   const criar = useAcao(() => post<{ id: string; pagamento: { id: string } }>('/reservas', f), {
     sucesso: podeCobrar ? 'Moto reservada por 30 minutos. Gere a cobrança para o cliente pagar.' : 'Moto reservada por 30 minutos. Peça ao financeiro ou ao atendimento para gerar a cobrança.',

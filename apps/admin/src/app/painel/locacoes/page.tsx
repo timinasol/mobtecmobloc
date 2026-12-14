@@ -2,7 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
-import type { LocacaoResponse } from '@mobloc/shared';
+import { rotuloDuracaoPlano, type LocacaoResponse } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, PageHeader, Select, Textarea } from '@/components/ui/primitives';
@@ -52,7 +52,7 @@ function NovaLocacao({ aberto, onFechar }: { aberto: boolean; onFechar: () => vo
   const router = useRouter();
   const [f, setF] = useState({ clienteId: '', motoId: '', planoId: '', metodoPagamento: 'PIX', observacoes: '' });
   const motos = useGet<Paginado<{ id: string; chassi: string; modelo: string; cor: string }>>(aberto ? '/motos' : null, { status: 'DISPONIVEL', pageSize: 100 });
-  const planos = useGet<Array<{ id: string; nome: string; valorCentavos: number; caucaoCentavos: number; duracaoDias: number }>>(aberto ? '/planos' : null);
+  const planos = useGet<Array<{ id: string; nome: string; valorCentavos: number; caucaoCentavos: number; duracaoDias: number; duracaoHoras: number | null }>>(aberto ? '/planos' : null);
   const criar = useAcao(() => post<{ id: string }>('/locacoes', { ...f, observacoes: f.observacoes || undefined }), {
     sucesso: 'Locação aberta — contrato gerado e moto reservada',
     onSucesso: (r) => { onFechar(); router.push(`/painel/locacoes/${r.id}`); },
@@ -81,7 +81,7 @@ function NovaLocacao({ aberto, onFechar }: { aberto: boolean; onFechar: () => vo
             </Select>
           </Field>
         </div>
-        {plano && <p className="rounded-lg bg-bg p-3 text-sm">1º pagamento: <strong>{brl(plano.valorCentavos + plano.caucaoCentavos)}</strong> ({brl(plano.valorCentavos)} + caução {brl(plano.caucaoCentavos)}) · {plano.duracaoDias} dia(s)</p>}
+        {plano && <p className="rounded-lg bg-bg p-3 text-sm">1º pagamento: <strong>{brl(plano.valorCentavos + plano.caucaoCentavos)}</strong> ({brl(plano.valorCentavos)} + caução {brl(plano.caucaoCentavos)}) · {rotuloDuracaoPlano(plano)}</p>}
         <Field label="Observações"><Textarea value={f.observacoes} onChange={(e) => setF({ ...f, observacoes: e.target.value })} /></Field>
         <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onFechar}>Cancelar</Button><Button loading={criar.isPending} disabled={!f.clienteId}>Abrir locação</Button></div>
       </form>

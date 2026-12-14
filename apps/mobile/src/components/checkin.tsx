@@ -12,7 +12,7 @@ import { useGet } from '@/lib/hooks';
 import { cores } from '@/lib/theme';
 
 interface Situacao {
-  locacao: null | { id: string; plano: string; duracaoDias: number; moto: { marca: string; modelo: string; cor: string } };
+  locacao: null | { id: string; plano: string; duracaoDias: number; duracao: string; moto: { marca: string; modelo: string; cor: string } };
   itens: Array<{ item: string; rotulo: string; ok: boolean; detalhe: string }>;
   pronto: boolean;
 }
@@ -168,7 +168,7 @@ export function TelaCheckin({ qrInicial }: { qrInicial?: string }) {
         </Card>
       )}
 
-      <Text style={[s.sub, { marginBottom: 8 }]}>3. Ao liberar, a moto é desbloqueada e o tempo do plano ({l.duracaoDias} {l.duracaoDias === 1 ? 'dia' : 'dias'}) começa a contar.</Text>
+      <Text style={[s.sub, { marginBottom: 8 }]}>3. Ao liberar, a moto é desbloqueada e o tempo do plano ({l.duracao}) começa a contar.</Text>
       <Botao titulo="Liberar moto" desabilitado={!d.pronto || !qr} carregando={fase === 'liberando'} onPress={() => void liberar()} />
     </Tela>
   );

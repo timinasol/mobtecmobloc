@@ -1,3 +1,4 @@
+import { rotuloDuracaoPlano } from '@mobloc/shared';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -6,7 +7,7 @@ import { api } from '@/lib/api';
 import { useAcao, useGet } from '@/lib/hooks';
 import { brl, cores } from '@/lib/theme';
 
-interface Plano { id: string; nome: string; duracaoDias: number; valorCentavos: number }
+interface Plano { id: string; nome: string; duracaoDias: number; duracaoHoras: number | null; valorCentavos: number }
 
 export default function Renovar() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -25,7 +26,7 @@ export default function Renovar() {
         <Pressable key={p.id} onPress={() => setPlanoId(p.id)}>
           <Card style={{ borderColor: planoId === p.id ? cores.azul : cores.borda, borderWidth: planoId === p.id ? 2 : 1 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Text style={s.valor}>{p.nome} · {p.duracaoDias} dia(s)</Text>
+              <Text style={s.valor}>{p.nome} · {rotuloDuracaoPlano(p)}</Text>
               <Text style={[s.valor, { color: cores.azul }]}>{brl(p.valorCentavos)}</Text>
             </View>
           </Card>

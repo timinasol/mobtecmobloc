@@ -387,6 +387,8 @@ model Plano {
   nome           String
   tipo           TipoPlano
   duracaoDias    Int
+  /// Plano por horas: quando preenchido, vale mais que duracaoDias
+  duracaoHoras   Int?
   valorCentavos  Int
   caucaoCentavos Int       @default(0)
   /// Franquia de km opcional (null = ilimitado)

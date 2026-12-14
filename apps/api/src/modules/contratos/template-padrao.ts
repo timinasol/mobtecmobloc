@@ -12,7 +12,7 @@ LOCATÁRIO(A): {{cliente.nome}}, CPF {{cliente.cpf}}, residente em {{cliente.end
 1.2. O veículo é monitorado por rastreador próprio da LOCADORA, o que o(a) LOCATÁRIO(A) declara conhecer e autorizar.
 
 2. PRAZO E PLANO
-2.1. Plano {{plano.nome}}, com duração de {{plano.duracaoDias}} dia(s), de {{locacao.dataInicio}} a {{locacao.dataFim}}.
+2.1. Plano {{plano.nome}}, com duração de {{plano.duracao}}, de {{locacao.dataInicio}} a {{locacao.dataFim}}.
 2.2. A renovação depende de pagamento antecipado e assinatura de aditivo.
 
 3. VALORES

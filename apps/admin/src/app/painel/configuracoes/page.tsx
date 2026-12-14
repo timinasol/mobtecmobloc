@@ -139,7 +139,7 @@ function Templates() {
   const publicar = useAcao(() => post('/contratos/templates', { nome: editar!.nome, tipo: editar!.tipo, conteudo }), { sucesso: 'Nova versão publicada', onSucesso: () => setEditar(null) });
   return (
     <>
-      <p className="mb-4 text-sm text-muted">Variáveis: {'{{empresa.nome}} {{empresa.cnpj}} {{cliente.nome}} {{cliente.cpf}} {{cliente.endereco}} {{moto.chassi}} {{moto.numeroMotor}} {{moto.marca}} {{moto.modelo}} {{moto.cor}} {{moto.ano}} {{plano.nome}} {{plano.duracaoDias}} {{locacao.valor}} {{locacao.caucao}} {{locacao.dataInicio}} {{locacao.dataFim}} {{data.hoje}}'}</p>
+      <p className="mb-4 text-sm text-muted">Variáveis: {'{{empresa.nome}} {{empresa.cnpj}} {{cliente.nome}} {{cliente.cpf}} {{cliente.endereco}} {{moto.chassi}} {{moto.numeroMotor}} {{moto.marca}} {{moto.modelo}} {{moto.cor}} {{moto.ano}} {{plano.nome}} {{plano.duracao}} {{plano.duracaoDias}} {{locacao.valor}} {{locacao.caucao}} {{locacao.dataInicio}} {{locacao.dataFim}} {{data.hoje}}'}</p>
       <Tabela linhas={data} chave={(t) => t.id} colunas={[
         { titulo: 'Template', render: (t) => t.nome },
         { titulo: 'Tipo', render: (t) => t.tipo },

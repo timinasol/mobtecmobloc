@@ -122,6 +122,8 @@ export const planoCreateSchema = z.object({
   nome: z.string().trim().min(2).max(80),
   tipo: z.nativeEnum(TipoPlano),
   duracaoDias: z.number().int().min(1).max(366),
+  /** Plano por horas (ex.: 4 h): quando preenchido, vale mais que `duracaoDias`. */
+  duracaoHoras: z.number().int().min(1).max(720).nullable().optional(),
   valorCentavos: z.number().int().min(0),
   caucaoCentavos: z.number().int().min(0).default(0),
   franquiaKm: z.number().int().min(1).nullable().optional(),

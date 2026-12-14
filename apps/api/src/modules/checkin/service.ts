@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
-import { calcularDataFim, distanciaKm, lerConfiguracoesTenant, podeTransicionarMoto, ROTULO_ITEM_CHECKIN, type ItemCheckin } from '@mobloc/shared';
+import { calcularFimPlano, distanciaKm, lerConfiguracoesTenant, podeTransicionarMoto, ROTULO_ITEM_CHECKIN, rotuloDuracaoPlano, type ItemCheckin } from '@mobloc/shared';
 import { BusinessRuleError, ConflictError, DomainError, NotFoundError } from '@/lib/errors';
 import { forTenant } from '@/lib/prisma';
 import type { EventBus } from '@/lib/events';
@@ -43,7 +43,7 @@ export class CheckinService {
       where: { tenantId, deletedAt: null, status: 'AGUARDANDO_CHECKIN', ...where },
       orderBy: { createdAt: 'desc' },
       include: {
-        plano: { select: { duracaoDias: true, nome: true } },
+        plano: { select: { duracaoDias: true, duracaoHoras: true, nome: true } },
         moto: { select: { id: true, modelo: true, marca: true, cor: true, status: true, checkinToken: true, ultimaLat: true, ultimaLng: true, ultimaComunicacaoEm: true, pontoRetirada: { select: { nome: true, endereco: true } } } },
         pagamentos: { where: { tipo: 'LOCACAO' }, select: { status: true }, orderBy: { createdAt: 'asc' } },
         contratos: { where: { tipo: 'CONTRATO' }, select: { status: true } },
@@ -78,7 +78,7 @@ export class CheckinService {
     void ultimaLat;
     void ultimaLng;
     return {
-      locacao: { id: loc.id, plano: loc.plano.nome, duracaoDias: loc.plano.duracaoDias, moto },
+      locacao: { id: loc.id, plano: loc.plano.nome, duracaoDias: loc.plano.duracaoDias, duracao: rotuloDuracaoPlano(loc.plano), moto },
       itens,
       pronto: itens.every((i) => i.ok),
     };
@@ -115,7 +115,7 @@ export class CheckinService {
 
   private async liberar(input: { tenantId: string; locacaoId: string; usuarioId: string; ip: string | null; origem: 'QR_CODE' | 'EQUIPE'; distanciaM: number | null }) {
     const db = forTenant(this.prisma, input.tenantId);
-    const loc = await db.locacao.findFirstOrThrow({ where: { id: input.locacaoId, tenantId: input.tenantId }, include: { plano: { select: { duracaoDias: true } } } });
+    const loc = await db.locacao.findFirstOrThrow({ where: { id: input.locacaoId, tenantId: input.tenantId }, include: { plano: { select: { duracaoDias: true, duracaoHoras: true } } } });
     // Bloqueio de espera ainda agendado (moto andava na hora da vistoria) não vale mais.
     await db.comandoRastreador.updateMany({ where: { tenantId: input.tenantId, motoId: loc.motoId, status: 'AGENDADO', tipo: 'BLOQUEIO', motivo: { startsWith: MOTIVO_BLOQUEIO_CHECKIN } }, data: { status: 'FALHOU' } });
     const r = await this.bloqueio.executar({ tenantId: input.tenantId, motoId: loc.motoId, bloquear: false, motivo: `Check-in (${input.origem === 'QR_CODE' ? 'QR Code' : 'equipe'}) da locação ${loc.id}`, origem: 'SISTEMA', usuarioId: input.usuarioId, ip: input.ip });
@@ -123,7 +123,7 @@ export class CheckinService {
       throw new DomainError('Não conseguimos liberar a moto agora. Tente de novo em instantes ou fale com a central.', 'LIBERACAO_FALHOU', 502, { resultado: r.resultado });
     }
     const agora = this.agora();
-    const dataFim = calcularDataFim(agora, loc.plano.duracaoDias);
+    const dataFim = calcularFimPlano(agora, loc.plano);
     const ativada = await db.$transaction(async (tx) => {
       const n = await tx.locacao.updateMany({ where: { id: loc.id, tenantId: input.tenantId, status: 'AGUARDANDO_CHECKIN' }, data: { status: 'ATIVA', checkinEm: agora, dataInicio: agora, dataFim } });
       if (n.count !== 1) throw new ConflictError('Check-in já foi feito', 'CHECKIN_JA_FEITO');

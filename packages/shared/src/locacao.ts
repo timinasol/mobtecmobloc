@@ -22,6 +22,34 @@ export function calcularDataFim(dataInicio: Date, duracaoDias: number): Date {
   return new Date(dataInicio.getTime() + duracaoDias * MS_DIA);
 }
 
+const MS_HORA = 60 * 60 * 1000;
+
+/** Duração de um plano: `duracaoHoras` (planos por hora) vale mais que `duracaoDias`. */
+export interface DuracaoPlano {
+  duracaoDias: number;
+  duracaoHoras?: number | null;
+}
+
+export function duracaoPlanoMs(p: DuracaoPlano): number {
+  if (p.duracaoHoras && p.duracaoHoras > 0) return p.duracaoHoras * MS_HORA;
+  if (!Number.isInteger(p.duracaoDias) || p.duracaoDias <= 0) throw new RangeError('duracaoDias deve ser um inteiro positivo');
+  return p.duracaoDias * MS_DIA;
+}
+
+/** Fim de um período do plano a partir de `inicio` (locação, renovação ou check-in). */
+export function calcularFimPlano(inicio: Date, p: DuracaoPlano): Date {
+  return new Date(inicio.getTime() + duracaoPlanoMs(p));
+}
+
+/** "4 horas", "1 dia", "7 dias" — para telas, contrato e site. */
+export function rotuloDuracaoPlano(p: DuracaoPlano): string {
+  if (p.duracaoHoras && p.duracaoHoras > 0) return `${p.duracaoHoras} ${p.duracaoHoras === 1 ? 'hora' : 'horas'}`;
+  return `${p.duracaoDias} ${p.duracaoDias === 1 ? 'dia' : 'dias'}`;
+}
+
+/** Dias equivalentes (arredondados para cima, mínimo 1) — mantém `duracaoDias` coerente num plano por horas. */
+export const diasDoPlanoPorHoras = (horas: number) => Math.max(1, Math.ceil(horas / 24));
+
 /**
  * Data de início de uma renovação: se a locação de origem ainda não venceu, a nova
  * começa no vencimento dela (sem perder dias); se já venceu, começa `agora`.

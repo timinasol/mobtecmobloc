@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { idParamSchema, planoCreateSchema, planoUpdateSchema, Role, ROLES_INTERNOS } from '@mobloc/shared';
+import { diasDoPlanoPorHoras, idParamSchema, planoCreateSchema, planoUpdateSchema, Role, ROLES_INTERNOS } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { erros, security } from '@/lib/route-schemas';
 import { NotFoundError } from '@/lib/errors';
@@ -11,11 +11,17 @@ const planoSchema = z.object({
   nome: z.string(),
   tipo: z.string(),
   duracaoDias: z.number().int(),
+  duracaoHoras: z.number().int().nullable(),
   valorCentavos: z.number().int(),
   caucaoCentavos: z.number().int(),
   franquiaKm: z.number().int().nullable(),
   ativo: z.boolean(),
 });
+
+/** Plano por horas: `duracaoDias` acompanha as horas (arredondado para cima) para relatórios e ordenação. */
+function normalizarDuracao<T extends { duracaoDias?: number; duracaoHoras?: number | null }>(b: T): T {
+  return b.duracaoHoras ? { ...b, duracaoDias: diasDoPlanoPorHoras(b.duracaoHoras) } : b;
+}
 
 export const planoRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Planos'];
@@ -25,13 +31,13 @@ export const planoRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/', { preHandler: ler, schema: { tags, summary: 'Listar planos (cliente vê só os ativos)', security, querystring: z.object({ incluirInativos: z.coerce.boolean().default(false) }), response: { 200: z.array(planoSchema), ...erros } } }, async (req) => {
     const { db, tenantId, role } = requestContext(req);
     const soAtivos = role === 'CLIENTE' || !req.query.incluirInativos;
-    return db.plano.findMany({ where: { tenantId, deletedAt: null, ...(soAtivos ? { ativo: true } : {}) }, orderBy: { duracaoDias: 'asc' } });
+    return db.plano.findMany({ where: { tenantId, deletedAt: null, ...(soAtivos ? { ativo: true } : {}) }, orderBy: [{ duracaoDias: 'asc' }, { duracaoHoras: { sort: 'asc', nulls: 'last' } }] });
   });
 
   app.post('/', { preHandler: gerir, schema: { tags, summary: 'Criar plano', security, body: planoCreateSchema, response: { 201: planoSchema, ...erros } } }, async (req, reply) => {
     const ctx = requestContext(req);
     const plano = await ctx.db.$transaction(async (tx) => {
-      const p = await tx.plano.create({ data: { ...req.body, tenantId: ctx.tenantId } });
+      const p = await tx.plano.create({ data: { ...normalizarDuracao(req.body), tenantId: ctx.tenantId } });
       await registrarAuditoria(tx, ctx.audit, { acao: 'PLANO_CRIADO', entidade: 'Plano', entidadeId: p.id, depois: p });
       return p;
     });
@@ -43,7 +49,7 @@ export const planoRoutes: FastifyPluginAsyncZod = async (app) => {
     const antes = await ctx.db.plano.findFirst({ where: { id: req.params.id, tenantId: ctx.tenantId, deletedAt: null } });
     if (!antes) throw new NotFoundError('Plano');
     return ctx.db.$transaction(async (tx) => {
-      const p = await tx.plano.update({ where: { id: antes.id, tenantId: ctx.tenantId }, data: req.body });
+      const p = await tx.plano.update({ where: { id: antes.id, tenantId: ctx.tenantId }, data: normalizarDuracao(req.body) });
       await registrarAuditoria(tx, ctx.audit, { acao: 'PLANO_ATUALIZADO', entidade: 'Plano', entidadeId: p.id, antes, depois: p });
       return p;
     });

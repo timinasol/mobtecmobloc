@@ -24,7 +24,7 @@ export const checkinRoutes: FastifyPluginAsyncZod = async (app) => {
     preHandler: cliente,
     schema: {
       tags: ['App'], summary: 'Check-in: locação aguardando liberação e o que já foi conferido', security,
-      response: { 200: z.object({ locacao: z.object({ id: z.string(), plano: z.string(), duracaoDias: z.number(), moto: z.object({ id: z.string(), modelo: z.string(), marca: z.string(), cor: z.string(), status: z.string(), ultimaComunicacaoEm: z.date().nullable(), pontoRetirada: z.object({ nome: z.string(), endereco: z.string().nullable() }).nullable() }) }).nullable(), itens: z.array(itemSchema), pronto: z.boolean() }) },
+      response: { 200: z.object({ locacao: z.object({ id: z.string(), plano: z.string(), duracaoDias: z.number(), duracao: z.string(), moto: z.object({ id: z.string(), modelo: z.string(), marca: z.string(), cor: z.string(), status: z.string(), ultimaComunicacaoEm: z.date().nullable(), pontoRetirada: z.object({ nome: z.string(), endereco: z.string().nullable() }).nullable() }) }).nullable(), itens: z.array(itemSchema), pronto: z.boolean() }) },
     },
   }, async (req) => {
     const { tenantId, userId } = requestContext(req);

@@ -12,7 +12,7 @@ export const publicRoutes: FastifyPluginAsyncZod = async (app) => {
         tags: ['Público'],
         summary: 'Planos ativos de uma empresa (site institucional)',
         params: z.object({ slug: z.string() }),
-        response: { 200: z.array(z.object({ id: z.string(), nome: z.string(), tipo: z.string(), duracaoDias: z.number(), valorCentavos: z.number(), caucaoCentavos: z.number(), franquiaKm: z.number().nullable() })) },
+        response: { 200: z.array(z.object({ id: z.string(), nome: z.string(), tipo: z.string(), duracaoDias: z.number(), duracaoHoras: z.number().nullable(), valorCentavos: z.number(), caucaoCentavos: z.number(), franquiaKm: z.number().nullable() })) },
       },
     },
     async (req) => {
@@ -20,7 +20,7 @@ export const publicRoutes: FastifyPluginAsyncZod = async (app) => {
       if (!tenant?.ativo) throw new NotFoundError('Empresa');
       return app.prisma.plano.findMany({
         where: { tenantId: tenant.id, ativo: true, deletedAt: null },
-        select: { id: true, nome: true, tipo: true, duracaoDias: true, valorCentavos: true, caucaoCentavos: true, franquiaKm: true },
+        select: { id: true, nome: true, tipo: true, duracaoDias: true, duracaoHoras: true, valorCentavos: true, caucaoCentavos: true, franquiaKm: true },
         orderBy: { duracaoDias: 'asc' },
       });
     },

@@ -1,5 +1,5 @@
 import type { PrismaClient, TipoContrato } from '@prisma/client';
-import { formatarBRL, formatarCpf, renderizarTemplate, statusAposAssinatura } from '@mobloc/shared';
+import { formatarBRL, formatarCpf, renderizarTemplate, rotuloDuracaoPlano, statusAposAssinatura } from '@mobloc/shared';
 import { BusinessRuleError, ConflictError, ExternalServiceError, NotFoundError, ValidationError } from '@/lib/errors';
 import type { FastifyBaseLogger } from 'fastify';
 import type { EventoAssinatura, SignatarioInput, SignatureProvider } from '@/integrations/signature';
@@ -78,7 +78,7 @@ export class ContratoService {
       empresa: { nome: 'Empresa', cnpj: '00.000.000/0001-00' },
       cliente: { nome: 'Fulano', cpf: '000.000.000-00', endereco: 'Rua X, 1' },
       moto: { chassi: 'X', numeroMotor: 'X', marca: 'X', modelo: 'X', cor: 'X', ano: 2025 },
-      plano: { nome: 'X', duracaoDias: 7 },
+      plano: { nome: 'X', duracaoDias: 7, duracao: '7 dias' },
       locacao: { valor: 'R$ 1,00', caucao: 'R$ 1,00', dataInicio: 'x', dataFim: 'x' },
       data: { hoje: 'x' },
     };
@@ -101,7 +101,7 @@ export class ContratoService {
       empresa: { nome: loc.tenant.nome, cnpj: loc.tenant.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') },
       cliente: { nome: loc.cliente.nome, cpf: loc.cliente.cpf ? formatarCpf(loc.cliente.cpf) : 'não informado', endereco },
       moto: { chassi: loc.moto.chassi, numeroMotor: loc.moto.numeroMotor ?? 'não informado', marca: loc.moto.marca || 'não informada', modelo: loc.moto.modelo || 'não informado', cor: loc.moto.cor || 'não informada', ano: loc.moto.ano },
-      plano: { nome: loc.plano.nome, duracaoDias: loc.plano.duracaoDias },
+      plano: { nome: loc.plano.nome, duracaoDias: loc.plano.duracaoDias, duracao: rotuloDuracaoPlano(loc.plano) },
       locacao: { valor: formatarBRL(loc.valorCentavos), caucao: formatarBRL(loc.caucaoCentavos), dataInicio: dataBR(loc.dataInicio), dataFim: dataBR(loc.dataFim) },
       data: { hoje: dataBR(new Date()) },
     });

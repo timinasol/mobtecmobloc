@@ -135,7 +135,7 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
       where: { clienteId: userId, tenantId, deletedAt: null, status: { in: ['PENDENTE_ASSINATURA', 'PENDENTE_VISTORIA', 'AGUARDANDO_CHECKIN', 'ATIVA', 'VENCIDA'] }, locacaoOrigemId: null },
       orderBy: { dataInicio: 'desc' },
       include: {
-        plano: { select: { nome: true, tipo: true, duracaoDias: true, valorCentavos: true } },
+        plano: { select: { nome: true, tipo: true, duracaoDias: true, duracaoHoras: true, valorCentavos: true } },
         moto: { select: { id: true, modelo: true, marca: true, cor: true, chassi: true, bateriaAtual: true, bloqueada: true, status: true, autonomiaKm: true, fotos: true, ultimaComunicacaoEm: true, pontoRetirada: { select: { nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } } },
         renovacoes: { where: { status: { not: 'CANCELADA' } }, select: { id: true, dataInicio: true, dataFim: true, status: true, statusPagamento: true, pagamentos: { where: { status: { in: ['PENDENTE', 'ATRASADO'] } }, orderBy: { vencimento: 'asc' } }, contratos: { select: { id: true, tipo: true, status: true } } } },
         pagamentos: { where: { status: { in: ['PENDENTE', 'ATRASADO'] } }, orderBy: { vencimento: 'asc' } },

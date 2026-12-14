@@ -1,3 +1,4 @@
+import { rotuloDuracaoPlano } from '@mobloc/shared';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
@@ -9,7 +10,7 @@ import { useAcao, useGet } from '@/lib/hooks';
 import { brl, cores } from '@/lib/theme';
 import type { MotoDisponivel } from '../(tabs)/motos';
 
-interface Plano { id: string; nome: string; duracaoDias: number; valorCentavos: number; caucaoCentavos: number; franquiaKm: number | null }
+interface Plano { id: string; nome: string; duracaoDias: number; duracaoHoras: number | null; valorCentavos: number; caucaoCentavos: number; franquiaKm: number | null }
 
 export default function MotoDetalhe() {
   const { id, json } = useLocalSearchParams<{ id: string; json?: string }>();
@@ -46,7 +47,7 @@ export default function MotoDetalhe() {
               <Text style={s.valor}>{p.nome}</Text>
               <Text style={[s.valor, { color: cores.azul }]}>{brl(p.valorCentavos)}</Text>
             </View>
-            <Text style={s.sub}>{p.duracaoDias} dia(s) · caução {brl(p.caucaoCentavos)} · {p.franquiaKm ? `${p.franquiaKm} km` : 'km livre'}</Text>
+            <Text style={s.sub}>{rotuloDuracaoPlano(p)} · caução {brl(p.caucaoCentavos)} · {p.franquiaKm ? `${p.franquiaKm} km` : 'km livre'}</Text>
           </Card>
         </Pressable>
       ))}

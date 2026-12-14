@@ -8,9 +8,9 @@ import { Tabela } from '@/components/ui/table';
 import { Badge } from '@/components/ui/primitives';
 import { patch, post, useAcao, useGet } from '@/hooks/use-api';
 import { brl, reaisParaCentavos } from '@/lib/utils';
-import { mascaraMoeda } from '@mobloc/shared';
+import { mascaraMoeda, rotuloDuracaoPlano } from '@mobloc/shared';
 
-interface Plano { id: string; nome: string; tipo: string; duracaoDias: number; valorCentavos: number; caucaoCentavos: number; franquiaKm: number | null; ativo: boolean }
+interface Plano { id: string; nome: string; tipo: string; duracaoDias: number; duracaoHoras: number | null; valorCentavos: number; caucaoCentavos: number; franquiaKm: number | null; ativo: boolean }
 const DIAS: Record<string, number> = { DIARIO: 1, SEMANAL: 7, QUINZENAL: 15, MENSAL: 30, PERSONALIZADO: 10 };
 
 export default function PlanosPage() {
@@ -22,7 +22,7 @@ export default function PlanosPage() {
       <Tabela carregando={isLoading} linhas={data} chave={(p) => p.id} onClick={setEditar} colunas={[
         { titulo: 'Nome', render: (p) => p.nome },
         { titulo: 'Tipo', render: (p) => p.tipo },
-        { titulo: 'Duração', render: (p) => `${p.duracaoDias} dia(s)` },
+        { titulo: 'Duração', render: (p) => rotuloDuracaoPlano(p) },
         { titulo: 'Valor', render: (p) => brl(p.valorCentavos) },
         { titulo: 'Caução', render: (p) => brl(p.caucaoCentavos) },
         { titulo: 'Franquia', render: (p) => (p.franquiaKm ? `${p.franquiaKm} km` : 'livre') },
@@ -34,21 +34,31 @@ export default function PlanosPage() {
 }
 
 function PlanoDialog({ plano, onFechar }: { plano: Plano | null; onFechar: () => void }) {
-  const [f, setF] = useState({ nome: plano?.nome ?? '', tipo: plano?.tipo ?? 'SEMANAL', duracaoDias: String(plano?.duracaoDias ?? 7), valor: plano ? (plano.valorCentavos / 100).toFixed(2).replace('.', ',') : '', caucao: plano ? (plano.caucaoCentavos / 100).toFixed(2).replace('.', ',') : '', franquiaKm: plano?.franquiaKm ? String(plano.franquiaKm) : '', ativo: plano?.ativo ?? true });
-  const body = () => ({ nome: f.nome, tipo: f.tipo, duracaoDias: Number(f.duracaoDias), valorCentavos: reaisParaCentavos(f.valor), caucaoCentavos: reaisParaCentavos(f.caucao || '0'), franquiaKm: f.franquiaKm ? Number(f.franquiaKm) : null, ativo: f.ativo });
+  const [f, setF] = useState({ nome: plano?.nome ?? '', tipo: plano?.tipo ?? 'SEMANAL', unidade: plano?.duracaoHoras ? 'horas' : 'dias', duracaoDias: String(plano?.duracaoHoras ?? plano?.duracaoDias ?? 7), valor: plano ? (plano.valorCentavos / 100).toFixed(2).replace('.', ',') : '', caucao: plano ? (plano.caucaoCentavos / 100).toFixed(2).replace('.', ',') : '', franquiaKm: plano?.franquiaKm ? String(plano.franquiaKm) : '', ativo: plano?.ativo ?? true });
+  const qtd = Number(f.duracaoDias);
+  const qtdValida = Number.isInteger(qtd) && qtd >= 1 && qtd <= (f.unidade === 'horas' ? 720 : 366);
+  const body = () => ({ nome: f.nome, tipo: f.tipo, duracaoDias: f.unidade === 'horas' ? Math.max(1, Math.ceil(qtd / 24)) : qtd, duracaoHoras: f.unidade === 'horas' ? qtd : null, valorCentavos: reaisParaCentavos(f.valor), caucaoCentavos: reaisParaCentavos(f.caucao || '0'), franquiaKm: f.franquiaKm ? Number(f.franquiaKm) : null, ativo: f.ativo });
   const acao = useAcao(() => (plano ? patch(`/planos/${plano.id}`, body()) : post('/planos', body())), { sucesso: 'Plano salvo', onSucesso: onFechar });
   return (
     <Dialog aberto onFechar={onFechar} titulo={plano ? 'Editar plano' : 'Novo plano'}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Nome" className="sm:col-span-2"><Input value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} /></Field>
-        <Field label="Tipo"><Select value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value, duracaoDias: String(DIAS[e.target.value]) })}>{Object.keys(DIAS).map((t) => <option key={t}>{t}</option>)}</Select></Field>
-        <Field label="Duração (dias)"><Input type="number" value={f.duracaoDias} onChange={(e) => setF({ ...f, duracaoDias: e.target.value })} /></Field>
+        <Field label="Tipo"><Select value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value, unidade: e.target.value === 'PERSONALIZADO' ? f.unidade : 'dias', duracaoDias: String(DIAS[e.target.value]) })}>{Object.keys(DIAS).map((t) => <option key={t}>{t}</option>)}</Select></Field>
+        <Field label="Duração" erro={qtdValida ? undefined : f.unidade === 'horas' ? 'De 1 a 720 horas.' : 'De 1 a 366 dias.'} dica={f.tipo === 'PERSONALIZADO' ? 'Plano personalizado: em dias ou em horas.' : undefined}>
+          <div className="flex gap-2">
+            <Input type="number" min={1} value={f.duracaoDias} onChange={(e) => setF({ ...f, duracaoDias: e.target.value })} className="min-w-0 flex-1" aria-label="Quantidade" />
+            <Select value={f.unidade} disabled={f.tipo !== 'PERSONALIZADO'} onChange={(e) => setF({ ...f, unidade: e.target.value })} className="w-28" aria-label="Unidade">
+              <option value="dias">dias</option>
+              <option value="horas">horas</option>
+            </Select>
+          </div>
+        </Field>
         <Field label="Valor (R$)"><Input value={f.valor} onChange={(e) => setF({ ...f, valor: mascaraMoeda(e.target.value) })} placeholder="249,00" inputMode="numeric" /></Field>
         <Field label="Caução (R$)"><Input value={f.caucao} onChange={(e) => setF({ ...f, caucao: mascaraMoeda(e.target.value) })} placeholder="0,00" inputMode="numeric" /></Field>
         <Field label="Franquia (km, vazio = livre)"><Input type="number" value={f.franquiaKm} onChange={(e) => setF({ ...f, franquiaKm: e.target.value })} /></Field>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.ativo} onChange={(e) => setF({ ...f, ativo: e.target.checked })} /> Ativo</label>
       </div>
-      <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={onFechar}>Cancelar</Button><Button loading={acao.isPending} disabled={!f.nome || !f.valor} onClick={() => acao.mutate(undefined)}>Salvar</Button></div>
+      <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={onFechar}>Cancelar</Button><Button loading={acao.isPending} disabled={!f.nome || !f.valor || !qtdValida} onClick={() => acao.mutate(undefined)}>Salvar</Button></div>
     </Dialog>
   );
 }
