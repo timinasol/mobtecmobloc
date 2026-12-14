@@ -4,10 +4,12 @@ import { DomainError } from '@/lib/errors';
 /**
  * Servidor próprio de atualizações do app (protocolo Expo Updates v1), sem conta no Expo.
  *
- * O workflow `app-update.yml` exporta o bundle do app a cada mudança na main e publica uma release
- * no GitHub (`app-update-<plataforma>-<runtime>-<sha>`) com os arquivos e um `update.json`.
- * Aqui escolhemos a release mais nova da plataforma/runtime do aparelho, montamos o manifesto e
- * repassamos os arquivos (proxy) — o app só conversa com a API.
+ * O workflow `app-update.yml` exporta o bundle do app a cada mudança na main e publica:
+ *  - uma release `app-update-<plataforma>-<runtime>-<commit>` com os arquivos e o `update.json`;
+ *  - na release fixa `app-updates-index`, o arquivo `<plataforma>-<runtime>.json` (cópia do
+ *    `update.json` + `tag`) apontando para a mais nova.
+ * Tudo é lido pelos links de download das releases (sem a API do GitHub e seu limite de consultas).
+ * O app só conversa com a nossa API, que monta o manifesto e repassa os arquivos.
  */
 
 const arquivoSchema = z.object({
@@ -27,23 +29,16 @@ export const updateJsonSchema = z.object({
   extra: z.record(z.unknown()).default({}),
 });
 export type UpdateJson = z.infer<typeof updateJsonSchema>;
+const indiceSchema = updateJsonSchema.extend({ tag: z.string() });
 
-const releaseSchema = z.object({
-  id: z.number(),
-  tag_name: z.string(),
-  draft: z.boolean(),
-  created_at: z.string(),
-  assets: z.array(z.object({ name: z.string(), browser_download_url: z.string().url(), size: z.number() })),
-});
-type Release = z.infer<typeof releaseSchema>;
-
-export const PREFIXO_TAG = 'app-update-';
-const LISTA_TTL_MS = 2 * 60 * 1000;
+export const TAG_INDICE = 'app-updates-index';
+export const TAG_VALIDA = /^app-update-[\w.-]+$/;
+const INDICE_TTL_MS = 2 * 60 * 1000;
 const CACHE_ARQUIVOS_MAX = 64 * 1024 * 1024;
 
 export class AtualizacoesAppService {
-  private lista: { em: number; releases: Release[] } | null = null;
-  private readonly updates = new Map<number, UpdateJson>();
+  private readonly indices = new Map<string, { em: number; valor: (UpdateJson & { tag: string }) | null }>();
+  private readonly porTag = new Map<string, UpdateJson>();
   private readonly arquivos = new Map<string, Buffer>();
   private bytesCache = 0;
 
@@ -52,41 +47,38 @@ export class AtualizacoesAppService {
     private readonly fetchFn: typeof fetch = fetch,
   ) {}
 
-  private async releases(): Promise<Release[]> {
-    if (this.lista && Date.now() - this.lista.em < LISTA_TTL_MS) return this.lista.releases;
-    try {
-      const r = await this.fetchFn(`https://api.github.com/repos/${this.repo}/releases?per_page=50`, {
-        headers: { accept: 'application/vnd.github+json', 'user-agent': 'mobloc-api' },
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (!r.ok) throw new Error(`GitHub ${r.status}`);
-      const releases = z.array(releaseSchema).parse(await r.json()).filter((x) => !x.draft && x.tag_name.startsWith(PREFIXO_TAG));
-      this.lista = { em: Date.now(), releases };
-      return releases;
-    } catch (e) {
-      // GitHub fora do ar: segue com a última lista conhecida.
-      if (this.lista) return this.lista.releases;
-      throw new DomainError('Não foi possível consultar as atualizações do app.', 'ATUALIZACOES_INDISPONIVEIS', 502, { causa: e instanceof Error ? e.message : String(e) });
-    }
+  private download(tag: string, nome: string, timeoutMs = 15_000) {
+    return this.fetchFn(`https://github.com/${this.repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(nome)}`, {
+      headers: { 'user-agent': 'mobloc-api' },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
   }
 
-  /** Release mais nova para a plataforma e runtime do aparelho (ou null). */
-  async maisRecente(platform: string, runtimeVersion: string): Promise<{ release: Release; update: UpdateJson } | null> {
-    const prefixo = `${PREFIXO_TAG}${platform}-${runtimeVersion}-`;
-    const candidatas = (await this.releases())
-      .filter((r) => r.tag_name.startsWith(prefixo) && r.assets.some((a) => a.name === 'update.json'))
-      .sort((a, b) => b.created_at.localeCompare(a.created_at));
-    const release = candidatas[0];
-    if (!release) return null;
-    const update = await this.lerUpdate(release);
-    if (!update || update.platform !== platform || update.runtimeVersion !== runtimeVersion) return null;
-    return { release, update };
+  /** Atualização mais nova para a plataforma e runtime do aparelho (ou null). */
+  async maisRecente(platform: string, runtimeVersion: string): Promise<{ tag: string; update: UpdateJson } | null> {
+    const chave = `${platform}-${runtimeVersion}`;
+    const cache = this.indices.get(chave);
+    if (cache && Date.now() - cache.em < INDICE_TTL_MS) return cache.valor && { tag: cache.valor.tag, update: cache.valor };
+    let valor: (UpdateJson & { tag: string }) | null;
+    try {
+      const r = await this.download(TAG_INDICE, `${chave}.json`);
+      if (r.status === 404) valor = null;
+      else if (!r.ok) throw new Error(`GitHub ${r.status}`);
+      else valor = indiceSchema.parse(await r.json());
+    } catch (e) {
+      // GitHub fora do ar: segue com o último índice conhecido.
+      if (cache) return cache.valor && { tag: cache.valor.tag, update: cache.valor };
+      throw new DomainError('Não foi possível consultar as atualizações do app.', 'ATUALIZACOES_INDISPONIVEIS', 502, { causa: e instanceof Error ? e.message : String(e) });
+    }
+    if (valor && (valor.platform !== platform || valor.runtimeVersion !== runtimeVersion || !TAG_VALIDA.test(valor.tag))) valor = null;
+    this.indices.set(chave, { em: Date.now(), valor });
+    if (valor) this.porTag.set(valor.tag, valor);
+    return valor && { tag: valor.tag, update: valor };
   }
 
   /** Manifesto no formato do protocolo Expo Updates. */
-  manifesto(release: Release, update: UpdateJson, baseUrl: string) {
-    const url = (nome: string) => `${baseUrl}/${release.id}/${nome}`;
-    const asset = ({ name, ...a }: UpdateJson['launchAsset']) => ({ ...a, url: url(name) });
+  manifesto(tag: string, update: UpdateJson, baseUrl: string) {
+    const asset = ({ name, ...a }: UpdateJson['launchAsset']) => ({ ...a, url: `${baseUrl}/${tag}/${name}` });
     return {
       id: update.id,
       createdAt: update.createdAt,
@@ -98,18 +90,27 @@ export class AtualizacoesAppService {
     };
   }
 
-  /** Conteúdo de um arquivo da release (com cache em memória limitado). */
-  async arquivo(releaseId: number, nome: string): Promise<{ corpo: Buffer; contentType: string } | null> {
-    const chave = `${releaseId}/${nome}`;
-    const update = this.updates.get(releaseId) ?? (await this.updateDaRelease(releaseId));
+  private async updateDaTag(tag: string): Promise<UpdateJson | null> {
+    const emCache = this.porTag.get(tag);
+    if (emCache) return emCache;
+    const r = await this.download(tag, 'update.json');
+    if (r.status === 404) return null;
+    if (!r.ok) throw new DomainError('Não foi possível ler a atualização do app.', 'ATUALIZACOES_INDISPONIVEIS', 502);
+    const update = updateJsonSchema.parse(await r.json());
+    this.porTag.set(tag, update);
+    return update;
+  }
+
+  /** Conteúdo de um arquivo da atualização (só os listados nela), com cache em memória limitado. */
+  async arquivo(tag: string, nome: string): Promise<{ corpo: Buffer; contentType: string } | null> {
+    if (!TAG_VALIDA.test(tag)) return null;
+    const update = await this.updateDaTag(tag);
     const meta = update && [update.launchAsset, ...update.assets].find((a) => a.name === nome);
     if (!meta) return null;
+    const chave = `${tag}/${nome}`;
     const emCache = this.arquivos.get(chave);
     if (emCache) return { corpo: emCache, contentType: meta.contentType };
-    const release = (await this.releases()).find((r) => r.id === releaseId);
-    const ref = release?.assets.find((a) => a.name === nome);
-    if (!ref) return null;
-    const r = await this.fetchFn(ref.browser_download_url, { headers: { 'user-agent': 'mobloc-api' }, signal: AbortSignal.timeout(60_000) });
+    const r = await this.download(tag, nome, 60_000);
     if (!r.ok) throw new DomainError('Não foi possível baixar o arquivo da atualização.', 'ATUALIZACOES_INDISPONIVEIS', 502);
     const corpo = Buffer.from(await r.arrayBuffer());
     if (corpo.length <= CACHE_ARQUIVOS_MAX) {
@@ -122,23 +123,6 @@ export class AtualizacoesAppService {
       this.bytesCache += corpo.length;
     }
     return { corpo, contentType: meta.contentType };
-  }
-
-  private async lerUpdate(release: Release): Promise<UpdateJson | null> {
-    const emCache = this.updates.get(release.id);
-    if (emCache) return emCache;
-    const ref = release.assets.find((a) => a.name === 'update.json');
-    if (!ref) return null;
-    const r = await this.fetchFn(ref.browser_download_url, { headers: { 'user-agent': 'mobloc-api' }, signal: AbortSignal.timeout(15_000) });
-    if (!r.ok) throw new DomainError('Não foi possível ler a atualização do app.', 'ATUALIZACOES_INDISPONIVEIS', 502);
-    const update = updateJsonSchema.parse(await r.json());
-    this.updates.set(release.id, update);
-    return update;
-  }
-
-  private async updateDaRelease(releaseId: number): Promise<UpdateJson | null> {
-    const release = (await this.releases()).find((r) => r.id === releaseId);
-    return release ? this.lerUpdate(release) : null;
   }
 }
 

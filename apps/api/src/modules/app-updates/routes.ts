@@ -32,23 +32,23 @@ export const appUpdateRoutes: FastifyPluginAsyncZod<{ fetchFn?: typeof fetch }> 
       if (!platform || !runtime) return reply.code(400).send({ error: { code: 'VALIDATION_ERROR', message: 'Informe a plataforma e a versão do app.' } });
       const achado = await servico.maisRecente(platform, runtime);
       if (!achado) return reply.code(204).send();
-      const { boundary, corpo } = respostaMultipart(servico.manifesto(achado.release, achado.update, base));
+      const { boundary, corpo } = respostaMultipart(servico.manifesto(achado.tag, achado.update, base));
       return reply.type(`multipart/mixed; boundary=${boundary}`).send(corpo);
     },
   );
 
   app.get(
-    '/assets/:releaseId/:nome',
+    '/assets/:tag/:nome',
     {
       config: { rateLimit: { max: 600, timeWindow: '1 minute' } },
       schema: {
         tags: ['App'],
         summary: 'Arquivo de uma atualização do app',
-        params: z.object({ releaseId: z.coerce.number().int().positive(), nome: z.string().regex(/^[\w.-]+$/) }),
+        params: z.object({ tag: z.string().regex(/^app-update-[\w.-]+$/), nome: z.string().regex(/^[\w.-]+$/) }),
       },
     },
     async (req, reply) => {
-      const arq = await servico.arquivo(req.params.releaseId, req.params.nome);
+      const arq = await servico.arquivo(req.params.tag, req.params.nome);
       if (!arq) throw new NotFoundError('Arquivo da atualização');
       return reply.type(arq.contentType).header('cache-control', 'public, max-age=31536000, immutable').send(arq.corpo);
     },

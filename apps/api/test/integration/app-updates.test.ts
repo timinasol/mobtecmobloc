@@ -17,35 +17,33 @@ const update = (id: string, runtimeVersion: string) => ({
   assets: [arq(icone, `${md5(icone)}.png`, 'image/png', '.png')],
   extra: { expoClient: { name: 'Mobloc', version: runtimeVersion } },
 });
-const DL = 'https://github.com/timinasol/mobtecmobloc/releases/download';
-const release = (id: number, tag: string, criada: string) => ({
-  id, tag_name: tag, draft: false, created_at: criada,
-  assets: ['update.json', `bundle-${md5(bundle)}.hbc`, `${md5(icone)}.png`].map((n) => ({ name: n, browser_download_url: `${DL}/${tag}/${n}`, size: 1 })),
-});
-const releases = [
-  release(11, 'app-update-android-1.0.0-aaaaaaa', '2026-12-13T10:00:00Z'),
-  release(12, 'app-update-android-1.0.0-bbbbbbb', '2026-12-14T10:00:00Z'),
-  release(13, 'app-update-android-2.0.0-ccccccc', '2026-12-14T11:00:00Z'),
-  { id: 14, tag_name: 'v1.0.0', draft: false, created_at: '2026-12-14T12:00:00Z', assets: [] },
-];
+const indice: Record<string, { tag: string; commit: string }> = {
+  'android-1.0.0': { tag: 'app-update-android-1.0.0-bbbbbbb', commit: 'bbbbbbb' },
+  'android-2.0.0': { tag: 'app-update-android-2.0.0-ccccccc', commit: 'ccccccc' },
+};
 const ids: Record<string, string> = { aaaaaaa: '11111111-1111-4111-8111-111111111111', bbbbbbb: '22222222-2222-4222-8222-222222222222', ccccccc: '33333333-3333-4333-8333-333333333333' };
-let chamadasLista = 0;
+let chamadasIndice = 0;
 let githubFora = false;
 const fakeFetch: typeof fetch = async (input) => {
   const url = String(input);
   if (githubFora) return new Response('erro', { status: 503 });
-  if (url.startsWith('https://api.github.com/repos/timinasol/mobtecmobloc/releases')) {
-    chamadasLista++;
-    return Response.json(releases);
+  if (url.startsWith('https://api.github.com')) throw new Error('não deve usar a API do GitHub');
+  const idx = url.match(/^https:\/\/github\.com\/timinasol\/mobtecmobloc\/releases\/download\/app-updates-index\/([\w.-]+)\.json$/);
+  if (idx) {
+    chamadasIndice++;
+    const i = indice[idx[1]!];
+    if (!i) return new Response('Not Found', { status: 404 });
+    const [plat, runtime] = idx[1]!.split('-');
+    return Response.json({ ...update(ids[i.commit]!, runtime!), platform: plat, tag: i.tag });
   }
   const m = url.match(/releases\/download\/app-update-android-([\d.]+)-(\w+)\/(.+)$/);
   if (m) {
     const [, runtime, commit, nome] = m;
     if (nome === 'update.json') return Response.json(update(ids[commit!]!, runtime!));
-    if (nome!.startsWith('bundle-')) return new Response(bundle);
-    return new Response(icone);
+    if (nome === `bundle-${md5(bundle)}.hbc`) return new Response(bundle);
+    if (nome === `${md5(icone)}.png`) return new Response(icone);
   }
-  return new Response('não encontrado', { status: 404 });
+  return new Response('Not Found', { status: 404 });
 };
 
 let ctx: TestContext;
@@ -65,7 +63,7 @@ describe('atualização automática do app (Expo Updates)', () => {
     expect(parte).toContain('name="manifest"');
     const m = JSON.parse(parte.split('\r\n\r\n')[1]!.trim());
     expect(m).toMatchObject({ id: ids.bbbbbbb, runtimeVersion: '1.0.0', metadata: {}, extra: { expoClient: { name: 'Mobloc' } } });
-    expect(m.launchAsset.url).toBe(`http://localhost:3333/api/v1/app-updates/assets/12/bundle-${md5(bundle)}.hbc`);
+    expect(m.launchAsset.url).toBe(`http://localhost:3333/api/v1/app-updates/assets/app-update-android-1.0.0-bbbbbbb/bundle-${md5(bundle)}.hbc`);
     expect(m.launchAsset).toMatchObject({ hash: sha(bundle), contentType: 'application/javascript', fileExtension: '.bundle' });
 
     const caminho = new URL(m.assets[0].url).pathname;
@@ -83,15 +81,19 @@ describe('atualização automática do app (Expo Updates)', () => {
     expect((await manifesto({ 'expo-platform': 'ios', 'expo-runtime-version': '1.0.0' })).statusCode).toBe(204);
   });
 
-  it('não entrega arquivo fora da atualização e cacheia a lista do GitHub', async () => {
-    expect((await ctx.app.inject({ method: 'GET', url: '/api/v1/app-updates/assets/12/outro.png' })).statusCode).toBe(404);
-    expect((await ctx.app.inject({ method: 'GET', url: '/api/v1/app-updates/assets/12/..%2Fsegredo' })).statusCode).toBe(400);
-    const antes = chamadasLista;
+  it('não entrega arquivo fora da atualização e cacheia o índice', async () => {
+    expect((await ctx.app.inject({ method: 'GET', url: '/api/v1/app-updates/assets/app-update-android-1.0.0-bbbbbbb/outro.png' })).statusCode).toBe(404);
+    expect((await ctx.app.inject({ method: 'GET', url: '/api/v1/app-updates/assets/app-update-android-1.0.0-bbbbbbb/..%2Fsegredo' })).statusCode).toBe(400);
+    expect((await ctx.app.inject({ method: 'GET', url: '/api/v1/app-updates/assets/outra-tag/x.png' })).statusCode).toBe(400);
+    // release antiga (fora do índice) continua servindo seus arquivos a quem já tem o manifesto
+    expect((await ctx.app.inject({ method: 'GET', url: `/api/v1/app-updates/assets/app-update-android-1.0.0-aaaaaaa/${md5(icone)}.png` })).statusCode).toBe(200);
     await manifesto({ 'expo-platform': 'android', 'expo-runtime-version': '2.0.0' });
-    expect(chamadasLista).toBe(antes);
+    const antes = chamadasIndice;
+    await manifesto({ 'expo-platform': 'android', 'expo-runtime-version': '2.0.0' });
+    expect(chamadasIndice).toBe(antes);
   });
 
-  it('GitHub fora do ar: continua com a última lista conhecida', async () => {
+  it('GitHub fora do ar: continua com o último índice conhecido', async () => {
     githubFora = true;
     try {
       const r = await manifesto({ 'expo-platform': 'android', 'expo-runtime-version': '1.0.0' });

@@ -1,7 +1,8 @@
 name: Atualização automática do app
 
 # Publica as mudanças do app (telas e lógica JS) para os celulares, sem instalar APK de novo.
-# Exporta o bundle e cria uma release "app-update-android-<versão>-<commit>" com os arquivos;
+# Exporta o bundle e cria uma release "app-update-android-<versão>-<commit>" com os arquivos e
+# atualiza o índice (release fixa "app-updates-index");
 # a API (/api/v1/app-updates) entrega ao app ao abrir. Não precisa de conta/segredo do Expo.
 # Mudança nativa (biblioteca nativa nova, permissão, plugin, versão do Expo): suba "version" no
 # app.json — o APK novo sai pelo workflow "APK de teste" e as próximas atualizações valem para ele.
@@ -56,6 +57,11 @@ jobs:
             --target "$GITHUB_SHA" --latest=false \
             --title "App ${RUNTIME} · ${GITHUB_SHA::7}" \
             --notes "Atualização automática do app (versão nativa ${RUNTIME}). Gerada pelo workflow app-update.yml; os celulares baixam pela API."
+          # Índice lido pela API (sem a API do GitHub): aponta a versão nativa para esta release.
+          gh release view app-updates-index >/dev/null 2>&1 || gh release create app-updates-index --latest=false \
+            --title "Índice das atualizações do app" --notes "Usado pela API para achar a atualização mais nova de cada versão do app. Não apague."
+          jq -c --arg t "$TAG" '. + {tag: $t}' "$RUNNER_TEMP/update/update.json" > "$RUNNER_TEMP/android-${RUNTIME}.json"
+          gh release upload app-updates-index "$RUNNER_TEMP/android-${RUNTIME}.json" --clobber
       - name: Apagar atualizações antigas (mantém as 5 mais novas)
         run: |
           gh release list --limit 200 --json tagName,createdAt \
