@@ -3,6 +3,8 @@ import { idParamSchema, pontoCreateSchema, pontoUpdateSchema } from '@mobloc/sha
 import { requestContext } from '@/lib/request-context';
 import { security } from '@/lib/route-schemas';
 import { NotFoundError } from '@/lib/errors';
+import { z } from 'zod';
+import { registrarAuditoria } from '@/modules/audit/audit.service';
 
 export const pontoRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Pontos / Pátios'];
@@ -27,5 +29,23 @@ export const pontoRoutes: FastifyPluginAsyncZod = async (app) => {
     const r = await db.pontoRetirada.updateMany({ where: { id: req.params.id, tenantId }, data: req.body });
     if (!r.count) throw new NotFoundError('Ponto');
     return db.pontoRetirada.findFirstOrThrow({ where: { id: req.params.id, tenantId } });
+  });
+
+  app.post('/:id/vincular-motos', {
+    preHandler: gerir,
+    schema: {
+      tags, summary: 'Usar este ponto como local de retirada e devolução das motos sem ponto (ou de todas)', security, params: idParamSchema,
+      body: z.object({ todas: z.boolean().default(false) }), response: { 200: z.object({ motos: z.number() }) },
+    },
+  }, async (req) => {
+    const ctx = requestContext(req);
+    const ponto = await ctx.db.pontoRetirada.findFirst({ where: { id: req.params.id, tenantId: ctx.tenantId, ativo: true } });
+    if (!ponto) throw new NotFoundError('Ponto');
+    const motos = await ctx.db.$transaction(async (tx) => {
+      const r = await tx.moto.updateMany({ where: { tenantId: ctx.tenantId, deletedAt: null, ...(req.body.todas ? {} : { pontoRetiradaId: null }) }, data: { pontoRetiradaId: ponto.id } });
+      await registrarAuditoria(tx, ctx.audit, { acao: 'PONTO_VINCULADO_MOTOS', entidade: 'PontoRetirada', entidadeId: ponto.id, depois: { motos: r.count, todas: req.body.todas } });
+      return r.count;
+    });
+    return { motos };
   });
 };

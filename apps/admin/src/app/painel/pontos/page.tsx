@@ -4,13 +4,20 @@ import { Button } from '@/components/ui/button';
 import { Card, CardTitle, Field, Input, PageHeader } from '@/components/ui/primitives';
 import { Tabela } from '@/components/ui/table';
 import { Mapa } from '@/components/mapa';
+import { toast } from 'sonner';
 import { post, useAcao, useGet } from '@/hooks/use-api';
+import { useAuth } from '@/lib/auth';
 
 interface Ponto { id: string; nome: string; endereco: string; lat: number; lng: number; horario: string | null; ativo: boolean; estoque: Record<string, number> }
 
 export default function PontosPage() {
   const { data, isLoading } = useGet<Ponto[]>('/pontos');
   const [f, setF] = useState({ nome: '', endereco: '', horario: '', lat: '', lng: '' });
+  const { tem } = useAuth();
+  const vincular = useAcao((pontoId: string) => post<{ motos: number }>(`/pontos/${pontoId}/vincular-motos`, { todas: false }), {
+    invalidar: [['/pontos']],
+    onSucesso: (r) => toast.success(r.motos ? `${r.motos} moto(s) agora retiram e devolvem neste ponto.` : 'Todas as motos já têm ponto.'),
+  });
   const criar = useAcao(() => post('/pontos', { nome: f.nome, endereco: f.endereco, horario: f.horario || undefined, lat: Number(f.lat), lng: Number(f.lng) }), { sucesso: 'Ponto criado', onSucesso: () => setF({ nome: '', endereco: '', horario: '', lat: '', lng: '' }) });
   return (
     <>
@@ -36,7 +43,9 @@ export default function PontosPage() {
         { titulo: 'Endereço', render: (p) => p.endereco },
         { titulo: 'Horário', render: (p) => p.horario ?? '—' },
         { titulo: 'Estoque', render: (p) => Object.entries(p.estoque).map(([s, n]) => `${s.toLowerCase()}: ${n}`).join(' · ') || '—' },
+        ...(tem('pontos.gerenciar') ? [{ titulo: '', render: (p: Ponto) => p.ativo && <Button variant="outline" loading={vincular.isPending && vincular.variables === p.id} onClick={() => vincular.mutate(p.id)}>Usar nas motos sem ponto</Button> }] : []),
       ]} />
+      <p className="mt-2 text-xs text-muted">O app mostra este endereço ao cliente para retirar e devolver a moto, com rota até o local. Motos novas recebem o ponto sozinhas quando só existe um.</p>
     </>
   );
 }

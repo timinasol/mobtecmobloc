@@ -60,6 +60,11 @@ export class MotoService {
 
   async criar(input: MotoCreateInput, audit: AuditContext) {
     const trackerDeviceId = await this.tentarResolverDeviceId(input.imeiRastreador);
+    if (!input.pontoRetiradaId) {
+      // Empresa com um único ponto ativo: a moto nova já nasce com o local de retirada/devolução.
+      const pontos = await this.db.pontoRetirada.findMany({ where: { tenantId: this.tenantId, ativo: true }, select: { id: true }, take: 2 });
+      if (pontos.length === 1) input = { ...input, pontoRetiradaId: pontos[0]!.id };
+    }
     const moto = await this.db
       .$transaction(async (tx) => {
         const m = await new MotoRepository(tx, this.tenantId).create({ ...input, ano: input.ano ?? new Date().getFullYear(), trackerDeviceId });

@@ -12,11 +12,12 @@ export interface PontoRetirada {
   horario: string | null;
 }
 
-function abrirMapa(p: PontoRetirada) {
-  const q = `${Number(p.lat)},${Number(p.lng)}`;
-  const nome = encodeURIComponent(p.nome);
-  const url = Platform.OS === 'ios' ? `maps:0,0?q=${nome}@${q}` : `geo:0,0?q=${q}(${nome})`;
-  Linking.openURL(url).catch(() => void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${q}`));
+/** Rota até o ponto (navegação passo a passo), com o site do Google Maps como reserva. */
+function comoChegar(p: PontoRetirada) {
+  const destino = `${Number(p.lat)},${Number(p.lng)}`;
+  const web = `https://www.google.com/maps/dir/?api=1&destination=${destino}`;
+  const app = Platform.OS === 'ios' ? `maps:?daddr=${destino}` : `google.navigation:q=${destino}`;
+  Linking.openURL(app).catch(() => Linking.openURL(web).catch(() => undefined));
 }
 
 /** Onde retirar (e devolver) a moto, com atalho para o mapa e para ligar. */
@@ -41,7 +42,7 @@ export function LocalRetirada({ ponto, titulo = 'Local de retirada' }: { ponto: 
         </View>
       </View>
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Botao titulo="Abrir no mapa" variante="contorno" onPress={() => abrirMapa(ponto)} style={{ flex: 1 }} />
+        <Botao titulo="Como chegar" onPress={() => comoChegar(ponto)} style={{ flex: 1 }} />
         {!!ponto.telefone && <Botao titulo="Ligar" variante="contorno" onPress={() => void Linking.openURL(`tel:${ponto.telefone!.replace(/\D/g, '')}`)} style={{ flex: 1 }} />}
       </View>
     </Card>
