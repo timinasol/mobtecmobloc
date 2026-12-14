@@ -50,6 +50,7 @@ import { webhookAssinaturaRoutes } from '@/modules/contratos/webhook';
 import { healthRoutes } from '@/modules/health/routes';
 import { arquivoRoutes } from '@/modules/arquivos/routes';
 import { appUpdateRoutes } from '@/modules/app-updates/routes';
+import { checkinRoutes } from '@/modules/checkin/routes';
 import { publicRoutes } from '@/modules/public/routes';
 
 export interface BuildAppOptions {
@@ -166,6 +167,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       await v1.register(webhookRoutes, { prefix: '/webhooks' });
       await v1.register(webhookPagamentoRoutes, { prefix: '/webhooks' });
       await v1.register(webhookAssinaturaRoutes, { prefix: '/webhooks' });
+      await v1.register(checkinRoutes);
     },
     { prefix: '/api/v1' },
   );

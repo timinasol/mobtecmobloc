@@ -196,13 +196,14 @@ export class LocacaoService {
       const repo = new LocacaoRepository(tx, this.tenantId);
       const loc = await repo.findById(id);
       if (!loc) throw new NotFoundError('Locação', { id });
-      if (loc.status !== 'PENDENTE_ASSINATURA' && loc.status !== 'PENDENTE_VISTORIA' && loc.status !== 'PENDENTE_PAGAMENTO') {
+      if (loc.status !== 'PENDENTE_ASSINATURA' && loc.status !== 'PENDENTE_VISTORIA' && loc.status !== 'AGUARDANDO_CHECKIN' && loc.status !== 'PENDENTE_PAGAMENTO') {
         throw new BusinessRuleError(`Só é possível cancelar locações não iniciadas (status: ${loc.status})`, 'LOCACAO_NAO_CANCELAVEL');
       }
       await tx.locacao.update({ where: { id, tenantId: this.tenantId }, data: { status: 'CANCELADA' } });
       await tx.pagamento.updateMany({ where: { locacaoId: id, tenantId: this.tenantId, status: { in: ['PENDENTE', 'ATRASADO'] } }, data: { status: 'CANCELADO' } });
       if (!loc.locacaoOrigemId) {
-        await tx.moto.updateMany({ where: { id: loc.motoId, tenantId: this.tenantId, status: 'RESERVADA' }, data: { status: 'DISPONIVEL' } });
+        // Aguardando check-in a moto já está LOCADA (vistoriada); volta para o estoque (segue bloqueada até a equipe liberar).
+        await tx.moto.updateMany({ where: { id: loc.motoId, tenantId: this.tenantId, status: { in: loc.status === 'AGUARDANDO_CHECKIN' ? ['RESERVADA', 'LOCADA'] : ['RESERVADA'] } }, data: { status: 'DISPONIVEL' } });
       }
       const pagos = loc.pagamentos.filter((p) => p.status === 'PAGO');
       await registrarAuditoria(tx, audit, { acao: 'LOCACAO_CANCELADA', entidade: 'Locacao', entidadeId: id, antes: { status: loc.status }, depois: { status: 'CANCELADA', motivo, pagamentosAEstornar: pagos.map((p) => p.id) } });

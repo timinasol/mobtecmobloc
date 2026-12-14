@@ -28,7 +28,7 @@ export class LgpdService {
 
   async anonimizar(tenantId: string, userId: string, audit: AuditContext, storage: StorageService) {
     const db = forTenant(this.prisma, tenantId);
-    const vigentes = await db.locacao.count({ where: { clienteId: userId, tenantId, status: { in: ['PENDENTE_ASSINATURA', 'PENDENTE_VISTORIA', 'PENDENTE_PAGAMENTO', 'ATIVA', 'VENCIDA'] } } });
+    const vigentes = await db.locacao.count({ where: { clienteId: userId, tenantId, status: { in: ['PENDENTE_ASSINATURA', 'PENDENTE_VISTORIA', 'AGUARDANDO_CHECKIN', 'PENDENTE_PAGAMENTO', 'ATIVA', 'VENCIDA'] } } });
     if (vigentes) throw new BusinessRuleError('Encerre sua locação antes de excluir a conta', 'LOCACAO_VIGENTE');
     const debitos = await db.pagamento.count({ where: { tenantId, locacao: { clienteId: userId }, status: { in: ['PENDENTE', 'ATRASADO'] } } });
     if (debitos) throw new BusinessRuleError('Existem pagamentos em aberto', 'DEBITOS_EM_ABERTO');

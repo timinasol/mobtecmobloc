@@ -19,7 +19,8 @@ export class VistoriaService {
     private readonly storage: StorageService,
   ) {}
 
-  async registrar(input: VistoriaCreateInput, vistoriadorId: string, audit: AuditContext) {
+  /** `checkin`: a empresa usa check-in por QR (a locação espera o cliente ler o QR da moto). */
+  async registrar(input: VistoriaCreateInput, vistoriadorId: string, audit: AuditContext, opts: { checkin?: boolean } = {}) {
     const loc = await this.db.locacao.findFirst({
       where: { id: input.locacaoId, tenantId: this.tenantId, deletedAt: null },
       include: { moto: true, pagamentos: true, contratos: true, vistorias: true },
@@ -69,11 +70,13 @@ export class VistoriaService {
       const motoUpdate: Prisma.MotoUncheckedUpdateInput = { hodometroKm: input.hodometroKm, bateriaAtual: input.bateriaPercentual };
 
       if (input.tipo === 'ENTREGA') {
-        await tx.locacao.update({ where: { id: loc.id, tenantId: this.tenantId }, data: { status: 'ATIVA' } });
+        // Com QR de check-in na moto, a locação só começa quando o cliente ler o QR (moto fica bloqueada até lá).
+        const aguardandoCheckin = Boolean(opts.checkin && loc.moto.checkinToken);
+        await tx.locacao.update({ where: { id: loc.id, tenantId: this.tenantId }, data: { status: aguardandoCheckin ? 'AGUARDANDO_CHECKIN' : 'ATIVA' } });
         if (podeTransicionarMoto(loc.moto.status, 'LOCADA')) motoUpdate.status = 'LOCADA';
         await tx.moto.update({ where: { id: loc.motoId, tenantId: this.tenantId }, data: motoUpdate });
-        await registrarAuditoria(tx, audit, { acao: 'VISTORIA_ENTREGA', entidade: 'Vistoria', entidadeId: vistoria.id, depois: { locacaoId: loc.id, chassi: loc.moto.chassi } });
-        return { vistoria, avarias: [], diferencas, acerto: null };
+        await registrarAuditoria(tx, audit, { acao: 'VISTORIA_ENTREGA', entidade: 'Vistoria', entidadeId: vistoria.id, depois: { locacaoId: loc.id, chassi: loc.moto.chassi, aguardandoCheckin } });
+        return { vistoria, avarias: [], diferencas, acerto: null, aguardandoCheckin };
       }
 
       // ─── Devolução ───
@@ -106,7 +109,7 @@ export class VistoriaService {
       await recalcularStatusPagamentoLocacao(tx, this.tenantId, loc.id);
       const acerto = { caucaoPaga, totalAvarias, abatidoDaCaucao: abatido, aCobrar, caucaoADevolver, caucaoRetida: !input.devolverCaucao, pagamentoAvariaId: pagamentoAvaria?.id ?? null };
       await registrarAuditoria(tx, audit, { acao: 'VISTORIA_DEVOLUCAO', entidade: 'Vistoria', entidadeId: vistoria.id, depois: { locacaoId: loc.id, diferencas, acerto } });
-      return { vistoria, avarias, diferencas, acerto };
+      return { vistoria, avarias, diferencas, acerto, aguardandoCheckin: false };
     });
     return resultado;
   }

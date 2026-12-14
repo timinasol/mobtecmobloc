@@ -132,7 +132,7 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/locacao-atual', { preHandler: cliente, schema: { tags, summary: 'Minha moto: locação vigente, bateria, plano e barra de vida útil', security } }, async (req) => {
     const { db, userId, tenantId } = requestContext(req);
     const loc = await db.locacao.findFirst({
-      where: { clienteId: userId, tenantId, deletedAt: null, status: { in: ['PENDENTE_ASSINATURA', 'PENDENTE_VISTORIA', 'ATIVA', 'VENCIDA'] }, locacaoOrigemId: null },
+      where: { clienteId: userId, tenantId, deletedAt: null, status: { in: ['PENDENTE_ASSINATURA', 'PENDENTE_VISTORIA', 'AGUARDANDO_CHECKIN', 'ATIVA', 'VENCIDA'] }, locacaoOrigemId: null },
       orderBy: { dataInicio: 'desc' },
       include: {
         plano: { select: { nome: true, tipo: true, duracaoDias: true, valorCentavos: true } },
@@ -170,7 +170,7 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
     const fimEfetivo = loc.renovacoes.filter((r) => r.status === 'ATIVA').reduce((d, r) => (r.dataFim > d ? r.dataFim : d), loc.dataFim);
     const progresso = calcularProgressoLocacao(loc.dataInicio, fimEfetivo);
     const pendentes = loc.pagamentos;
-    const situacao = loc.moto.bloqueada ? 'BLOQUEADA' : pendentes.some((p) => p.status === 'ATRASADO') ? 'ATRASADA' : progresso.vencendo ? 'VENCENDO' : loc.status === 'ATIVA' ? 'ATIVA' : loc.status;
+    const situacao = loc.status === 'AGUARDANDO_CHECKIN' ? 'AGUARDANDO_CHECKIN' : loc.moto.bloqueada ? 'BLOQUEADA' : pendentes.some((p) => p.status === 'ATRASADO') ? 'ATRASADA' : progresso.vencendo ? 'VENCENDO' : loc.status === 'ATIVA' ? 'ATIVA' : loc.status;
     // Faturas e aditivos da renovação aparecem junto: a renovação só vale com o pagamento confirmado.
     const { renovacoes, ...base } = loc;
     const locacao = {

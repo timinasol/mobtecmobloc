@@ -48,6 +48,8 @@ enum TipoPlano {
 enum StatusLocacao {
   PENDENTE_ASSINATURA
   PENDENTE_VISTORIA
+  /// Vistoria de entrega feita; moto bloqueada até o cliente ler o QR Code da moto no app (check-in)
+  AGUARDANDO_CHECKIN
   /// Renovação com aditivo assinado, aguardando o pagamento ser confirmado para valer
   PENDENTE_PAGAMENTO
   ATIVA
@@ -329,6 +331,8 @@ model Moto {
   ano                    Int
   /// Identificador do rastreador = uniqueId no Traccar (IMEI, serial...) — único globalmente (o webhook localiza a moto por ele)
   imeiRastreador         String?                               @unique
+  /// Token do QR Code colado na moto (check-in pelo app); trocar invalida a etiqueta antiga
+  checkinToken           String?                               @unique
   /// ID do device no Traccar
   trackerDeviceId        Int?
   status                 StatusMoto                            @default(DISPONIVEL)
@@ -413,6 +417,8 @@ model Locacao {
   statusPagamento StatusPagamento @default(PENDENTE)
   /// Renovações apontam para a locação de origem
   locacaoOrigemId String?
+  /// Momento em que o cliente leu o QR da moto e ela foi liberada (início real da locação)
+  checkinEm       DateTime?
   observacoes     String?
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt

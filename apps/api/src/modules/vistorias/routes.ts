@@ -4,12 +4,16 @@ import { CHECKLIST_PADRAO, FOTOS_OBRIGATORIAS, idParamSchema, vistoriaCreateSche
 import { requestContext } from '@/lib/request-context';
 import { security } from '@/lib/route-schemas';
 import { buildMeta, toSkipTake } from '@/lib/pagination';
+import { lerConfiguracoesTenant } from '@mobloc/shared';
+import { BloqueioService } from '@/modules/rastreamento/bloqueio.service';
+import { MOTIVO_BLOQUEIO_CHECKIN } from '@/modules/checkin/service';
 import { VistoriaService } from './service';
 
 export const vistoriaRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Vistorias'];
   const vistoriar = app.requirePermission('vistorias.realizar');
   const ler = app.requirePermission('vistorias.ver');
+  const bloqueio = new BloqueioService(app.prisma, (tenantId) => app.integracoes.tracker(tenantId), app.log, { blockMaxSpeedKmh: app.env.BLOCK_MAX_SPEED_KMH, notifier: app.notifier, events: app.events });
 
   app.get('/checklist-padrao', { preHandler: ler, schema: { tags, summary: 'Checklist e fotos obrigatórias', security } }, async () => ({ checklist: CHECKLIST_PADRAO, fotosObrigatorias: FOTOS_OBRIGATORIAS }));
 
@@ -25,8 +29,14 @@ export const vistoriaRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/', { preHandler: vistoriar, schema: { tags, summary: 'Registrar vistoria de ENTREGA ou DEVOLUÇÃO (chassi conferido + fotos + checklist + assinatura)', security, body: vistoriaCreateSchema } }, async (req, reply) => {
     const ctx = requestContext(req);
-    const r = await new VistoriaService(ctx.db, ctx.tenantId, app.storage).registrar(req.body, ctx.userId, ctx.audit);
-    return reply.status(201).send(r);
+    const tenant = await app.prisma.tenant.findUnique({ where: { id: ctx.tenantId }, select: { configuracoes: true } });
+    const cfg = lerConfiguracoesTenant(tenant?.configuracoes);
+    const r = await new VistoriaService(ctx.db, ctx.tenantId, app.storage).registrar(req.body, ctx.userId, ctx.audit, { checkin: cfg.checkinQrCode });
+    // Moto fica bloqueada até o check-in (a trava de segurança vale: em movimento, o bloqueio é agendado).
+    const bloqueioCheckin = r.aguardandoCheckin
+      ? (await bloqueio.executar({ tenantId: ctx.tenantId, motoId: r.vistoria.motoId, bloquear: true, motivo: `${MOTIVO_BLOQUEIO_CHECKIN} (locação ${r.vistoria.locacaoId})`, origem: 'SISTEMA', usuarioId: ctx.userId, ip: req.ip })).resultado
+      : null;
+    return reply.status(201).send({ ...r, bloqueioCheckin });
   });
 
   app.get('/locacao/:id/comparacao', { preHandler: ler, schema: { tags, summary: 'Comparar entrega × devolução (fotos, checklist, km)', security, params: idParamSchema } }, async (req) => {

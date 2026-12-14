@@ -20,6 +20,10 @@ export const tenantConfiguracoesSchema = z.object({
   toleranciaVencimentoMinutos: z.number().int().min(0).max(1440).default(0),
   /** Distância do ponto de retirada em que a moto conta como "chegou para devolução". */
   raioDevolucaoMetros: z.number().int().min(30).max(2000).default(150),
+  /** Depois da vistoria de entrega a moto fica bloqueada até o cliente ler o QR Code dela no app. */
+  checkinQrCode: z.boolean().default(true),
+  /** Distância máxima (m) entre o celular e a última posição da moto para aceitar o check-in. */
+  raioCheckinMetros: z.number().int().min(50).max(5000).default(300),
 });
 export type TenantConfiguracoes = z.infer<typeof tenantConfiguracoesSchema>;
 

@@ -183,5 +183,7 @@ export const configuracoesUpdateSchema = z
     bloqueioAoVencer: z.boolean(),
     toleranciaVencimentoMinutos: z.number().int().min(0).max(1440),
     raioDevolucaoMetros: z.number().int().min(30).max(2000),
+    checkinQrCode: z.boolean(),
+    raioCheckinMetros: z.number().int().min(50).max(5000),
   })
   .partial();

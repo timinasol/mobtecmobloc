@@ -114,7 +114,7 @@ export class BloqueioService {
       if (input.bloquear && podeTransicionarMoto(moto.status, 'BLOQUEADA')) data.status = 'BLOQUEADA';
       if (!input.bloquear && moto.status === 'BLOQUEADA') {
         const vigente = await tx.locacao.count({
-          where: { motoId: moto.id, tenantId: input.tenantId, status: { in: ['ATIVA', 'VENCIDA'] }, deletedAt: null },
+          where: { motoId: moto.id, tenantId: input.tenantId, status: { in: ['AGUARDANDO_CHECKIN', 'ATIVA', 'VENCIDA'] }, deletedAt: null },
         });
         data.status = vigente > 0 ? 'LOCADA' : 'DISPONIVEL';
       }
