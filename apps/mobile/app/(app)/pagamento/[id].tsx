@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { apenasDigitos, mascaraCartao, mascaraValidadeCartao } from '@mobloc/shared';
 import { Alert, Linking, Pressable, Text, View } from 'react-native';
@@ -18,7 +18,7 @@ type Metodo = 'PIX' | 'CARTAO' | 'BOLETO';
 export default function Pagamento() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const lista = useGet<Fatura[]>('/me/pagamentos');
-  const cfg = useGet<{ provider: string; publicKey: string | null }>('/pagamentos/config-publica');
+  const cfg = useGet<{ provider: string; publicKey: string | null; pagamentoOnline?: boolean }>('/pagamentos/config-publica');
   const cartoes = useGet<Array<{ id: string; bandeira: string | null; ultimos4: string | null }>>('/me/cartoes');
   const [metodo, setMetodo] = useState<Metodo>('PIX');
   const [cartao, setCartao] = useState({ numero: '', nome: '', validade: '', cvv: '', salvar: true });
@@ -40,8 +40,10 @@ export default function Pagamento() {
     return api<Fatura>(`/pagamentos/${id}/cobrar`, { method: 'POST', body: { metodo, cardToken, salvarCartao: cartao.salvar } });
   }, { onSucesso: (r) => { void lista.refetch(); if (r.status === 'PAGO') Alert.alert('Pagamento aprovado ✅', 'Obrigado!'); } });
 
-  if (!f) return <Carregando />;
+  if (!f || cfg.isLoading) return <Carregando />;
   const pago = f.status === 'PAGO';
+  // Sem gateway real a empresa recebe no balcão; o app não gera cobrança simulada.
+  const online = cfg.data?.pagamentoOnline !== false;
   return (
     <Tela>
       <Titulo sub={f.descricao ?? f.tipo}>{brl(f.valorCentavos)}</Titulo>
@@ -53,7 +55,15 @@ export default function Pagamento() {
         {pago && <Text style={[s.valor, { color: cores.verde, marginTop: 8 }]}>Pago em {dataHora(f.pagoEm)}</Text>}
       </Card>
 
-      {!pago && (
+      {!pago && !online && (
+        <Card>
+          <Text style={s.valor}>Pague na loja Mobloc</Text>
+          <Text style={[s.sub, { marginTop: 6 }]}>O pagamento pelo app ainda não está disponível. Pague no balcão; assim que a equipe registrar, esta fatura aparece como paga aqui.</Text>
+          <Botao titulo="Falar com a central" variante="secundario" onPress={() => router.push('/(app)/(tabs)/suporte')} />
+        </Card>
+      )}
+
+      {!pago && online && (
         <>
           <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
             {(['PIX', 'CARTAO', 'BOLETO'] as const).map((m) => (

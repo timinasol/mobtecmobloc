@@ -6,23 +6,30 @@ import type { PagamentoResponse } from '@mobloc/shared';
 import { Button } from './ui/button';
 import { Dialog } from './ui/dialog';
 import { Field, Select } from './ui/primitives';
-import { post, useAcao } from '@/hooks/use-api';
+import { post, useAcao, useGet } from '@/hooks/use-api';
 import { brl, dataHora } from '@/lib/utils';
 
 /** Gera cobrança PIX/boleto no gateway (Pagar.me) e mostra QR/linha digitável para enviar ao cliente. */
 export function CobrarDialog({ pagamentoId, onFechar }: { pagamentoId: string | null; onFechar: () => void }) {
   const [metodo, setMetodo] = useState<'PIX' | 'BOLETO'>('PIX');
   const [resultado, setResultado] = useState<PagamentoResponse | null>(null);
+  const cfg = useGet<{ pagamentoOnline: boolean }>(pagamentoId ? '/pagamentos/config-publica' : null);
   const acao = useAcao(() => post<PagamentoResponse>(`/pagamentos/${pagamentoId}/cobrar`, { metodo }), { sucesso: 'Cobrança gerada', onSucesso: setResultado });
   const fechar = () => { setResultado(null); onFechar(); };
   const copiar = (t: string) => { void navigator.clipboard.writeText(t); toast.success('Copiado'); };
   return (
     <Dialog aberto={!!pagamentoId} onFechar={fechar} titulo="Gerar cobrança">
-      {!resultado ? (
+      {cfg.data?.pagamentoOnline === false ? (
+        <>
+          <p className="text-sm">O pagamento online ainda não está ativo, então não dá para gerar PIX ou boleto de verdade.</p>
+          <p className="mt-2 text-sm text-muted">Receba no balcão e registre em Financeiro → <strong>Baixa</strong> na fatura. Para cobrar online, configure a Pagar.me em Configurações → Integrações.</p>
+          <div className="mt-4 flex justify-end"><Button variant="outline" onClick={fechar}>Fechar</Button></div>
+        </>
+      ) : !resultado ? (
         <>
           <Field label="Método"><Select value={metodo} onChange={(e) => setMetodo(e.target.value as 'PIX' | 'BOLETO')}><option value="PIX">PIX</option><option value="BOLETO">Boleto</option></Select></Field>
           <p className="mt-2 text-xs text-muted">Cartão é cobrado pelo app do cliente (tokenização com a chave pública, os dados do cartão nunca passam pelo painel).</p>
-          <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={fechar}>Cancelar</Button><Button loading={acao.isPending} onClick={() => acao.mutate(undefined)}>Gerar</Button></div>
+          <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={fechar}>Cancelar</Button><Button loading={acao.isPending} disabled={cfg.isLoading} onClick={() => acao.mutate(undefined)}>Gerar</Button></div>
         </>
       ) : (
         <div className="space-y-3 text-sm">

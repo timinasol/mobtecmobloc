@@ -100,10 +100,15 @@ export class IntegracoesRuntime {
     return i ? this.memo(tenantId, i, () => this.criarPagarme(i.valores)) : this.padroes.payment;
   }
 
-  async pagarmePublicKey(tenantId: string): Promise<{ provider: string; publicKey: string | null }> {
+  /**
+   * Configuração pública do pagamento da empresa. `pagamentoOnline` é falso quando, em produção, só existe o
+   * gateway simulado: o app então não oferece PIX/cartão/boleto (seriam cobranças de mentira) e orienta a pagar na loja.
+   */
+  async pagarmePublicKey(tenantId: string): Promise<{ provider: string; publicKey: string | null; pagamentoOnline: boolean }> {
     const i = await this.service.ativa(tenantId, 'pagarme');
-    if (i) return { provider: 'pagarme', publicKey: i.valores.publicKey || null };
-    return { provider: this.padroes.payment.provider, publicKey: this.env.PAGARME_PUBLIC_KEY ?? null };
+    if (i) return { provider: 'pagarme', publicKey: i.valores.publicKey || null, pagamentoOnline: true };
+    const provider = this.padroes.payment.provider;
+    return { provider, publicKey: this.env.PAGARME_PUBLIC_KEY ?? null, pagamentoOnline: provider !== 'mock' || this.env.NODE_ENV !== 'production' };
   }
 
   async assinatura(tenantId: string): Promise<AssinaturaDaEmpresa> {

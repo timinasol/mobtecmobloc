@@ -1,0 +1,54 @@
+name: APK de teste (Android)
+
+# Gera um APK instalável do app do cliente apontando para a API de produção.
+# Baixe em Actions → "APK de teste (Android)" → execução → Artifacts → mobloc-apk.
+# Assinado com a chave de debug: serve para testes; a versão das lojas sai pelo EAS com a chave oficial.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'claude/app-**']
+    paths:
+      - 'apps/mobile/**'
+      - 'packages/shared/**'
+      - 'packages/ui/**'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/apk.yml'
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      EXPO_PUBLIC_API_URL: https://apimobloc.mobtec.com.br
+      EXPO_PUBLIC_TENANT_SLUG: mobloc
+      NODE_ENV: production
+      CI: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - uses: actions/setup-java@v4
+        with: { distribution: zulu, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: pnpm install --frozen-lockfile
+        env: { NODE_ENV: development }
+      - name: Gerar projeto Android
+        working-directory: apps/mobile
+        run: pnpm exec expo prebuild --platform android --no-install --clean
+      - name: Compilar APK
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+      - name: Nomear APK
+        run: |
+          mkdir -p saida
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk "saida/mobloc-teste-${GITHUB_SHA::7}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobloc-apk
+          path: saida/*.apk
+          retention-days: 14
