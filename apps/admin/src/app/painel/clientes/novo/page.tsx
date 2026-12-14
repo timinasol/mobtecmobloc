@@ -1,10 +1,13 @@
 'use client';
 import { useEffect, useRef, useState, type FocusEvent, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { isCpfValido } from '@mobloc/shared';
+import { isCpfValido, type DocumentoIdentidade } from '@mobloc/shared';
+import { toast } from 'sonner';
+import { CapturaDocumento } from '@/components/captura-documento';
 import { Button } from '@/components/ui/button';
 import { Field, Input, PageHeader, Select } from '@/components/ui/primitives';
 import { post, useAcao } from '@/hooks/use-api';
+import { api } from '@/lib/api';
 import { guardarLinkAcesso } from '@/lib/link-acesso';
 import { cn } from '@/lib/utils';
 
@@ -74,7 +77,9 @@ function corpo(f: Campos, enviarAcesso: boolean) {
 export default function NovoClientePage() {
   const router = useRouter();
   const [f, setF] = useState<Campos>(VAZIO);
-  const [erros, setErros] = useState<Partial<Record<Chave | 'consentimento', string>>>({});
+  const [erros, setErros] = useState<Partial<Record<Chave | 'consentimento' | 'identidade', string>>>({});
+  const [docTipo, setDocTipo] = useState<DocumentoIdentidade>('SELFIE');
+  const [docArquivo, setDocArquivo] = useState<File | null>(null);
   const [consentimento, setConsentimento] = useState(false);
   const [enviarAcesso, setEnviarAcesso] = useState(true);
   const form = useRef<HTMLFormElement>(null);
@@ -111,7 +116,7 @@ export default function NovoClientePage() {
   }
   const focoDoEnvio = useRef<string | null>(null);
   const salvo = useRef(false);
-  const sujo = Object.values(f).some((v) => v.trim()) || consentimento;
+  const sujo = Object.values(f).some((v) => v.trim()) || consentimento || !!docArquivo;
 
   // Avisa antes de sair com dados digitados (recarregar, fechar a aba).
   useEffect(() => {
@@ -124,14 +129,30 @@ export default function NovoClientePage() {
     return () => window.removeEventListener('beforeunload', aviso);
   }, [sujo]);
 
-  const salvar = useAcao(() => post<{ id: string; acessoEnviado: boolean; linkAcesso: string }>('/clientes', corpo(f, enviarAcesso)), {
-    sucesso: enviarAcesso ? 'Cliente cadastrado. Link de acesso enviado' : 'Cliente cadastrado',
-    onSucesso: (r) => {
-      salvo.current = true;
-      guardarLinkAcesso(r.id, r.linkAcesso);
-      router.replace(`/painel/clientes/${r.id}`);
+  const salvar = useAcao(
+    async () => {
+      const r = await post<{ id: string; acessoEnviado: boolean; linkAcesso: string }>('/clientes', corpo(f, enviarAcesso));
+      // A verificação vai logo depois do cadastro; se falhar, o cliente já existe e a equipe envia pela ficha.
+      let verificado = false;
+      try {
+        const form = new FormData();
+        form.append('file', docArquivo!);
+        verificado = (await api<{ kycAprovado: boolean }>(`/clientes/${r.id}/documentos`, { method: 'POST', form, query: { tipo: docTipo } })).kycAprovado;
+      } catch {
+        verificado = false;
+      }
+      return { ...r, verificado };
     },
-  });
+    {
+      onSucesso: (r) => {
+        salvo.current = true;
+        guardarLinkAcesso(r.id, r.linkAcesso);
+        if (r.verificado) toast.success(r.acessoEnviado ? 'Cliente cadastrado e aprovado. Link de acesso enviado' : 'Cliente cadastrado e aprovado');
+        else toast.warning('Cliente cadastrado, mas a verificação de identidade não foi enviada. Envie de novo na ficha para aprovar.');
+        router.replace(`/painel/clientes/${r.id}`);
+      },
+    },
+  );
 
   const props = (k: Chave) => ({
     name: k,
@@ -156,10 +177,11 @@ export default function NovoClientePage() {
 
   const enviar = (e: FormEvent) => {
     e.preventDefault();
-    const novos: Partial<Record<Chave | 'consentimento', string>> = Object.fromEntries(ORDEM.map((k) => [k, regra(k, f)]));
+    const novos: Partial<Record<Chave | 'consentimento' | 'identidade', string>> = Object.fromEntries(ORDEM.map((k) => [k, regra(k, f)]));
+    if (!docArquivo) novos.identidade = docTipo === 'SELFIE' ? 'Tire a selfie do cliente ou envie a foto' : 'Fotografe o documento ou envie o arquivo';
     if (!consentimento) novos.consentimento = 'Confirme que o cliente autorizou o uso dos dados';
     setErros(novos);
-    const primeiro = [...ORDEM, 'consentimento'].find((k) => novos[k as Chave]);
+    const primeiro = [...ORDEM, 'identidade', 'consentimento'].find((k) => novos[k as Chave]);
     if (primeiro) {
       requestAnimationFrame(() => {
         const el = form.current?.querySelector<HTMLInputElement>(`[name="${primeiro}"]`);
@@ -179,7 +201,7 @@ export default function NovoClientePage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <PageHeader titulo="Cadastrar cliente" descricao="Para atendimento no balcão. O cliente cria a senha do app pelo link de acesso." />
+      <PageHeader titulo="Cadastrar cliente" descricao="Para atendimento no balcão. Com a verificação de identidade, o cliente já sai aprovado e cria a senha do app pelo link de acesso." />
       <form ref={form} noValidate onSubmit={enviar} className="space-y-8">
         <fieldset className="grid gap-4 sm:grid-cols-2">
           <legend className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">Dados pessoais</legend>
@@ -224,6 +246,30 @@ export default function NovoClientePage() {
           <legend className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">CNH <span className="font-normal normal-case tracking-normal">(opcional)</span></legend>
           <Field label="Número da CNH"><Input {...props('cnhNumero')} inputMode="numeric" maxLength={20} /></Field>
           <Field label="Validade" erro={erros.cnhValidade}><Input {...props('cnhValidade')} type="date" /></Field>
+        </fieldset>
+
+        <fieldset className="grid gap-3">
+          <legend className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">Verificação de identidade <span className="text-danger" aria-hidden>*</span></legend>
+          <p className="text-sm text-muted">Confira o rosto do cliente com o documento. Com a verificação, o cadastro já sai aprovado para locar.</p>
+          <Field label="Como verificar">
+            <Select
+              name="identidade"
+              value={docTipo}
+              className="h-11"
+              onChange={(e) => { setDocTipo(e.target.value as DocumentoIdentidade); setDocArquivo(null); }}
+            >
+              <option value="SELFIE">Selfie do cliente</option>
+              <option value="CNH">Foto da CNH</option>
+              <option value="RG_FRENTE">Foto do RG (frente)</option>
+            </Select>
+          </Field>
+          <CapturaDocumento
+            selfie={docTipo === 'SELFIE'}
+            arquivo={docArquivo}
+            invalido={!!erros.identidade}
+            onChange={(a) => { setDocArquivo(a); if (a) setErros((x) => ({ ...x, identidade: undefined })); }}
+          />
+          {erros.identidade && <p role="alert" className="text-xs text-danger">{erros.identidade}</p>}
         </fieldset>
 
         <fieldset className="space-y-3">

@@ -5,6 +5,7 @@ import {
   clienteCadastroPainelSchema,
   clienteListQuerySchema,
   documentoTipoSchema,
+  isDocumentoIdentidade,
   idParamSchema,
   kycDecisaoSchema,
   listaRestritivaSchema,
@@ -159,17 +160,17 @@ export const clienteRoutes: FastifyPluginAsyncZod = async (app) => {
       preHandler: cadastrar,
       schema: {
         tags,
-        summary: 'Enviar documento do cliente pelo painel — multipart `file`, criptografado. SELFIE fica registrada como conferida em pessoa por quem enviou',
+        summary: 'Enviar documento do cliente pelo painel — multipart `file`, criptografado. SELFIE fica registrada como conferida em pessoa. Em cliente cadastrado no painel, SELFIE/CNH/RG_FRENTE aprova o KYC',
         security,
         consumes: ['multipart/form-data'],
         params: idParamSchema,
         querystring: z.object({ tipo: documentoTipoSchema }),
-        response: { 201: z.object({ id: z.string(), tipo: z.string() }), ...erros },
+        response: { 201: z.object({ id: z.string(), tipo: z.string(), kycAprovado: z.boolean() }), ...erros },
       },
     },
     async (req, reply) => {
       const ctx = requestContext(req);
-      const cliente = await ctx.db.user.findFirst({ where: { id: req.params.id, tenantId: ctx.tenantId, role: 'CLIENTE', deletedAt: null }, select: { id: true } });
+      const cliente = await ctx.db.user.findFirst({ where: { id: req.params.id, tenantId: ctx.tenantId, role: 'CLIENTE', deletedAt: null }, select: { id: true, clienteProfile: { select: { id: true, statusKyc: true, listaRestritiva: true } } } });
       if (!cliente) throw new NotFoundError('Cliente');
       const file = await req.file();
       if (!file) throw new ValidationError('Envie o arquivo no campo `file`');
@@ -186,9 +187,30 @@ export const clienteRoutes: FastifyPluginAsyncZod = async (app) => {
           data: { tenantId: ctx.tenantId, userId: cliente.id, tipo: req.query.tipo, storageKey: key, mimeType: file.mimetype, tamanhoBytes: buffer.length, hashSha256: sha256(buffer), criptografado: true, ...(conferencia ? { provaVida: conferencia } : {}) },
         });
         await registrarAuditoria(tx, ctx.audit, { acao: 'DOCUMENTO_ENVIADO_PAINEL', entidade: 'Documento', entidadeId: d.id, depois: { tipo: d.tipo, clienteId: cliente.id } });
-        return d;
+
+        // Cadastro feito no balcão: documento de identidade conferido em pessoa aprova o KYC na hora.
+        const perfil = cliente.clienteProfile;
+        let kycAprovado = false;
+        if (perfil && isDocumentoIdentidade(d.tipo) && (perfil.statusKyc === 'PENDENTE' || perfil.statusKyc === 'EM_ANALISE') && !perfil.listaRestritiva) {
+          const doPainel = await tx.auditLog.count({ where: { tenantId: ctx.tenantId, entidade: 'User', entidadeId: cliente.id, acao: 'CLIENTE_CADASTRADO_PAINEL' } });
+          if (doPainel) {
+            await tx.clienteProfile.update({
+              where: { id: perfil.id, tenantId: ctx.tenantId },
+              data: { statusKyc: 'APROVADO', motivoReprovacao: null, analisadoPorId: ctx.userId, analisadoEm: new Date() },
+            });
+            await registrarAuditoria(tx, ctx.audit, {
+              acao: 'KYC_APROVADO',
+              entidade: 'ClienteProfile',
+              entidadeId: perfil.id,
+              antes: { statusKyc: perfil.statusKyc },
+              depois: { statusKyc: 'APROVADO', origem: 'CADASTRO_PAINEL', documento: d.tipo, documentoId: d.id },
+            });
+            kycAprovado = true;
+          }
+        }
+        return { ...d, kycAprovado };
       });
-      return reply.status(201).send({ id: doc.id, tipo: doc.tipo });
+      return reply.status(201).send({ id: doc.id, tipo: doc.tipo, kycAprovado: doc.kycAprovado });
     },
   );
 

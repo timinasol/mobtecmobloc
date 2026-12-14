@@ -1,5 +1,5 @@
 'use client';
-import { use, useEffect, useRef, useState } from 'react';
+import { use, useEffect, useState } from 'react';
 import { Copy, FileImage, MessageCircle, Send, ShieldCheck, ShieldAlert, Upload, UserCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { conferenciaPresencialSchema, INSTRUCAO_DESAFIO, provaVidaSchema } from '@mobloc/shared';
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Card, CardTitle, Field, Info, Input, PageHeader, Select, Textarea } from '@/components/ui/primitives';
 import { Tabela } from '@/components/ui/table';
+import { CapturaDocumento } from '@/components/captura-documento';
 import { Status } from '@/components/status';
 import { patch, post, useAcao, useGet } from '@/hooks/use-api';
 import { api } from '@/lib/api';
@@ -161,19 +162,17 @@ const TIPOS_DOCUMENTO = [
 function EnviarDocumento({ clienteId }: { clienteId: string }) {
   const [tipo, setTipo] = useState('SELFIE');
   const [arquivo, setArquivo] = useState<File | null>(null);
-  const input = useRef<HTMLInputElement>(null);
   const enviar = useAcao(
     () => {
       const form = new FormData();
       form.append('file', arquivo!);
-      return api(`/clientes/${clienteId}/documentos`, { method: 'POST', form, query: { tipo } });
+      return api<{ kycAprovado: boolean }>(`/clientes/${clienteId}/documentos`, { method: 'POST', form, query: { tipo } });
     },
     {
-      sucesso: 'Documento enviado',
       invalidar: [[`/clientes/${clienteId}`]],
-      onSucesso: () => {
+      onSucesso: (r) => {
+        toast.success(r.kycAprovado ? 'Documento enviado. Cadastro aprovado' : 'Documento enviado');
         setArquivo(null);
-        if (input.current) input.current.value = '';
       },
     },
   );
@@ -181,10 +180,9 @@ function EnviarDocumento({ clienteId }: { clienteId: string }) {
     <div className="mt-4 border-t border-border pt-4">
       <p className="mb-3 text-sm font-medium">Enviar documento</p>
       <div className="grid gap-3">
-        <Field label="Tipo"><Select value={tipo} onChange={(e) => setTipo(e.target.value)} className="min-h-11">{TIPOS_DOCUMENTO.map((t) => <option key={t.valor} value={t.valor}>{t.rotulo}</option>)}</Select></Field>
-        <Field label="Arquivo" dica={tipo === 'SELFIE' ? 'Fica registrado que você conferiu o rosto em pessoa.' : 'Foto (JPG, PNG, WebP) ou PDF, até 10 MB.'}>
-          <Input ref={input} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" capture={tipo === 'SELFIE' ? 'user' : undefined} onChange={(e) => setArquivo(e.target.files?.[0] ?? null)} className="h-auto min-h-11 py-2" />
-        </Field>
+        <Field label="Tipo"><Select value={tipo} onChange={(e) => { setTipo(e.target.value); setArquivo(null); }} className="min-h-11">{TIPOS_DOCUMENTO.map((t) => <option key={t.valor} value={t.valor}>{t.rotulo}</option>)}</Select></Field>
+        <CapturaDocumento selfie={tipo === 'SELFIE'} arquivo={arquivo} onChange={setArquivo} />
+        {tipo === 'SELFIE' && <p className="text-xs text-muted">Fica registrado que você conferiu o rosto em pessoa.</p>}
         <Button className="min-h-11" disabled={!arquivo} loading={enviar.isPending} onClick={() => enviar.mutate(undefined)}><Upload className="h-4 w-4" aria-hidden /> Enviar documento</Button>
       </div>
     </div>
