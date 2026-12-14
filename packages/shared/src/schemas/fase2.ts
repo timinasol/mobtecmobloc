@@ -60,6 +60,26 @@ export const cadastroClienteSchema = z.object({
 });
 export type CadastroClienteInput = z.infer<typeof cadastroClienteSchema>;
 
+/**
+ * Cadastro feito pela equipe no painel (atendimento presencial/telefone). O cliente define
+ * a própria senha pelo link de primeiro acesso; o consentimento LGPD é declarado pela equipe.
+ */
+export const clienteCadastroPainelSchema = z.object({
+  nome: z.string().trim().min(3, 'Informe o nome completo').max(120),
+  email: z.string().trim().toLowerCase().email('E-mail inválido'),
+  cpf: cpfSchema,
+  telefone: z.string().trim().min(10, 'Telefone com DDD').max(20),
+  dataNascimento: z.coerce.date(),
+  endereco: enderecoSchema.optional(),
+  cnhNumero: z.string().trim().max(20).optional(),
+  cnhValidade: z.coerce.date().optional(),
+  consentimentoPresencial: z.literal(true, { errorMap: () => ({ message: 'Confirme que o cliente autorizou o uso dos dados (LGPD)' }) }),
+  termosVersao: z.string().default('2026-12'),
+  /** Envia por e-mail/WhatsApp o link para o cliente criar a senha do app. */
+  enviarAcesso: z.boolean().default(true),
+});
+export type ClienteCadastroPainelInput = z.infer<typeof clienteCadastroPainelSchema>;
+
 export const recuperarSenhaSchema = z.object({ tenantSlug: z.string().min(2), login: z.string().min(3) });
 export const redefinirSenhaSchema = z.object({ token: z.string().min(10), senha: senhaSchema });
 export const trocarSenhaSchema = z.object({ senhaAtual: z.string().min(1), novaSenha: senhaSchema });

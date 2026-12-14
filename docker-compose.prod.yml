@@ -5,6 +5,12 @@
 #   ./deploy/mobloc.sh logs api  # acompanhar logs
 name: mobloc-prod
 
+# Rotação dos logs do Docker: o Traccar encaminha ~100 posições/s e sem limite o disco enche.
+x-logging: &logging
+  logging:
+    driver: json-file
+    options: { max-size: "50m", max-file: "5" }
+
 x-api-env: &api-env
   env_file: .env.prod
   environment:
@@ -19,6 +25,7 @@ x-api-env: &api-env
 
 services:
   caddy:
+    <<: *logging
     image: caddy:2-alpine
     ports: ["80:80", "443:443", "443:443/udp"]
     environment:
@@ -34,16 +41,16 @@ services:
     restart: unless-stopped
 
   migrate:
+    <<: [*logging, *api-env]
     image: mobloc-api:latest
     build: { context: ., dockerfile: apps/api/Dockerfile }
-    <<: *api-env
     command: ["npx", "prisma", "migrate", "deploy"]
     depends_on: { postgres: { condition: service_healthy } }
     restart: "no"
 
   api:
+    <<: [*logging, *api-env]
     image: mobloc-api:latest
-    <<: *api-env
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://mobloc:${POSTGRES_PASSWORD}@postgres:5432/mobloc?schema=public
@@ -62,8 +69,8 @@ services:
     restart: unless-stopped
 
   worker:
+    <<: [*logging, *api-env]
     image: mobloc-api:latest
-    <<: *api-env
     command: ["node", "dist/worker.js"]
     # A imagem herda o HEALTHCHECK HTTP da API (:3333), mas o worker não abre porta.
     healthcheck: { disable: true }
@@ -74,6 +81,7 @@ services:
     restart: unless-stopped
 
   admin:
+    <<: *logging
     image: mobloc-admin:latest
     build:
       context: .
@@ -85,6 +93,7 @@ services:
     restart: unless-stopped
 
   postgres:
+    <<: *logging
     image: postgis/postgis:16-3.4
     environment: { POSTGRES_USER: mobloc, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}", POSTGRES_DB: mobloc }
     volumes: [pgdata:/var/lib/postgresql/data]
@@ -92,6 +101,7 @@ services:
     restart: unless-stopped
 
   redis:
+    <<: *logging
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
     volumes: [redisdata:/data]

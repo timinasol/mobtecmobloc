@@ -75,9 +75,9 @@ export function Kpi({ titulo, valor, detalhe, tom }: { titulo: string; valor: Re
 
 export function Info({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   return (
-    <div>
+    <div className="min-w-0">
       <dt className="text-xs text-muted">{rotulo}</dt>
-      <dd className="text-sm font-medium">{children ?? '—'}</dd>
+      <dd className="break-words text-sm font-medium">{children ?? '—'}</dd>
     </div>
   );
 }

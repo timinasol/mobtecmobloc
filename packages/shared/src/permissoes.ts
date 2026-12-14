@@ -48,6 +48,7 @@ export const CATALOGO_PERMISSOES = [
   { chave: 'contratos.templates', grupo: 'Locação', rotulo: 'Editar modelos de contrato', padrao: [] },
   // Clientes
   { chave: 'clientes.ver', grupo: 'Clientes', rotulo: 'Ver clientes e documentos', padrao: [A, F, O] },
+  { chave: 'clientes.cadastrar', grupo: 'Clientes', rotulo: 'Cadastrar clientes e enviar documentos pelo painel', padrao: [A, O] },
   { chave: 'clientes.analisar', grupo: 'Clientes', rotulo: 'Aprovar ou reprovar cadastro (KYC)', padrao: [A] },
   { chave: 'clientes.lista_restritiva', grupo: 'Clientes', rotulo: 'Incluir ou remover da lista restritiva', padrao: [] },
   { chave: 'suporte.atender', grupo: 'Clientes', rotulo: 'Atender chamados e chat', padrao: [A, O] },

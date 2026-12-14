@@ -71,6 +71,24 @@ describe('POST /api/v1/webhooks/tracker', () => {
     expect(await ctx.prisma.logRastreamento.count({ where: { motoId: moto.id } })).toBe(1);
   });
 
+  it('pacote de status GT06 (mesma posição, com ignição/bateria) atualiza só esses atributos', async () => {
+    const moto = await criarMoto(ctx, base.tenant.id, { ultimaComunicacaoEm: null, ignicao: null, bateriaAtual: null });
+    const fix = '2026-12-01T12:00:00.000Z';
+    // Posição comum do GT06: sem ignição nem bateria.
+    await enviar(traccarPayload(moto.imeiRastreador!, fix, { attributes: { motion: false, sat: 15 } }));
+    // Status reaproveita a última posição (mesmo fixTime) e traz ignição/bateria.
+    const status = await enviar(traccarPayload(moto.imeiRastreador!, fix, { attributes: { ignition: false, batteryLevel: 64, charge: true, blocked: false } }));
+    expect(status.json()).toEqual({ recebidos: 1, processados: 0, duplicados: 1, ignorados: 0 });
+    const m = await ctx.prisma.moto.findUniqueOrThrow({ where: { id: moto.id } });
+    expect(m).toMatchObject({ ignicao: false, bateriaAtual: 64 });
+    expect(await ctx.prisma.logRastreamento.count({ where: { motoId: moto.id } })).toBe(1);
+
+    // Status atrasado (mais antigo que a última posição) não sobrescreve.
+    await enviar(traccarPayload(moto.imeiRastreador!, '2026-12-01T12:05:00.000Z', { attributes: { motion: false } }));
+    await enviar(traccarPayload(moto.imeiRastreador!, fix, { attributes: { ignition: true, batteryLevel: 10 } }));
+    expect(await ctx.prisma.moto.findUniqueOrThrow({ where: { id: moto.id } })).toMatchObject({ ignicao: false, bateriaAtual: 64 });
+  });
+
   it('posição antiga (fora de ordem) é registrada no log mas não sobrescreve o estado atual', async () => {
     const moto = await criarMoto(ctx, base.tenant.id, { ultimaComunicacaoEm: null });
     await enviar(traccarPayload(moto.imeiRastreador!, '2026-12-01T12:05:00.000Z', { attributes: { batteryLevel: 60 } }));
