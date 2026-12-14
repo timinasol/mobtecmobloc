@@ -155,15 +155,22 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
           where: { clienteId: userId, tenantId, status: { in: ['AGUARDANDO_PAGAMENTO', 'CONFIRMADA'] } },
           orderBy: { createdAt: 'desc' },
           select: {
-            id: true, status: true, expiraEm: true, planoId: true,
+            id: true, status: true, expiraEm: true, planoId: true, createdAt: true,
             moto: { select: { modelo: true, marca: true, cor: true, bateriaAtual: true, autonomiaKm: true, pontoRetirada: { select: { nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } } },
             pagamentos: { where: { status: { in: ['PENDENTE', 'ATRASADO', 'PAGO'] } }, select: { id: true, status: true, valorCentavos: true, vencimento: true } },
           },
         });
         if (!reserva) return { locacao: null, reserva: null };
-        const { planoId, ...r } = reserva;
+        const { planoId, createdAt, ...r } = reserva;
         const plano = await db.plano.findFirst({ where: { id: planoId, tenantId }, select: { nome: true, valorCentavos: true, caucaoCentavos: true } });
-        return { locacao: null, reserva: { ...r, plano } };
+        // Início do prazo atual, para a contagem regressiva do app: pagamento (criação da reserva) ou retirada (confirmação).
+        let prazoInicio = createdAt;
+        if (r.status === 'CONFIRMADA') {
+          const t = await db.tenant.findFirst({ where: { id: tenantId }, select: { configuracoes: true } });
+          const inicio = new Date(r.expiraEm.getTime() - lerConfiguracoesTenant(t?.configuracoes).reservaHoras * 3_600_000);
+          prazoInicio = inicio > createdAt ? inicio : createdAt;
+        }
+        return { locacao: null, reserva: { ...r, plano, prazoInicio } };
       }
       return { locacao: renovacao, progresso: calcularProgressoLocacao(renovacao.dataInicio, renovacao.dataFim), chassiMascarado: '•••' + renovacao.moto.chassi.slice(-6) };
     }

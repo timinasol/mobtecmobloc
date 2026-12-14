@@ -29,7 +29,14 @@ function corRestante(pct: number) {
  * até o fim do período, com a moto (na cor dela) na ponta. Mostra a contagem regressiva e o
  * percentual que ainda resta.
  */
-export function TempoLocacao({ inicio, fim, corMoto }: { inicio: string; fim: string; corMoto: string }) {
+export function TempoLocacao({ inicio, fim, corMoto, rotuloInicio = 'Início', rotuloFim = 'Devolução', avisoVencida = 'Renove para continuar rodando.' }: {
+  inicio: string;
+  fim: string;
+  corMoto: string;
+  rotuloInicio?: string;
+  rotuloFim?: string;
+  avisoVencida?: string;
+}) {
   const agora = useAgora(1000);
   const ini = new Date(inicio).getTime();
   const fimMs = new Date(fim).getTime();
@@ -46,7 +53,7 @@ export function TempoLocacao({ inicio, fim, corMoto }: { inicio: string; fim: st
     <View
       accessible
       accessibilityRole="progressbar"
-      accessibilityLabel={vencida ? `Locação vencida há ${duracaoCurta(-restante)}` : `Faltam ${duracaoCurta(restante)}, ${Math.round(pct)}% do tempo de locação`}
+      accessibilityLabel={vencida ? `Prazo vencido há ${duracaoCurta(-restante)}` : `Faltam ${duracaoCurta(restante)}, ${Math.round(pct)}% do prazo`}
       accessibilityValue={{ min: 0, max: 100, now: Math.round(pct) }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
@@ -73,15 +80,15 @@ export function TempoLocacao({ inicio, fim, corMoto }: { inicio: string; fim: st
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
         <View>
-          <Text style={[s.sub, { fontSize: 12 }]}>Início</Text>
+          <Text style={[s.sub, { fontSize: 12 }]}>{rotuloInicio}</Text>
           <Text style={s.valor}>{dataHora(inicio)}</Text>
         </View>
         <View style={{ alignItems: 'flex-end' }}>
-          <Text style={[s.sub, { fontSize: 12 }]}>Devolução</Text>
+          <Text style={[s.sub, { fontSize: 12 }]}>{rotuloFim}</Text>
           <Text style={s.valor}>{dataHora(fim)}</Text>
         </View>
       </View>
-      {vencida && <Text style={[s.sub, { marginTop: 8, color: cores.vermelho }]}>Renove para continuar rodando.</Text>}
+      {vencida && <Text style={[s.sub, { marginTop: 8, color: cores.vermelho }]}>{avisoVencida}</Text>}
     </View>
   );
 }

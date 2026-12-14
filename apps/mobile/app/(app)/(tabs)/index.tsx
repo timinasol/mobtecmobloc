@@ -8,7 +8,7 @@ import { TempoLocacao } from '@/components/tempo-locacao';
 import { Barra, Botao, Card, Carregando, Selo, s } from '@/components/ui';
 import { useGet } from '@/lib/hooks';
 import { status } from '@/lib/status';
-import { brl, cores, data, dataHora } from '@/lib/theme';
+import { brl, cores, data } from '@/lib/theme';
 
 interface Atual {
   locacao: null | {
@@ -26,6 +26,7 @@ interface Atual {
     id: string;
     status: 'AGUARDANDO_PAGAMENTO' | 'CONFIRMADA';
     expiraEm: string;
+    prazoInicio?: string;
     plano: { nome: string; valorCentavos: number; caucaoCentavos: number } | null;
     moto: { modelo: string; marca: string; cor: string; bateriaAtual: number | null; autonomiaKm: number | null; pontoRetirada: PontoRetirada | null };
     pagamentos: Array<{ id: string; status: string; valorCentavos: number }>;
@@ -166,8 +167,21 @@ function Reserva({ r }: { r: NonNullable<Atual['reserva']> }) {
           </View>
           <Barra pct={r.moto.bateriaAtual ?? 0} cor={cores.amarelo} />
         </View>
+        {r.prazoInicio && (
+          <View style={{ marginTop: 16 }}>
+            <Text style={[s.rotulo, { marginBottom: 8 }]}>{r.status === 'AGUARDANDO_PAGAMENTO' ? 'Prazo para pagar' : 'Prazo para retirar'}</Text>
+            <TempoLocacao
+              inicio={r.prazoInicio}
+              fim={r.expiraEm}
+              corMoto={r.moto.cor}
+              rotuloInicio={r.status === 'AGUARDANDO_PAGAMENTO' ? 'Reservada em' : 'Confirmada em'}
+              rotuloFim={r.status === 'AGUARDANDO_PAGAMENTO' ? 'Pagar até' : 'Retirar até'}
+              avisoVencida="O prazo da reserva acabou. Fale com a central."
+            />
+          </View>
+        )}
         <Text style={[s.sub, { marginTop: 12 }]}>
-          {r.status === 'AGUARDANDO_PAGAMENTO' ? `Pague até ${dataHora(r.expiraEm)} para garantir a moto.` : `Retire até ${dataHora(r.expiraEm)}. Na retirada você assina o contrato e faz a vistoria.`}
+          {r.status === 'AGUARDANDO_PAGAMENTO' ? 'Pague dentro do prazo para garantir a moto.' : 'Na retirada você assina o contrato e faz a vistoria.'}
         </Text>
         {aberto && <Botao titulo={`Pagar ${brl(aberto.valorCentavos)}`} onPress={() => router.push(`/(app)/pagamento/${aberto.id}`)} />}
       </Card>
