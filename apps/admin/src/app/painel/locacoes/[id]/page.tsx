@@ -41,7 +41,7 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
             {tem('locacoes.operar') && (l.status === 'ATIVA' || l.status === 'VENCIDA') && <Button variant="secondary" loading={renovar.isPending} onClick={() => renovar.mutate(undefined)}>Renovar</Button>}
             {tem('locacoes.trocar_moto') && (l.status === 'ATIVA' || l.status === 'VENCIDA') && <Button variant="outline" onClick={() => setTrocar(true)}>Trocar moto</Button>}
             {tem('vistorias.realizar') && (l.status === 'ATIVA' || l.status === 'VENCIDA' || l.status === 'PENDENTE_VISTORIA') && <Link href={`/painel/vistorias/nova?locacao=${id}`}><Button variant="outline">Registrar vistoria</Button></Link>}
-            {tem('locacoes.operar') && (l.status === 'PENDENTE_ASSINATURA' || l.status === 'PENDENTE_VISTORIA') && <Button variant="danger" onClick={() => setCancelar(true)}>Cancelar</Button>}
+            {tem('locacoes.operar') && (l.status === 'PENDENTE_ASSINATURA' || l.status === 'PENDENTE_VISTORIA' || l.status === 'PENDENTE_PAGAMENTO') && <Button variant="danger" onClick={() => setCancelar(true)}>Cancelar</Button>}
           </>
         )}
       />

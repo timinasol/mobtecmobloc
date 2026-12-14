@@ -36,6 +36,7 @@ export type TipoPlano = (typeof TipoPlano)[keyof typeof TipoPlano];
 export const StatusLocacao = {
   PENDENTE_ASSINATURA: 'PENDENTE_ASSINATURA',
   PENDENTE_VISTORIA: 'PENDENTE_VISTORIA',
+  PENDENTE_PAGAMENTO: 'PENDENTE_PAGAMENTO',
   ATIVA: 'ATIVA',
   VENCIDA: 'VENCIDA',
   ENCERRADA: 'ENCERRADA',
@@ -115,6 +116,8 @@ export const TipoAlerta = e(
   'BLOQUEIO_PENDENTE',
   'INADIMPLENCIA',
   'VIOLACAO',
+  'LOCACAO_VENCIDA',
+  'DEVOLUCAO_NO_PONTO',
 );
 export type TipoAlerta = keyof typeof TipoAlerta;
 export const SeveridadeAlerta = e('INFO', 'ATENCAO', 'CRITICO');

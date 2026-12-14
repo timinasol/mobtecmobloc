@@ -10,7 +10,7 @@ import { dataHora } from '@/lib/utils';
 
 interface Alerta { id: string; tipo: string; severidade: string; mensagem: string; resolvido: boolean; criadoEm: string; moto: { chassi: string; modelo: string } | null }
 interface Lista { data: Alerta[]; meta: { page: number; pageSize: number; total: number; totalPages: number }; abertosPorTipo: Record<string, number> }
-const TIPOS = ['SAIDA_CERCA', 'ENTRADA_AREA_PROIBIDA', 'BATERIA_BAIXA', 'RASTREADOR_OFFLINE', 'MOVIMENTO_SEM_LOCACAO', 'MOVIMENTO_COM_BLOQUEIO', 'BLOQUEIO_PENDENTE', 'INADIMPLENCIA', 'VIOLACAO'];
+const TIPOS = ['SAIDA_CERCA', 'ENTRADA_AREA_PROIBIDA', 'BATERIA_BAIXA', 'RASTREADOR_OFFLINE', 'MOVIMENTO_SEM_LOCACAO', 'MOVIMENTO_COM_BLOQUEIO', 'BLOQUEIO_PENDENTE', 'INADIMPLENCIA', 'VIOLACAO', 'LOCACAO_VENCIDA', 'DEVOLUCAO_NO_PONTO'];
 
 export default function AlertasPage() {
   const [f, setF] = useState({ tipo: '', resolvido: 'false', page: 1 });

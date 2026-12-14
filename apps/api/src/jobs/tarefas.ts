@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import { etapaCobranca, formatarBRL, lerConfiguracoesTenant, rastreadorOnline } from '@mobloc/shared';
+import { duracaoCurta, etapaCobranca, formatarBRL, horaBrasilia, lerConfiguracoesTenant, MOTIVO_BLOQUEIO_VENCIMENTO, rastreadorOnline } from '@mobloc/shared';
 import type { FastifyBaseLogger } from 'fastify';
 import { forTenant } from '@/lib/prisma';
 import type { EventBus } from '@/lib/events';
@@ -107,30 +107,150 @@ export class TarefasAgendadas {
     return resumo;
   }
 
-  /** ATIVA com dataFim passada → VENCIDA; origem de renovação ativa já iniciada → ENCERRADA. */
+  /**
+   * ATIVA com dataFim passada → VENCIDA; com renovação já valendo (paga e assinada) → ENCERRADA.
+   * Origem VENCIDA cuja renovação passou a valer depois também é encerrada.
+   */
   async atualizarVencimentos(agora = new Date()) {
-    const vencidas = await this.d.prisma.locacao.findMany({ where: { status: 'ATIVA', dataFim: { lt: agora }, deletedAt: null }, include: { renovacoes: { where: { status: 'ATIVA' } } } });
+    const candidatas = await this.d.prisma.locacao.findMany({
+      where: { deletedAt: null, OR: [{ status: 'ATIVA', dataFim: { lt: agora } }, { status: 'VENCIDA' }] },
+      include: { renovacoes: { where: { status: 'ATIVA' }, select: { id: true } }, moto: { select: { pontoRetirada: { select: { nome: true, endereco: true } } } } },
+    });
     let venceu = 0;
     let encerradasPorRenovacao = 0;
-    for (const l of vencidas) {
+    for (const l of candidatas) {
       if (l.renovacoes.length) {
         await this.d.prisma.locacao.update({ where: { id: l.id }, data: { status: 'ENCERRADA' } });
         encerradasPorRenovacao++;
         continue;
       }
+      if (l.status === 'VENCIDA') continue;
       await this.d.prisma.locacao.update({ where: { id: l.id }, data: { status: 'VENCIDA' } });
       venceu++;
+      const cfg = lerConfiguracoesTenant((await this.d.prisma.tenant.findUnique({ where: { id: l.tenantId }, select: { configuracoes: true } }))?.configuracoes);
+      const ponto = l.moto.pontoRetirada;
       await this.d.notifier.notificar({
         tenantId: l.tenantId,
         userId: l.clienteId,
         tipo: 'LOCACAO_VENCIDA',
         titulo: 'Sua locação venceu',
-        corpo: 'Renove pelo app para continuar usando a moto.',
+        corpo: cfg.bloqueioAoVencer
+          ? `Renove e pague pelo app${ponto ? ` ou devolva a moto em ${ponto.nome}` : ''}. Sem renovação paga, a moto é bloqueada assim que estiver parada.`
+          : `Renove e pague pelo app${ponto ? ` ou devolva a moto em ${ponto.nome}` : ''}.`,
         dados: { locacaoId: l.id },
+        canais: ['PUSH', 'WHATSAPP'],
         chaveDedupe: `vencida:${l.id}`,
       });
     }
     return { venceu, encerradasPorRenovacao };
+  }
+
+  /**
+   * Segurança das locações (a cada minuto):
+   * 1. aviso ao cliente X minutos antes do fim (padrão 20);
+   * 2. vencimento (ATIVA → VENCIDA);
+   * 3. bloqueio automático da moto vencida sem renovação paga — pelo BloqueioService,
+   *    que nunca bloqueia em movimento (agenda e tenta de novo quando parar);
+   * 4. desbloqueio quando a locação volta a valer (renovação paga) ou a moto foi devolvida.
+   */
+  async segurancaLocacoes(agora = new Date()) {
+    const resumo = { avisos: 0, venceu: 0, bloqueiosSolicitados: 0, bloqueiosAgendados: 0, desbloqueios: 0 };
+    for (const t of await this.tenants()) {
+      const cfg = lerConfiguracoesTenant(t.configuracoes);
+      const db = forTenant(this.d.prisma, t.id);
+
+      // 1. Aviso antes do fim
+      const terminando = await db.locacao.findMany({
+        where: { tenantId: t.id, deletedAt: null, status: 'ATIVA', dataFim: { gt: agora, lte: new Date(agora.getTime() + cfg.avisoTerminoMinutos * 60_000) } },
+        include: { renovacoes: { where: { status: { in: ['ATIVA', 'PENDENTE_ASSINATURA', 'PENDENTE_PAGAMENTO'] } }, select: { status: true } }, moto: { select: { pontoRetirada: { select: { nome: true } } } } },
+      });
+      for (const l of terminando) {
+        if (l.renovacoes.some((r) => r.status === 'ATIVA')) continue; // já renovou e pagou
+        const ponto = l.moto.pontoRetirada;
+        const pendente = l.renovacoes.length > 0;
+        const n = await this.d.notifier.notificar({
+          tenantId: t.id,
+          userId: l.clienteId,
+          tipo: 'LOCACAO_TERMINANDO',
+          titulo: `Sua locação termina às ${horaBrasilia(l.dataFim)}`,
+          corpo: `${pendente ? 'Sua renovação só vale com o pagamento confirmado: pague pelo app' : 'Renove pelo app'}${ponto ? ` ou devolva a moto em ${ponto.nome}` : ''}. Faltam ${duracaoCurta(l.dataFim.getTime() - agora.getTime())}.${cfg.bloqueioAoVencer ? ' Depois do horário, a moto é bloqueada assim que estiver parada.' : ''}`,
+          dados: { locacaoId: l.id },
+          canais: ['PUSH', 'WHATSAPP'],
+          chaveDedupe: `termino:${l.id}:${l.dataFim.getTime()}`,
+        });
+        if (n) resumo.avisos++;
+      }
+    }
+
+    // 2. Vencimento
+    resumo.venceu = (await this.atualizarVencimentos(agora)).venceu;
+
+    for (const t of await this.tenants()) {
+      const cfg = lerConfiguracoesTenant(t.configuracoes);
+      const db = forTenant(this.d.prisma, t.id);
+
+      // 3. Bloqueio das vencidas
+      if (cfg.bloqueioAoVencer) {
+        const vencidas = await db.locacao.findMany({
+          where: { tenantId: t.id, deletedAt: null, status: 'VENCIDA', dataFim: { lte: new Date(agora.getTime() - cfg.toleranciaVencimentoMinutos * 60_000) } },
+          include: { moto: { select: { id: true, chassi: true, bloqueada: true, imeiRastreador: true } }, cliente: { select: { nome: true } } },
+        });
+        for (const l of vencidas) {
+          const moto = l.moto;
+          if (moto.bloqueada || !moto.imeiRastreador) continue;
+          const recente = await db.comandoRastreador.count({
+            where: { tenantId: t.id, motoId: moto.id, tipo: 'BLOQUEIO', OR: [{ status: 'AGENDADO' }, { status: 'FALHOU', motivo: { startsWith: MOTIVO_BLOQUEIO_VENCIMENTO }, criadoEm: { gte: new Date(agora.getTime() - 10 * 60_000) } }] },
+          });
+          if (recente) continue; // agendado (moto andando) é reprocessado; falha recente espera 10 min
+          const r = await this.d.bloqueio.executar({
+            tenantId: t.id,
+            motoId: moto.id,
+            bloquear: true,
+            motivo: `${MOTIVO_BLOQUEIO_VENCIMENTO} em ${l.dataFim.toISOString()} sem renovação paga (locação ${l.id})`,
+            origem: 'SISTEMA',
+            usuarioId: null,
+          });
+          resumo.bloqueiosSolicitados++;
+          if (r.resultado === 'AGENDADO') resumo.bloqueiosAgendados++;
+          const existe = await db.alerta.findFirst({ where: { tenantId: t.id, motoId: moto.id, tipo: 'LOCACAO_VENCIDA', resolvido: false } });
+          if (!existe) {
+            const a = await db.alerta.create({
+              data: {
+                tenantId: t.id,
+                motoId: moto.id,
+                tipo: 'LOCACAO_VENCIDA',
+                severidade: 'ATENCAO',
+                mensagem: `Locação de ${l.cliente.nome} venceu às ${horaBrasilia(l.dataFim)} sem renovação paga (moto ${moto.chassi}). Bloqueio ${r.resultado === 'ENVIADO' ? 'enviado' : r.resultado === 'AGENDADO' ? 'agendado: moto em movimento' : r.resultado.toLowerCase()}.`,
+                dados: { locacaoId: l.id },
+              },
+            });
+            this.d.events.emit('alerta.criado', { tenantId: t.id, alertaId: a.id, tipo: a.tipo, motoId: moto.id, mensagem: a.mensagem, severidade: a.severidade });
+          }
+        }
+      }
+
+      // 4. Desbloqueio: renovação passou a valer ou a moto foi devolvida
+      const comVencimento = await db.comandoRastreador.findMany({
+        where: { tenantId: t.id, tipo: 'BLOQUEIO', origem: 'SISTEMA', motivo: { startsWith: MOTIVO_BLOQUEIO_VENCIMENTO }, status: { in: ['ENVIADO', 'AGENDADO'] }, criadoEm: { gte: new Date(agora.getTime() - 60 * 86_400_000) } },
+        orderBy: { criadoEm: 'desc' },
+        distinct: ['motoId'],
+        select: { motoId: true },
+      });
+      for (const { motoId } of comVencimento) {
+        const aindaVencida = await db.locacao.count({ where: { tenantId: t.id, motoId, deletedAt: null, status: 'VENCIDA' } });
+        if (aindaVencida) continue;
+        await db.comandoRastreador.updateMany({ where: { tenantId: t.id, motoId, status: 'AGENDADO', tipo: 'BLOQUEIO', motivo: { startsWith: MOTIVO_BLOQUEIO_VENCIMENTO } }, data: { status: 'FALHOU', respostaProvedor: { cancelado: 'Locação renovada ou moto devolvida antes do envio' } } });
+        await db.alerta.updateMany({ where: { tenantId: t.id, motoId, tipo: { in: ['LOCACAO_VENCIDA', 'BLOQUEIO_PENDENTE'] }, resolvido: false }, data: { resolvido: true, resolvidoEm: agora } });
+        const moto = await db.moto.findFirst({ where: { id: motoId, tenantId: t.id }, select: { bloqueada: true } });
+        if (!moto?.bloqueada) continue;
+        const ultimo = await db.comandoRastreador.findFirst({ where: { tenantId: t.id, motoId, tipo: 'BLOQUEIO', status: 'ENVIADO' }, orderBy: { criadoEm: 'desc' } });
+        // Só desfaz o bloqueio por vencimento; bloqueio manual ou por outro motivo continua.
+        if (ultimo?.origem !== 'SISTEMA' || !ultimo.motivo.startsWith(MOTIVO_BLOQUEIO_VENCIMENTO)) continue;
+        const r = await this.d.bloqueio.executar({ tenantId: t.id, motoId, bloquear: false, motivo: 'Locação renovada ou moto devolvida — desbloqueio automático', origem: 'SISTEMA', usuarioId: null });
+        if (r.resultado === 'ENVIADO') resumo.desbloqueios++;
+      }
+    }
+    return resumo;
   }
 
   /** Reenvia bloqueios AGENDADOS (moto estava em movimento) — expira após 72 h. */

@@ -95,7 +95,7 @@ export class VistoriaService {
         await tx.avaria.updateMany({ where: { vistoriaId: vistoria.id, tenantId: this.tenantId }, data: { pagamentoId: pagamentoAvaria.id } });
       }
       await tx.locacao.update({ where: { id: loc.id, tenantId: this.tenantId }, data: { status: 'ENCERRADA' } });
-      await tx.locacao.updateMany({ where: { locacaoOrigemId: loc.id, tenantId: this.tenantId, status: { in: ['PENDENTE_ASSINATURA', 'PENDENTE_VISTORIA'] } }, data: { status: 'CANCELADA' } });
+      await tx.locacao.updateMany({ where: { locacaoOrigemId: loc.id, tenantId: this.tenantId, status: { in: ['PENDENTE_ASSINATURA', 'PENDENTE_VISTORIA', 'PENDENTE_PAGAMENTO'] } }, data: { status: 'CANCELADA' } });
       await tx.pagamento.updateMany({ where: { tenantId: this.tenantId, locacao: { locacaoOrigemId: loc.id, status: 'CANCELADA' }, status: 'PENDENTE' }, data: { status: 'CANCELADO' } });
       const destino = avarias.length ? 'MANUTENCAO' : 'DISPONIVEL';
       if (podeTransicionarMoto(loc.moto.status, destino)) motoUpdate.status = destino;

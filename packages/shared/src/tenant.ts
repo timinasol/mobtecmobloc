@@ -12,6 +12,14 @@ export const tenantConfiguracoesSchema = z.object({
   rastreadorOnlineHoras: z.number().int().min(1).default(24),
   /** Cadastro feito pelo app que passou por todas as verificações (CPF, consentimento, selfie com prova de vida) entra aprovado. */
   kycAutomaticoApp: z.boolean().default(true),
+  /** Aviso ao cliente antes do fim da locação (push + WhatsApp). */
+  avisoTerminoMinutos: z.number().int().min(5).max(720).default(20),
+  /** Bloqueia a moto quando a locação vence sem renovação paga (sempre com a moto parada). */
+  bloqueioAoVencer: z.boolean().default(true),
+  /** Minutos depois do fim da locação até pedir o bloqueio. */
+  toleranciaVencimentoMinutos: z.number().int().min(0).max(1440).default(0),
+  /** Distância do ponto de retirada em que a moto conta como "chegou para devolução". */
+  raioDevolucaoMetros: z.number().int().min(30).max(2000).default(150),
 });
 export type TenantConfiguracoes = z.infer<typeof tenantConfiguracoesSchema>;
 

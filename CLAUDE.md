@@ -77,6 +77,9 @@ o plugin `realtime` repassa ao painel/app e o `metrics` conta.
    - **Trava de segurança única** em `BloqueioService`: só bloqueia com ignição desligada ou velocidade < `BLOCK_MAX_SPEED_KMH`; sem telemetria não bloqueia. Em movimento → `AGENDADO` + alerta `BLOQUEIO_PENDENTE`; o job `bloqueios:reprocessar` (2 min) tenta de novo por até 72 h.
    - Pagamento confirmado (webhook Pagar.me, cartão aprovado ou baixa manual) → cancela bloqueios agendados, resolve alertas e **desbloqueia automaticamente** — apenas se o último bloqueio foi do sistema por inadimplência (bloqueio manual não é desfeito).
    - Todo comando gera `ComandoRastreador` e `AuditLog`.
+   - **Vencimento**: aviso ao cliente `avisoTerminoMinutos` (padrão 20) antes do fim; vencida e passada a `toleranciaVencimentoMinutos`, bloqueio automático (`bloqueioAoVencer`, mesma trava — nunca em movimento). Renovação paga ou devolução desbloqueia (só bloqueio do sistema por vencimento).
+   - **Renovação só vale paga**: aditivo assinado sem pagamento fica `PENDENTE_PAGAMENTO`; vira `ATIVA` quando o pagamento é confirmado.
+   - **Devolução inteligente**: `GET /rastreamento/devolucoes` (painel Devoluções) estima distância/ETA até o ponto de retirada e avisa quem não chega a tempo; chegada no raio `raioDevolucaoMetros` gera alerta `DEVOLUCAO_NO_PONTO`.
 7. **⚠️ Vistoria por chassi** — `validarVistoria` exige chassi conferido = cadastrado, fotos obrigatórias (frente, traseira, laterais, painel, **chassi gravado**, enviadas por `POST /uploads`), checklist padrão completo, hodômetro, bateria e assinatura do cliente. Devolução compara com a entrega (`compararVistorias`), registra **avarias**, abate da caução e cobra o excedente (pagamento `AVARIA`).
 8. **⚠️ Cercas virtuais** — polígonos PostGIS (`geography(Polygon)` + GIST). A cada posição, `MonitorService` usa `ST_Covers` e o estado anterior (`moto_geofence_estado`) para detectar **ENTRADA/SAÍDA** → `EventoGeofence`, alerta, push ao locatário e, com ação `BLOQUEIO`, **bloqueio progressivo** via `BloqueioService` (respeita a trava; agenda se em movimento).
 9. **Bateria e movimento** — bateria < `bateriaMinima` → alerta + push (deduplicado); moto em movimento sem locação ou bloqueada → alerta de violação; rastreador sem comunicação → `RASTREADOR_OFFLINE` (job).
@@ -127,7 +130,7 @@ Por tenant (`/admin/configuracoes`): tolerância, bloqueio automático, lembrete
 |---|---|---|
 | `cobranca:regua` | 15 min | lembretes, atraso, bloqueio automático |
 | `bloqueios:reprocessar` | 2 min | reenvia bloqueios agendados (moto estava andando) |
-| `locacoes:vencimentos` | 10 min | ATIVA → VENCIDA; origem com renovação → ENCERRADA |
+| `locacoes:vencimentos` | 1 min | `segurancaLocacoes`: aviso `avisoTerminoMinutos` antes do fim, ATIVA → VENCIDA (origem com renovação ativa → ENCERRADA), bloqueio ao vencer (trava de segurança), desbloqueio ao renovar/devolver |
 | `reservas:expirar` | 5 min | libera motos de reservas vencidas |
 | `rastreadores:offline` | 10 min | alerta de rastreador sem comunicação |
 | `chamados:sla` | 15 min | avisa SLA estourado |

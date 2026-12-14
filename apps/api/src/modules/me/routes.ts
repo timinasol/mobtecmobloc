@@ -137,7 +137,7 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
       include: {
         plano: { select: { nome: true, tipo: true, duracaoDias: true, valorCentavos: true } },
         moto: { select: { id: true, modelo: true, marca: true, cor: true, chassi: true, bateriaAtual: true, bloqueada: true, status: true, autonomiaKm: true, fotos: true, ultimaComunicacaoEm: true, pontoRetirada: { select: { nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } } },
-        renovacoes: { where: { status: { not: 'CANCELADA' } }, select: { id: true, dataInicio: true, dataFim: true, status: true, statusPagamento: true } },
+        renovacoes: { where: { status: { not: 'CANCELADA' } }, select: { id: true, dataInicio: true, dataFim: true, status: true, statusPagamento: true, pagamentos: { where: { status: { in: ['PENDENTE', 'ATRASADO'] } }, orderBy: { vencimento: 'asc' } }, contratos: { select: { id: true, tipo: true, status: true } } } },
         pagamentos: { where: { status: { in: ['PENDENTE', 'ATRASADO'] } }, orderBy: { vencimento: 'asc' } },
         contratos: { select: { id: true, tipo: true, status: true } },
       },
@@ -171,7 +171,17 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
     const progresso = calcularProgressoLocacao(loc.dataInicio, fimEfetivo);
     const pendentes = loc.pagamentos;
     const situacao = loc.moto.bloqueada ? 'BLOQUEADA' : pendentes.some((p) => p.status === 'ATRASADO') ? 'ATRASADA' : progresso.vencendo ? 'VENCENDO' : loc.status === 'ATIVA' ? 'ATIVA' : loc.status;
-    return { locacao: { ...loc, dataFimEfetiva: fimEfetivo }, progresso, situacao, chassiMascarado: '•••' + loc.moto.chassi.slice(-6) };
+    // Faturas e aditivos da renovação aparecem junto: a renovação só vale com o pagamento confirmado.
+    const { renovacoes, ...base } = loc;
+    const locacao = {
+      ...base,
+      dataFimEfetiva: fimEfetivo,
+      renovacoes: renovacoes.map(({ pagamentos: _p, contratos: _c, ...r }) => r),
+      pagamentos: [...loc.pagamentos, ...renovacoes.flatMap((r) => r.pagamentos)],
+      contratos: [...loc.contratos, ...renovacoes.flatMap((r) => r.contratos)],
+    };
+    const renovacaoPendente = renovacoes.find((r) => r.status === 'PENDENTE_ASSINATURA' || r.status === 'PENDENTE_PAGAMENTO');
+    return { locacao, progresso, situacao, chassiMascarado: '•••' + loc.moto.chassi.slice(-6), renovacaoPendente: renovacaoPendente ? { id: renovacaoPendente.id, status: renovacaoPendente.status, dataFim: renovacaoPendente.dataFim } : null };
   });
 
   app.get('/locacoes', { preHandler: cliente, schema: { tags, summary: 'Histórico de locações', security } }, async (req) => {

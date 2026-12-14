@@ -1,5 +1,5 @@
 import type { PrismaClient, TipoContrato } from '@prisma/client';
-import { formatarBRL, formatarCpf, renderizarTemplate } from '@mobloc/shared';
+import { formatarBRL, formatarCpf, renderizarTemplate, statusAposAssinatura } from '@mobloc/shared';
 import { BusinessRuleError, ConflictError, ExternalServiceError, NotFoundError, ValidationError } from '@/lib/errors';
 import type { FastifyBaseLogger } from 'fastify';
 import type { EventoAssinatura, SignatarioInput, SignatureProvider } from '@/integrations/signature';
@@ -207,7 +207,7 @@ export class ContratoService {
           ...(evento.referencia ? [{ id: evento.referencia }] : []),
         ],
       },
-      include: { locacao: { select: { id: true, clienteId: true, status: true } } },
+      include: { locacao: { select: { id: true, clienteId: true, status: true, statusPagamento: true } } },
     });
     if (!contrato) {
       await this.prisma.eventoGateway.update({ where: { id: evento.eventId }, data: { erro: 'Contrato não encontrado' } });
@@ -227,11 +227,11 @@ export class ContratoService {
       await db.$transaction(async (tx) => {
         await tx.contrato.update({ where: { id: contrato.id, tenantId }, data: { status: 'ASSINADO', assinadoEm: agora, pdfAssinadoKey: key, hashAssinadoSha256: sha256(assinado), statusExterno: 'closed' } });
         if (contrato.locacao.status === 'PENDENTE_ASSINATURA') {
-          await tx.locacao.update({ where: { id: contrato.locacaoId, tenantId }, data: { status: contrato.tipo === 'CONTRATO' ? 'PENDENTE_VISTORIA' : 'ATIVA' } });
+          await tx.locacao.update({ where: { id: contrato.locacaoId, tenantId }, data: { status: statusAposAssinatura(contrato.tipo, contrato.locacao.statusPagamento) } });
         }
         await registrarAuditoria(tx, { tenantId, usuarioId: null }, { acao: 'CONTRATO_ASSINADO', entidade: 'Contrato', entidadeId: contrato.id, depois: { provedor: 'CLICKSIGN', envelopeId: contrato.envelopeId, hashOriginal: contrato.hashSha256, hashAssinado: sha256(assinado) } });
       });
-      await this.externo.notifier?.notificar({ tenantId, userId: contrato.locacao.clienteId, tipo: 'CONTRATO_ASSINADO', titulo: 'Contrato assinado ✅', corpo: contrato.tipo === 'CONTRATO' ? 'Agora é só retirar sua moto no ponto combinado.' : 'Sua renovação está confirmada.', chaveDedupe: `contrato-assinado:${contrato.id}` }).catch(() => undefined);
+      await this.externo.notifier?.notificar({ tenantId, userId: contrato.locacao.clienteId, tipo: 'CONTRATO_ASSINADO', titulo: 'Contrato assinado ✅', corpo: contrato.tipo === 'CONTRATO' ? 'Agora é só retirar sua moto no ponto combinado.' : contrato.locacao.statusPagamento === 'PAGO' ? 'Sua renovação está confirmada.' : 'Falta o pagamento: a renovação vale assim que ele for confirmado.', chaveDedupe: `contrato-assinado:${contrato.id}` }).catch(() => undefined);
       resultado = 'ASSINADO';
     } else if (evento.status === 'ASSINATURA_PARCIAL') {
       await db.contrato.update({ where: { id: contrato.id, tenantId }, data: { statusExterno: 'signed_by_signer' } });
@@ -301,7 +301,7 @@ export class ContratoService {
       });
       const c = await tx.contrato.update({ where: { id: contratoId, tenantId }, data: { status: 'ASSINADO', assinadoEm, pdfAssinadoKey: finalKey, hashAssinadoSha256: sha256(final) } });
       if (contrato.locacao.status === 'PENDENTE_ASSINATURA') {
-        await tx.locacao.update({ where: { id: contrato.locacaoId, tenantId }, data: { status: contrato.tipo === 'CONTRATO' ? 'PENDENTE_VISTORIA' : 'ATIVA' } });
+        await tx.locacao.update({ where: { id: contrato.locacaoId, tenantId }, data: { status: statusAposAssinatura(contrato.tipo, contrato.locacao.statusPagamento) } });
       }
       await registrarAuditoria(tx, { tenantId, usuarioId: userId, ip: input.ip }, { acao: 'CONTRATO_ASSINADO', entidade: 'Contrato', entidadeId: contratoId, depois: { hash: contrato.hashSha256, hashFinal: c.hashAssinadoSha256, lat: input.lat, lng: input.lng } });
       return c;

@@ -22,7 +22,7 @@ export default function PainelLayout({ children }: { children: ReactNode }) {
   return (
     <div className="lg:flex">
       <Sidebar />
-      <main className="min-h-screen flex-1 px-4 pb-8 pt-20 lg:h-screen lg:overflow-y-auto lg:p-8">{children}</main>
+      <main className="min-h-screen min-w-0 flex-1 px-4 pb-8 pt-20 lg:h-screen lg:overflow-y-auto lg:p-8">{children}</main>
     </div>
   );
 }

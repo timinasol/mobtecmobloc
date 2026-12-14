@@ -179,5 +179,9 @@ export const configuracoesUpdateSchema = z
     slaChamadoHoras: z.number().int().min(1).max(168),
     pixExpiraHoras: z.number().int().min(1).max(720),
     kycAutomaticoApp: z.boolean(),
+    avisoTerminoMinutos: z.number().int().min(5).max(720),
+    bloqueioAoVencer: z.boolean(),
+    toleranciaVencimentoMinutos: z.number().int().min(0).max(1440),
+    raioDevolucaoMetros: z.number().int().min(30).max(2000),
   })
   .partial();

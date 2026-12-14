@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   calcularDataFim,
   duracaoCurta,
+  statusAposAssinatura,
   calcularInicioRenovacao,
   calcularProgressoLocacao,
   rastreadorOnline,
@@ -56,5 +57,14 @@ describe('duracaoCurta', () => {
     expect(duracaoCurta(12 * 60_000 + 30_000)).toBe('12 min');
     expect(duracaoCurta(10_000)).toBe('menos de 1 min');
     expect(duracaoCurta(-5)).toBe('menos de 1 min');
+  });
+});
+
+describe('statusAposAssinatura', () => {
+  it('contrato vai para a vistoria; aditivo só vale pago', () => {
+    expect(statusAposAssinatura('CONTRATO', 'PENDENTE')).toBe('PENDENTE_VISTORIA');
+    expect(statusAposAssinatura('ADITIVO', 'PAGO')).toBe('ATIVA');
+    expect(statusAposAssinatura('ADITIVO', 'PENDENTE')).toBe('PENDENTE_PAGAMENTO');
+    expect(statusAposAssinatura('ADITIVO', 'ATRASADO')).toBe('PENDENTE_PAGAMENTO');
   });
 });

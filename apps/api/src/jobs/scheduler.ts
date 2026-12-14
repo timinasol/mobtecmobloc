@@ -5,7 +5,8 @@ import type { TarefasAgendadas } from './tarefas';
 /** Agenda (cron) de cada tarefa. */
 export const AGENDA = {
   'cobranca:regua': '*/15 * * * *',
-  'locacoes:vencimentos': '*/10 * * * *',
+  // Aviso antes do fim, vencimento, bloqueio e desbloqueio por vencimento
+  'locacoes:vencimentos': '* * * * *',
   'bloqueios:reprocessar': '*/2 * * * *',
   'reservas:expirar': '*/5 * * * *',
   'rastreadores:offline': '*/10 * * * *',
@@ -56,7 +57,7 @@ export async function iniciarAgendador(
   }
   const executores: Record<NomeTarefa, () => Promise<unknown>> = {
     'cobranca:regua': () => tarefas.reguaCobranca(),
-    'locacoes:vencimentos': () => tarefas.atualizarVencimentos(),
+    'locacoes:vencimentos': () => tarefas.segurancaLocacoes(),
     'bloqueios:reprocessar': () => tarefas.reprocessarBloqueiosAgendados(),
     'reservas:expirar': () => tarefas.expirarReservas(),
     'rastreadores:offline': () => tarefas.verificarRastreadoresOffline(),

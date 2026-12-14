@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { distanciaKm, horaBrasilia } from '@mobloc/shared';
 import type { FastifyBaseLogger } from 'fastify';
 import { forTenant } from '@/lib/prisma';
 import type { EventBus } from '@/lib/events';
@@ -114,5 +115,28 @@ export class MonitorService {
     } else if (!['LOCADA', 'BLOQUEADA'].includes(moto.status)) {
       await this.alertar(p.tenantId, p.motoId, 'MOVIMENTO_SEM_LOCACAO', 'CRITICO', `Moto em movimento sem locação ativa (status ${moto.status}, ${p.speedKmh} km/h)`, { velocidade: p.speedKmh }, 15);
     }
+  }
+
+  /**
+   * Devolução: moto de locação vencida ou terminando (dentro da janela de aviso) chegou ao
+   * ponto de retirada → alerta para a equipe fazer a vistoria e aviso ao cliente.
+   */
+  async verificarDevolucao(p: PosicaoMoto, opts: { raioMetros: number; janelaMinutos: number }) {
+    const db = forTenant(this.prisma, p.tenantId);
+    const loc = await db.locacao.findFirst({
+      where: { tenantId: p.tenantId, motoId: p.motoId, deletedAt: null, OR: [{ status: 'VENCIDA' }, { status: 'ATIVA', dataFim: { lte: new Date(Date.now() + opts.janelaMinutos * 60_000) } }] },
+      include: { moto: { select: { chassi: true, pontoRetirada: { select: { nome: true, lat: true, lng: true } } } }, cliente: { select: { nome: true } }, renovacoes: { where: { status: 'ATIVA' }, select: { id: true } } },
+    });
+    const ponto = loc?.moto.pontoRetirada;
+    if (!loc || !ponto || loc.renovacoes.length) return null;
+    const metros = distanciaKm(p.lat, p.lng, Number(ponto.lat), Number(ponto.lng)) * 1000;
+    if (metros > opts.raioMetros) return null;
+    const ja = await db.alerta.count({ where: { tenantId: p.tenantId, motoId: p.motoId, tipo: 'DEVOLUCAO_NO_PONTO', dados: { path: ['locacaoId'], equals: loc.id } } });
+    if (ja) return null;
+    const a = await this.alertar(p.tenantId, p.motoId, 'DEVOLUCAO_NO_PONTO', 'INFO', `${loc.cliente.nome} chegou com a moto ${loc.moto.chassi} em ${ponto.nome} (fim ${horaBrasilia(loc.dataFim)}). Faça a vistoria de devolução.`, { locacaoId: loc.id, distanciaM: Math.round(metros) }, 0);
+    if (!a) return null;
+    await this.notifier.notificarEquipe(p.tenantId, ['OPERACAO', 'VISTORIADOR', 'ADMIN'], { tipo: 'DEVOLUCAO_NO_PONTO', titulo: 'Moto chegou para devolução', corpo: a.mensagem, dados: { locacaoId: loc.id, motoId: p.motoId }, chaveDedupe: `devolucao-ponto:${loc.id}` }).catch(() => undefined);
+    await this.notifier.notificar({ tenantId: p.tenantId, userId: loc.clienteId, tipo: 'DEVOLUCAO_NO_PONTO', titulo: `Você chegou em ${ponto.nome}`, corpo: 'Procure a equipe para a vistoria de devolução. Não saia com a moto.', canais: ['PUSH'], chaveDedupe: `devolucao-ponto-cliente:${loc.id}` }).catch(() => undefined);
+    return a;
   }
 }

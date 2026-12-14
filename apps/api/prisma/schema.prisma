@@ -48,6 +48,8 @@ enum TipoPlano {
 enum StatusLocacao {
   PENDENTE_ASSINATURA
   PENDENTE_VISTORIA
+  /// Renovação com aditivo assinado, aguardando o pagamento ser confirmado para valer
+  PENDENTE_PAGAMENTO
   ATIVA
   VENCIDA
   ENCERRADA
@@ -163,6 +165,8 @@ enum TipoAlerta {
   BLOQUEIO_PENDENTE
   INADIMPLENCIA
   VIOLACAO
+  LOCACAO_VENCIDA
+  DEVOLUCAO_NO_PONTO
 }
 
 enum SeveridadeAlerta {

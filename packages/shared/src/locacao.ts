@@ -78,3 +78,20 @@ export function duracaoCurta(ms: number): string {
   if (h > 0) return m > 0 ? `${h} h ${m} min` : `${h} h`;
   return m > 0 ? `${m} min` : 'menos de 1 min';
 }
+
+/**
+ * Status da locação depois da assinatura. Contrato inicial vai para a vistoria de entrega
+ * (que exige o pagamento inicial pago). Aditivo de renovação só vale com o pagamento confirmado.
+ */
+export function statusAposAssinatura(tipo: 'CONTRATO' | 'ADITIVO', statusPagamento: string): 'PENDENTE_VISTORIA' | 'ATIVA' | 'PENDENTE_PAGAMENTO' {
+  if (tipo === 'CONTRATO') return 'PENDENTE_VISTORIA';
+  return statusPagamento === 'PAGO' ? 'ATIVA' : 'PENDENTE_PAGAMENTO';
+}
+
+/** Início do motivo dos bloqueios automáticos por fim do período (usado para desfazer só esses). */
+export const MOTIVO_BLOQUEIO_VENCIMENTO = 'Locação vencida';
+
+/** Hora local (Brasília) para mensagens ao cliente: "18:40". */
+export function horaBrasilia(d: Date): string {
+  return d.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+}

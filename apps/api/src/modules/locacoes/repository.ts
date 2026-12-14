@@ -4,7 +4,7 @@ import type { TenantTx } from '@/lib/prisma';
 import { toSkipTake } from '@/lib/pagination';
 
 /** Status em que a locação "ocupa" a moto. */
-export const STATUS_LOCACAO_ABERTA: StatusLocacao[] = ['PENDENTE_ASSINATURA', 'PENDENTE_VISTORIA', 'ATIVA', 'VENCIDA'];
+export const STATUS_LOCACAO_ABERTA: StatusLocacao[] = ['PENDENTE_ASSINATURA', 'PENDENTE_VISTORIA', 'PENDENTE_PAGAMENTO', 'ATIVA', 'VENCIDA'];
 
 const include = {
   pagamentos: { orderBy: { vencimento: 'asc' }, omit: { gatewayPayload: true } },

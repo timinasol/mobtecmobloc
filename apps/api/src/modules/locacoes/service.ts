@@ -196,7 +196,7 @@ export class LocacaoService {
       const repo = new LocacaoRepository(tx, this.tenantId);
       const loc = await repo.findById(id);
       if (!loc) throw new NotFoundError('Locação', { id });
-      if (loc.status !== 'PENDENTE_ASSINATURA' && loc.status !== 'PENDENTE_VISTORIA') {
+      if (loc.status !== 'PENDENTE_ASSINATURA' && loc.status !== 'PENDENTE_VISTORIA' && loc.status !== 'PENDENTE_PAGAMENTO') {
         throw new BusinessRuleError(`Só é possível cancelar locações não iniciadas (status: ${loc.status})`, 'LOCACAO_NAO_CANCELAVEL');
       }
       await tx.locacao.update({ where: { id, tenantId: this.tenantId }, data: { status: 'CANCELADA' } });

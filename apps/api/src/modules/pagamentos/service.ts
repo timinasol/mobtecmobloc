@@ -1,5 +1,5 @@
 import type { Pagamento, Prisma, PrismaClient } from '@prisma/client';
-import { lerConfiguracoesTenant, type CobrarInput } from '@mobloc/shared';
+import { lerConfiguracoesTenant, MOTIVO_BLOQUEIO_VENCIMENTO, type CobrarInput } from '@mobloc/shared';
 import type { FastifyBaseLogger } from 'fastify';
 import { BusinessRuleError, ConflictError, ExternalServiceError, ForbiddenError, NotFoundError } from '@/lib/errors';
 import { forTenant, type TenantTx } from '@/lib/prisma';
@@ -34,7 +34,12 @@ export async function recalcularStatusPagamentoLocacao(tx: TenantTx, tenantId: s
         : pags.every((p) => p.status === 'ESTORNADO')
           ? 'ESTORNADO'
           : 'CANCELADO';
-  await tx.locacao.update({ where: { id: locacaoId, tenantId }, data: { statusPagamento: status } });
+  const loc = await tx.locacao.update({ where: { id: locacaoId, tenantId }, data: { statusPagamento: status } });
+  // Renovação com aditivo assinado só passa a valer quando o pagamento é confirmado.
+  if (status === 'PAGO' && loc.status === 'PENDENTE_PAGAMENTO') {
+    await tx.locacao.update({ where: { id: locacaoId, tenantId }, data: { status: 'ATIVA' } });
+    await registrarAuditoria(tx, { tenantId, usuarioId: null }, { acao: 'RENOVACAO_ATIVADA', entidade: 'Locacao', entidadeId: locacaoId, antes: { status: 'PENDENTE_PAGAMENTO' }, depois: { status: 'ATIVA', motivo: 'Pagamento confirmado' } });
+  }
   return status;
 }
 
@@ -226,17 +231,26 @@ export class PagamentoService {
     const db = this.db(tenantId);
     const emAtraso = await db.pagamento.count({ where: { locacaoId, tenantId, status: { in: ['ATRASADO', 'PENDENTE'] }, vencimento: { lt: new Date() } } });
     if (emAtraso > 0) return;
-    // Cancela bloqueios automáticos ainda agendados (moto estava em movimento).
-    await db.comandoRastreador.updateMany({
-      where: { motoId, tenantId, status: 'AGENDADO', tipo: 'BLOQUEIO', origem: 'SISTEMA' },
-      data: { status: 'FALHOU', respostaProvedor: { cancelado: 'Pagamento confirmado antes do envio' } },
+    // A locação voltou a valer? (renovação paga e assinada). Sem isso, o bloqueio por vencimento continua.
+    const vigente = (await db.locacao.count({ where: { motoId, tenantId, status: 'ATIVA', dataFim: { gt: new Date() }, deletedAt: null } })) > 0;
+    const motivosLiberados = (motivo: string) => motivo.toLowerCase().includes('inadimpl') || (vigente && motivo.startsWith(MOTIVO_BLOQUEIO_VENCIMENTO));
+
+    // Cancela bloqueios automáticos ainda agendados (moto estava em movimento) cujo motivo foi resolvido.
+    const agendados = await db.comandoRastreador.findMany({ where: { motoId, tenantId, status: 'AGENDADO', tipo: 'BLOQUEIO', origem: 'SISTEMA' }, select: { id: true, motivo: true } });
+    const cancelar = agendados.filter((c) => motivosLiberados(c.motivo)).map((c) => c.id);
+    if (cancelar.length) {
+      await db.comandoRastreador.updateMany({ where: { id: { in: cancelar }, tenantId }, data: { status: 'FALHOU', respostaProvedor: { cancelado: 'Pagamento confirmado antes do envio' } } });
+    }
+    const aindaAgendado = agendados.length > cancelar.length;
+    await db.alerta.updateMany({
+      where: { motoId, tenantId, resolvido: false, tipo: { in: [...(aindaAgendado ? [] : ['BLOQUEIO_PENDENTE' as const]), 'INADIMPLENCIA', ...(vigente ? ['LOCACAO_VENCIDA' as const] : [])] } },
+      data: { resolvido: true, resolvidoEm: new Date() },
     });
-    await db.alerta.updateMany({ where: { motoId, tenantId, tipo: { in: ['BLOQUEIO_PENDENTE', 'INADIMPLENCIA'] }, resolvido: false }, data: { resolvido: true, resolvidoEm: new Date() } });
     const moto = await db.moto.findFirst({ where: { id: motoId, tenantId } });
     if (!moto?.bloqueada) return;
-    // Só desbloqueia automaticamente se o último bloqueio foi por inadimplência (sistema).
+    // Só desbloqueia automaticamente o que o sistema bloqueou e cujo motivo foi resolvido (bloqueio manual fica).
     const ultimo = await db.comandoRastreador.findFirst({ where: { motoId, tenantId, tipo: 'BLOQUEIO', status: 'ENVIADO' }, orderBy: { criadoEm: 'desc' } });
-    if (ultimo?.origem !== 'SISTEMA' || !ultimo.motivo.toLowerCase().includes('inadimpl')) return;
+    if (ultimo?.origem !== 'SISTEMA' || !motivosLiberados(ultimo.motivo)) return;
     const r = await this.d.bloqueio.executar({ tenantId, motoId, bloquear: false, motivo: 'Pagamento confirmado — desbloqueio automático', origem: 'SISTEMA', usuarioId: null });
     this.d.log.info({ motoId, resultado: r.resultado }, 'Desbloqueio automático após pagamento');
   }

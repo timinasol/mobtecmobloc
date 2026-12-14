@@ -69,6 +69,7 @@ export class TelemetriaWebhookService {
         }
         await this.onGeofenceCheck(moto, t);
         await this.extras.monitor?.verificarMovimento(this.posicao(moto, t), moto);
+        await this.extras.monitor?.verificarDevolucao(this.posicao(moto, t), { raioMetros: cfg.raioDevolucaoMetros, janelaMinutos: Math.max(60, cfg.avisoTerminoMinutos) });
       } catch (err) {
         // Monitoramento nunca derruba a ingestão de telemetria.
         this.log.error({ err, motoId: moto.id }, 'Falha no monitoramento da posição');

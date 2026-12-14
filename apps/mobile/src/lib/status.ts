@@ -8,6 +8,7 @@ export const ROTULO_STATUS: Record<string, [string, string]> = {
   VENCIDA: ['Vencida', cores.vermelho],
   PENDENTE_ASSINATURA: ['Assine o contrato', cores.amarelo],
   PENDENTE_VISTORIA: ['Aguardando retirada', cores.azul],
+  PENDENTE_PAGAMENTO: ['Aguardando pagamento', cores.amarelo],
   PENDENTE: ['Pendente', cores.amarelo],
   ATRASADO: ['Atrasado', cores.vermelho],
   PAGO: ['Pago', cores.verde],
