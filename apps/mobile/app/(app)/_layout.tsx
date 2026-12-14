@@ -1,4 +1,6 @@
-import { Redirect, Stack } from 'expo-router';
+import { Redirect, Stack, type ErrorBoundaryProps } from 'expo-router';
+import { Text, View } from 'react-native';
+import { Botao, s } from '@/components/ui';
 import { useEffect } from 'react';
 import { useAuth } from '@/lib/auth';
 import { registrarPush } from '@/lib/push';
@@ -26,5 +28,17 @@ export default function AppLayout() {
       <Stack.Screen name="notificacoes" options={{ title: 'Notificações' }} />
       <Stack.Screen name="cartoes" options={{ title: 'Cartões' }} />
     </Stack>
+  );
+}
+
+/** Erro numa tela: mostra o motivo e deixa tentar de novo, em vez de fechar o app. */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return (
+    <View style={[s.tela, s.conteudo, { justifyContent: 'center' }]}>
+      <Text style={s.titulo}>Algo deu errado nesta tela</Text>
+      <Text style={[s.sub, { marginTop: 8 }]}>Tente de novo. Se continuar, mande um print desta mensagem para a central.</Text>
+      <Text selectable style={[s.sub, { marginTop: 12, fontSize: 12 }]}>{error.message}</Text>
+      <Botao titulo="Tentar de novo" onPress={() => void retry()} style={{ marginTop: 16 }} />
+    </View>
   );
 }

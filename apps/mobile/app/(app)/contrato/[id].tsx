@@ -5,7 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import SignatureScreen, { type SignatureViewRef } from 'react-native-signature-canvas';
+import { AssinaturaPad, type AssinaturaPadRef } from '@/components/assinatura-pad';
 import { Botao, Carregando, s } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAcao, useGet } from '@/lib/hooks';
@@ -22,7 +22,9 @@ export default function ContratoTela() {
   const [aceite, setAceite] = useState(false);
   const [etapa, setEtapa] = useState<'leitura' | 'assinatura'>('leitura');
   const [selfie, setSelfie] = useState<string | null>(null);
-  const assinaturaRef = useRef<SignatureViewRef>(null);
+  const assinaturaRef = useRef<AssinaturaPadRef>(null);
+  const [exportando, setExportando] = useState(false);
+  const [alturaTela, setAlturaTela] = useState(0);
 
   const assinar = useAcao(async (assinaturaBase64: string) => {
     let coords: { lat?: number; lng?: number } = {};
@@ -47,8 +49,28 @@ export default function ContratoTela() {
   }
 
   async function baixarPdf() {
-    const r = await api<{ url: string }>(`/me/contratos/${id}/pdf`);
-    await Linking.openURL(r.url);
+    try {
+      const r = await api<{ url: string }>(`/me/contratos/${id}/pdf`);
+      await Linking.openURL(r.url);
+    } catch {
+      Alert.alert('PDF indisponível', 'Não deu para abrir o PDF agora. Tente de novo em instantes.');
+    }
+  }
+
+  async function confirmarAssinatura() {
+    const pad = assinaturaRef.current;
+    if (!pad || pad.vazia()) {
+      Alert.alert('Assinatura vazia', 'Desenhe sua assinatura no quadro.');
+      return;
+    }
+    setExportando(true);
+    try {
+      assinar.mutate(await pad.exportar());
+    } catch {
+      Alert.alert('Ops', 'Não deu para ler a assinatura. Limpe e desenhe de novo.');
+    } finally {
+      setExportando(false);
+    }
   }
 
   if (!c) return <Carregando />;
@@ -79,18 +101,10 @@ export default function ContratoTela() {
     return (
       <SafeAreaView style={[s.tela, { padding: 16 }]} edges={['bottom']}>
         <Text style={s.rotulo}>Assine no quadro abaixo</Text>
-        <View style={{ height: 260, borderWidth: 1, borderColor: cores.borda, borderRadius: 12, overflow: 'hidden' }}>
-          <SignatureScreen
-            ref={assinaturaRef}
-            onOK={(sig) => assinar.mutate(sig)}
-            onEmpty={() => Alert.alert('Assinatura vazia', 'Desenhe sua assinatura.')}
-            webStyle=".m-signature-pad--footer {display: none;} .m-signature-pad {box-shadow: none; border: none;}"
-            penColor={cores.navy}
-          />
-        </View>
-        <Botao titulo="Limpar" variante="contorno" onPress={() => assinaturaRef.current?.clearSignature()} />
+        <AssinaturaPad ref={assinaturaRef} />
+        <Botao titulo="Limpar" variante="contorno" onPress={() => assinaturaRef.current?.limpar()} />
         <Botao titulo={selfie ? 'Selfie capturada ✓' : 'Adicionar selfie (opcional)'} variante="contorno" onPress={() => void tirarSelfie()} />
-        <Botao titulo="Confirmar assinatura" carregando={assinar.isPending} onPress={() => assinaturaRef.current?.readSignature()} />
+        <Botao titulo="Confirmar assinatura" carregando={assinar.isPending || exportando} onPress={() => void confirmarAssinatura()} />
         <Text style={[s.sub, { fontSize: 12, textAlign: 'center' }]}>Registramos data/hora, IP, dispositivo e localização como evidências, junto com o hash SHA-256 do documento.</Text>
       </SafeAreaView>
     );
@@ -104,8 +118,14 @@ export default function ContratoTela() {
           if (e.layoutMeasurement.height + e.contentOffset.y >= e.contentSize.height - 40) setLeu(true);
         }}
         scrollEventThrottle={200}
+        onLayout={(e) => setAlturaTela(e.nativeEvent.layout.height)}
+        onContentSizeChange={(_, h) => {
+          if (alturaTela > 0 && h <= alturaTela + 40) setLeu(true);
+        }}
       >
-        <Text style={{ color: cores.navy, fontSize: 14, lineHeight: 22 }}>{c.conteudoRenderizado}</Text>
+        {(c.conteudoRenderizado ?? '').split(/\n{2,}/).map((par, i) => (
+          <Text key={i} style={{ color: cores.navy, fontSize: 14, lineHeight: 22, marginBottom: 12 }}>{par}</Text>
+        ))}
       </ScrollView>
       <View style={{ padding: 16, borderTopWidth: 1, borderColor: cores.borda, backgroundColor: cores.branco }}>
         {!leu && <Text style={[s.sub, { textAlign: 'center' }]}>Role até o fim para continuar ↓</Text>}
