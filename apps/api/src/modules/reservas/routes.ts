@@ -83,9 +83,24 @@ async function cancelarReserva(ctx: RequestContext, id: string, motivo: string, 
     if (r.status !== 'AGUARDANDO_PAGAMENTO' && r.status !== 'CONFIRMADA') throw new BusinessRuleError(`Reserva está ${r.status}`, 'RESERVA_NAO_CANCELAVEL');
     await tx.reserva.update({ where: { id, tenantId: ctx.tenantId }, data: { status: 'CANCELADA' } });
     await tx.moto.updateMany({ where: { id: r.motoId, tenantId: ctx.tenantId, status: 'RESERVADA' }, data: { status: 'DISPONIVEL' } });
-    await tx.pagamento.updateMany({ where: { reservaId: id, tenantId: ctx.tenantId, status: { in: ['PENDENTE', 'ATRASADO'] } }, data: { status: 'CANCELADO' } });
+    // Cobrança da reserva que não foi paga some do financeiro: sem dinheiro recebido, não há o que registrar.
+    // Exceção: cobrança já emitida no gateway (PIX/boleto real) fica como CANCELADO para rastrear um pagamento tardio.
+    const abertos = r.pagamentos.filter((p) => p.status === 'PENDENTE' || p.status === 'ATRASADO' || p.status === 'CANCELADO');
+    const removidos = abertos.filter((p) => !p.gatewayChargeId);
+    const mantidos = abertos.filter((p) => p.gatewayChargeId && p.status !== 'CANCELADO');
+    if (removidos.length) await tx.pagamento.deleteMany({ where: { id: { in: removidos.map((p) => p.id) }, tenantId: ctx.tenantId } });
+    if (mantidos.length) await tx.pagamento.updateMany({ where: { id: { in: mantidos.map((p) => p.id) }, tenantId: ctx.tenantId }, data: { status: 'CANCELADO' } });
     const pago = r.pagamentos.find((p) => p.status === 'PAGO');
-    await registrarAuditoria(tx, ctx.audit, { acao: 'RESERVA_CANCELADA', entidade: 'Reserva', entidadeId: id, depois: { motivo, pagamentoAEstornar: pago?.id ?? null } });
+    await registrarAuditoria(tx, ctx.audit, {
+      acao: 'RESERVA_CANCELADA', entidade: 'Reserva', entidadeId: id,
+      antes: { status: r.status },
+      depois: {
+        motivo,
+        pagamentoAEstornar: pago?.id ?? null,
+        cobrancasRemovidas: removidos.map((p) => ({ id: p.id, valorCentavos: p.valorCentavos, status: p.status })),
+        cobrancasCanceladasNoGateway: mantidos.map((p) => p.id),
+      },
+    });
     return { ok: true, pagamentoAEstornar: pago?.id ?? null };
   });
 }

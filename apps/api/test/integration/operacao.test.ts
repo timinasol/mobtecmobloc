@@ -59,6 +59,32 @@ describe('reservas', () => {
     expect(atual.reserva.moto).not.toHaveProperty('imeiRastreador');
   });
 
+  it('cancelar reserva não paga tira a cobrança do financeiro e audita o motivo', async () => {
+    const moto = await criarMoto(ctx, base.tenant.id);
+    const r = await api('POST', '/reservas', base.adminToken, { clienteId: base.cliente.id, motoId: moto.id, planoId: base.plano.id });
+    expect(r.statusCode).toBe(201);
+    const pagamentoId = r.json().pagamento.id as string;
+    expect((await api('GET', '/pagamentos', base.adminToken)).json().data.map((p: { id: string }) => p.id)).toContain(pagamentoId);
+
+    expect((await api('POST', `/reservas/${r.json().id}/cancelar`, base.adminToken, { motivo: 'Cliente desistiu' })).statusCode).toBe(200);
+    expect((await ctx.prisma.reserva.findUniqueOrThrow({ where: { id: r.json().id } })).status).toBe('CANCELADA');
+    expect((await ctx.prisma.moto.findUniqueOrThrow({ where: { id: moto.id } })).status).toBe('DISPONIVEL');
+    expect(await ctx.prisma.pagamento.count({ where: { id: pagamentoId } })).toBe(0);
+    expect((await api('GET', '/pagamentos', base.adminToken)).json().data.map((p: { id: string }) => p.id)).not.toContain(pagamentoId);
+    expect((await api('GET', '/me/pagamentos', base.clienteToken)).json()).toHaveLength(0);
+    const audit = await ctx.prisma.auditLog.findFirstOrThrow({ where: { acao: 'RESERVA_CANCELADA', entidadeId: r.json().id } });
+    expect(audit.depois).toMatchObject({ motivo: 'Cliente desistiu', cobrancasRemovidas: [{ id: pagamentoId }] });
+  });
+
+  it('cancelar reserva paga mantém o pagamento para estorno', async () => {
+    const moto = await criarMoto(ctx, base.tenant.id);
+    const r = await api('POST', '/me/reservas', base.clienteToken, { motoId: moto.id, planoId: base.plano.id });
+    await api('POST', `/pagamentos/${r.json().pagamento.id}/cobrar`, base.clienteToken, { metodo: 'CARTAO', cardToken: 'tok_ok' });
+    const c = await api('POST', `/reservas/${r.json().id}/cancelar`, base.adminToken, { motivo: 'Moto com defeito' });
+    expect(c.json()).toMatchObject({ ok: true, pagamentoAEstornar: r.json().pagamento.id });
+    expect((await ctx.prisma.pagamento.findUniqueOrThrow({ where: { id: r.json().pagamento.id } })).status).toBe('PAGO');
+  });
+
   it('estoque do app não expõe IMEI nem chassi', async () => {
     await criarMoto(ctx, base.tenant.id);
     const estoque = (await api('GET', '/me/motos-disponiveis', base.clienteToken)).json();
