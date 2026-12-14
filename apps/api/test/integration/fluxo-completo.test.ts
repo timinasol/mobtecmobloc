@@ -78,6 +78,8 @@ describe('jornada completa do locatário', () => {
     const doc = await ctx.prisma.documento.findFirstOrThrow({ where: { userId: clienteId, tipo: 'SELFIE', deletedAt: null } });
     expect(doc.provaVida).toMatchObject({ versao: 'mlkit-1', desafios: ['PISCAR', 'SORRIR'] });
     expect(ctx.storage.arquivos.get(doc.storageKey)!.body.equals(PNG_BUF)).toBe(false); // criptografado em repouso
+    // Com a aprovação automática desligada, o cadastro vai para a análise da equipe.
+    expect((await api('PATCH', '/admin/configuracoes', base.adminToken, { kycAutomaticoApp: false })).statusCode).toBe(200);
     expect((await api('POST', '/me/kyc/enviar', tokenCliente)).json()).toEqual({ statusKyc: 'EM_ANALISE' });
 
     // Atendente baixa o documento descriptografado (acesso auditado)
@@ -167,5 +169,45 @@ describe('jornada completa do locatário', () => {
     expect(comparacao.kmRodados).toBe(240);
     // Notificações push foram disparadas ao longo da jornada.
     expect(ctx.enviados.filter((e) => e.canal === 'PUSH').length).toBeGreaterThan(0);
+  });
+});
+
+describe('KYC automático pelo app', () => {
+  const provaVida = { versao: 'mlkit-1', desafios: ['PISCAR', 'SORRIR'], quadrosAnalisados: 14, duracaoMs: 7200, concluidaEm: new Date().toISOString() };
+  async function cadastrarComSelfie(cpf: string, email: string) {
+    const cad = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/cadastro',
+      payload: {
+        tenantSlug: base.tenant.slug, nome: 'Ana Lima', email, cpf, telefone: '34991113333', senha: 'senha-forte-1', dataNascimento: '1990-01-01',
+        endereco: { cep: '38400-100', logradouro: 'Rua A', numero: '1', bairro: 'Centro', cidade: 'Uberlândia', uf: 'mg' }, aceiteTermos: true,
+      },
+    });
+    expect(cad.statusCode).toBe(201);
+    const token = cad.json().token as string;
+    const mp = multipart(PNG_BUF);
+    const up = await ctx.app.inject({ method: 'POST', url: `/api/v1/me/documentos?tipo=SELFIE&provaVida=${encodeURIComponent(JSON.stringify(provaVida))}`, headers: { ...auth(token), ...mp.headers }, payload: mp.payload });
+    expect(up.statusCode).toBe(201);
+    return { token, id: cad.json().user.id as string };
+  }
+
+  it('cadastro com todas as verificações entra aprovado e fica auditado', async () => {
+    const c = await cadastrarComSelfie('529.982.247-25', 'ana@teste.com');
+    expect((await api('POST', '/me/kyc/enviar', c.token)).json()).toEqual({ statusKyc: 'APROVADO' });
+    expect((await ctx.prisma.clienteProfile.findFirstOrThrow({ where: { userId: c.id } })).statusKyc).toBe('APROVADO');
+    const audit = await ctx.prisma.auditLog.findFirstOrThrow({ where: { acao: 'KYC_APROVADO' } });
+    expect(audit.depois).toMatchObject({ origem: 'APP_AUTOMATICO', verificacoes: { provaVidaNoApp: true, cpfValido: true, consentimentoLgpd: true } });
+    // Já pode locar.
+    const moto = await criarMoto(ctx, base.tenant.id);
+    expect((await api('POST', '/locacoes', base.adminToken, { clienteId: c.id, motoId: moto.id, planoId: base.plano.id })).statusCode).toBe(201);
+  });
+
+  it('lista restritiva ou reprovação anterior vão para análise da equipe', async () => {
+    const c = await cadastrarComSelfie('111.444.777-35', 'bia@teste.com');
+    await ctx.prisma.clienteProfile.updateMany({ where: { userId: c.id }, data: { listaRestritiva: true } });
+    expect((await api('POST', '/me/kyc/enviar', c.token)).json()).toEqual({ statusKyc: 'EM_ANALISE' });
+
+    await ctx.prisma.clienteProfile.updateMany({ where: { userId: c.id }, data: { listaRestritiva: false, statusKyc: 'REPROVADO' } });
+    expect((await api('POST', '/me/kyc/enviar', c.token)).json()).toEqual({ statusKyc: 'EM_ANALISE' });
   });
 });

@@ -10,6 +10,8 @@ export const tenantConfiguracoesSchema = z.object({
   reservaHoras: z.number().int().min(1).default(24),
   bateriaMinima: z.number().int().min(0).max(100).default(20),
   rastreadorOnlineHoras: z.number().int().min(1).default(24),
+  /** Cadastro feito pelo app que passou por todas as verificações (CPF, consentimento, selfie com prova de vida) entra aprovado. */
+  kycAutomaticoApp: z.boolean().default(true),
 });
 export type TenantConfiguracoes = z.infer<typeof tenantConfiguracoesSchema>;
 

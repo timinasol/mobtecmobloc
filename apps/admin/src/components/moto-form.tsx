@@ -1,7 +1,7 @@
 'use client';
 import { useRef, useState, type FocusEvent, type FormEvent } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { isCpfOuCnpjValido, isVinValido, mascaraCpfOuCnpj, mascaraVin, type MotoResponse } from '@mobloc/shared';
+import { CORES_MOTO, hexDaCor, isCpfOuCnpjValido, isVinValido, mascaraCpfOuCnpj, mascaraVin, type MotoResponse } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select } from '@/components/ui/primitives';
 import { patch, post, useAcao } from '@/hooks/use-api';
@@ -167,7 +167,13 @@ export function MotoForm({ moto, onFechar, sugestao }: { moto?: MotoResponse; on
           <Field label="Nº do motor" erro={erros.numeroMotor}><Input {...props('numeroMotor')} autoComplete="off" className={cn('font-mono uppercase', erros.numeroMotor && 'border-danger')} /></Field>
           <Field label="Marca"><Input {...props('marca')} /></Field>
           <Field label="Modelo"><Input {...props('modelo')} /></Field>
-          <Field label="Cor"><Input {...props('cor')} /></Field>
+          <Field label="Cor" dica="Escolha uma sugestão para o app mostrar a moto nesta cor.">
+            <div className="relative">
+              <span aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 rounded-full border border-border" style={{ backgroundColor: hexDaCor(f.cor) }} />
+              <Input {...props('cor')} list="cores-moto" autoComplete="off" className="pl-9" />
+              <datalist id="cores-moto">{CORES_MOTO.map((c) => <option key={c.nome} value={c.nome} />)}</datalist>
+            </div>
+          </Field>
           <Field label="Ano" erro={erros.ano}><Input {...props('ano')} type="number" inputMode="numeric" /></Field>
           <Field label="Bateria">
             <Select {...props('modeloBateria')}><option value="LITIO_72V">Lítio 72 V</option><option value="LITIO_60V">Lítio 60 V</option></Select>

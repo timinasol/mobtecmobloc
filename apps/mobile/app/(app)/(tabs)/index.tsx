@@ -2,10 +2,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { LocalRetirada, type PontoRetirada } from '@/components/local-retirada';
+import { MotoIcone } from '@/components/moto-icone';
+import { TempoLocacao } from '@/components/tempo-locacao';
 import { Barra, Botao, Card, Carregando, Selo, s } from '@/components/ui';
 import { useGet } from '@/lib/hooks';
 import { status } from '@/lib/status';
-import { brl, cores, corVidaUtil, data } from '@/lib/theme';
+import { brl, cores, data, dataHora } from '@/lib/theme';
 
 interface Atual {
   locacao: null | {
@@ -15,9 +18,17 @@ interface Atual {
     dataFimEfetiva?: string;
     dataFim: string;
     plano: { nome: string };
-    moto: { modelo: string; marca: string; cor: string; bateriaAtual: number | null; bloqueada: boolean; autonomiaKm: number | null };
+    moto: { modelo: string; marca: string; cor: string; bateriaAtual: number | null; bloqueada: boolean; autonomiaKm: number | null; pontoRetirada: PontoRetirada | null };
     pagamentos: Array<{ id: string; valorCentavos: number; vencimento: string; status: string }>;
     contratos: Array<{ id: string; tipo: string; status: string }>;
+  };
+  reserva?: null | {
+    id: string;
+    status: 'AGUARDANDO_PAGAMENTO' | 'CONFIRMADA';
+    expiraEm: string;
+    plano: { nome: string; valorCentavos: number; caucaoCentavos: number } | null;
+    moto: { modelo: string; marca: string; cor: string; bateriaAtual: number | null; autonomiaKm: number | null; pontoRetirada: PontoRetirada | null };
+    pagamentos: Array<{ id: string; status: string; valorCentavos: number }>;
   };
   progresso?: { totalDias: number; diasRestantes: number; percentualDecorrido: number; vencendo: boolean; vencida: boolean };
   situacao?: string;
@@ -48,7 +59,9 @@ export default function MinhaMoto() {
           </Card>
         )}
 
-        {atual.isLoading ? <Carregando /> : !l ? (
+        {atual.isLoading ? <Carregando /> : !l && atual.data?.reserva ? (
+          <Reserva r={atual.data.reserva} />
+        ) : !l ? (
           <Card>
             <Text style={s.valor}>Você ainda não tem uma moto</Text>
             <Text style={s.sub}>Escolha um modelo e saia rodando hoje mesmo.</Text>
@@ -57,11 +70,15 @@ export default function MinhaMoto() {
         ) : (
           <>
             <Card>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                <MotoIcone cor={l.moto.cor} />
+                <View style={{ flex: 1 }}>
+                  <Text style={s.rotulo}>Minha moto</Text>
                   <Text style={[s.titulo, { fontSize: 20 }]}>{l.moto.marca} {l.moto.modelo}</Text>
                   <Text style={s.sub}>{l.moto.cor} · chassi {atual.data?.chassiMascarado}</Text>
                 </View>
+              </View>
+              <View style={{ marginTop: 10 }}>
                 <Selo texto={status(atual.data?.situacao ?? l.status)[0]} cor={status(atual.data?.situacao ?? l.status)[1]} />
               </View>
               <View style={{ marginTop: 18 }}>
@@ -76,18 +93,13 @@ export default function MinhaMoto() {
 
             {p && (
               <Card>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <Text style={s.rotulo}>Plano {l.plano.nome}</Text>
-                  <Text style={s.valor}>{p.vencida ? 'Vencida' : `${p.diasRestantes} dia(s) restantes`}</Text>
-                </View>
-                <Barra pct={p.percentualDecorrido} cor={corVidaUtil(p.percentualDecorrido)} />
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
-                  <Text style={s.sub}>{data(l.dataInicio)}</Text>
-                  <Text style={s.sub}>{data(l.dataFimEfetiva ?? l.dataFim)}</Text>
-                </View>
+                <Text style={[s.rotulo, { marginBottom: 8 }]}>Plano {l.plano.nome}</Text>
+                <TempoLocacao inicio={l.dataInicio} fim={l.dataFimEfetiva ?? l.dataFim} corMoto={l.moto.cor} />
                 {(l.status === 'ATIVA' || l.status === 'VENCIDA') && <Botao titulo="Renovar" variante="secundario" onPress={() => router.push({ pathname: '/(app)/renovar', params: { id: l.id } })} />}
               </Card>
             )}
+
+            <LocalRetirada ponto={l.moto.pontoRetirada} titulo={l.status === 'PENDENTE_ASSINATURA' || l.status === 'PENDENTE_VISTORIA' ? 'Local de retirada' : 'Local de devolução'} />
 
             {l.moto.bloqueada && (
               <Card style={{ borderColor: cores.vermelho, borderWidth: 2 }}>
@@ -117,5 +129,38 @@ export default function MinhaMoto() {
         )}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function Reserva({ r }: { r: NonNullable<Atual['reserva']> }) {
+  const aberto = r.pagamentos.find((pg) => pg.status === 'PENDENTE' || pg.status === 'ATRASADO');
+  return (
+    <>
+      <Card>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          <MotoIcone cor={r.moto.cor} />
+          <View style={{ flex: 1 }}>
+            <Text style={s.rotulo}>Moto reservada</Text>
+            <Text style={[s.titulo, { fontSize: 20 }]}>{r.moto.marca} {r.moto.modelo}</Text>
+            <Text style={s.sub}>{r.moto.cor}{r.plano ? ` · plano ${r.plano.nome}` : ''}</Text>
+          </View>
+        </View>
+        <View style={{ marginTop: 10 }}>
+          <Selo texto={status(r.status)[0]} cor={status(r.status)[1]} />
+        </View>
+        <View style={{ marginTop: 14 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={s.rotulo}>⚡ Bateria</Text>
+            <Text style={s.valor}>{r.moto.bateriaAtual ?? '—'}%</Text>
+          </View>
+          <Barra pct={r.moto.bateriaAtual ?? 0} cor={cores.amarelo} />
+        </View>
+        <Text style={[s.sub, { marginTop: 12 }]}>
+          {r.status === 'AGUARDANDO_PAGAMENTO' ? `Pague até ${dataHora(r.expiraEm)} para garantir a moto.` : `Retire até ${dataHora(r.expiraEm)}. Na retirada você assina o contrato e faz a vistoria.`}
+        </Text>
+        {aberto && <Botao titulo={`Pagar ${brl(aberto.valorCentavos)}`} onPress={() => router.push(`/(app)/pagamento/${aberto.id}`)} />}
+      </Card>
+      <LocalRetirada ponto={r.moto.pontoRetirada} />
+    </>
   );
 }

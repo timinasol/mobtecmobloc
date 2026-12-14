@@ -47,6 +47,18 @@ describe('reservas', () => {
     expect((await ctx.prisma.reserva.findUniqueOrThrow({ where: { id: r.json().id } })).status).toBe('CONVERTIDA');
   });
 
+  it('minha moto mostra a reserva em andamento com o local de retirada', async () => {
+    const moto = await criarMoto(ctx, base.tenant.id);
+    const ponto = await ctx.prisma.pontoRetirada.create({ data: { tenantId: base.tenant.id, nome: 'Loja Centro', endereco: 'Av. Afonso Pena, 100', lat: -18.918, lng: -48.277, horario: '8h às 18h' } });
+    await ctx.prisma.moto.update({ where: { id: moto.id }, data: { pontoRetiradaId: ponto.id } });
+    expect((await api('GET', '/me/locacao-atual', base.clienteToken)).json()).toEqual({ locacao: null, reserva: null });
+    const r = await api('POST', '/me/reservas', base.clienteToken, { motoId: moto.id, planoId: base.plano.id });
+    const atual = (await api('GET', '/me/locacao-atual', base.clienteToken)).json();
+    expect(atual.reserva).toMatchObject({ id: r.json().id, status: 'AGUARDANDO_PAGAMENTO', plano: { nome: base.plano.nome }, moto: { cor: moto.cor, pontoRetirada: { nome: 'Loja Centro', horario: '8h às 18h' } } });
+    expect(atual.reserva.pagamentos).toHaveLength(1);
+    expect(atual.reserva.moto).not.toHaveProperty('imeiRastreador');
+  });
+
   it('estoque do app não expõe IMEI nem chassi', async () => {
     await criarMoto(ctx, base.tenant.id);
     const estoque = (await api('GET', '/me/motos-disponiveis', base.clienteToken)).json();

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   calcularDataFim,
+  duracaoCurta,
   calcularInicioRenovacao,
   calcularProgressoLocacao,
   rastreadorOnline,
@@ -44,5 +45,16 @@ describe('cálculo de vencimento', () => {
     expect(rastreadorOnline(new Date('2026-03-10T10:00:00Z'), 24, agora)).toBe(true);
     expect(rastreadorOnline(new Date('2026-03-08T10:00:00Z'), 24, agora)).toBe(false);
     expect(rastreadorOnline(null, 24, agora)).toBe(false);
+  });
+});
+
+describe('duracaoCurta', () => {
+  it('formata dias, horas e minutos', () => {
+    expect(duracaoCurta(2 * 86_400_000 + 5 * 3_600_000 + 60_000)).toBe('2 d 5 h');
+    expect(duracaoCurta(3 * 86_400_000)).toBe('3 d');
+    expect(duracaoCurta(5 * 3_600_000 + 12 * 60_000)).toBe('5 h 12 min');
+    expect(duracaoCurta(12 * 60_000 + 30_000)).toBe('12 min');
+    expect(duracaoCurta(10_000)).toBe('menos de 1 min');
+    expect(duracaoCurta(-5)).toBe('menos de 1 min');
   });
 });

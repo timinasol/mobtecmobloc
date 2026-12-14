@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { calcularProgressoLocacao, documentoTipoSchema, perfilUpdateSchema, provaVidaSchema, Role, type ProvaVida } from '@mobloc/shared';
+import { calcularProgressoLocacao, documentoTipoSchema, isCpfValido, lerConfiguracoesTenant, perfilUpdateSchema, provaVidaSchema, Role, type ProvaVida } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { erros, security } from '@/lib/route-schemas';
 import { BusinessRuleError, NotFoundError, ValidationError } from '@/lib/errors';
@@ -76,7 +76,7 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
     },
   );
 
-  app.post('/kyc/enviar', { preHandler: cliente, schema: { tags, summary: 'Enviar cadastro para análise (exige selfie com prova de vida)', security } }, async (req) => {
+  app.post('/kyc/enviar', { preHandler: cliente, schema: { tags, summary: 'Enviar cadastro (exige selfie com prova de vida). Com todas as verificações ok e kycAutomaticoApp ligado, aprova na hora; senão vai para análise', security } }, async (req) => {
     const ctx = requestContext(req);
     const selfie = await ctx.db.documento.findFirst({ where: { userId: ctx.userId, tenantId: ctx.tenantId, tipo: 'SELFIE', deletedAt: null }, select: { provaVida: true } });
     if (!selfie) throw new BusinessRuleError('Tire a selfie de verificação no app', 'DOCUMENTOS_PENDENTES', { faltando: ['SELFIE'] });
@@ -84,8 +84,40 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
     const perfil = await ctx.db.clienteProfile.findFirst({ where: { userId: ctx.userId, tenantId: ctx.tenantId } });
     if (!perfil) throw new NotFoundError('Perfil');
     if (perfil.statusKyc === 'APROVADO') return { statusKyc: 'APROVADO' };
+
+    // Aprovação automática: cadastro feito pelo app que passou por todas as verificações.
+    // Quem já foi reprovado pela equipe ou está na lista restritiva continua indo para análise manual.
+    const [tenant, usuario] = await Promise.all([
+      ctx.db.tenant.findFirst({ where: { id: ctx.tenantId }, select: { configuracoes: true } }),
+      ctx.db.user.findFirst({ where: { id: ctx.userId, tenantId: ctx.tenantId }, select: { cpf: true, email: true, telefone: true } }),
+    ]);
+    const verificacoes = {
+      provaVidaNoApp: provaVidaSchema.safeParse(selfie.provaVida).success,
+      cpfValido: !!usuario?.cpf && isCpfValido(usuario.cpf),
+      consentimentoLgpd: perfil.consentimentoLgpdEm !== null,
+      contato: !!usuario?.email && !!usuario.telefone,
+      foraDaListaRestritiva: !perfil.listaRestritiva,
+      semReprovacaoAnterior: perfil.statusKyc !== 'REPROVADO',
+    };
+    const automatico = lerConfiguracoesTenant(tenant?.configuracoes).kycAutomaticoApp && Object.values(verificacoes).every(Boolean);
+    if (automatico) {
+      await ctx.db.clienteProfile.update({ where: { id: perfil.id, tenantId: ctx.tenantId }, data: { statusKyc: 'APROVADO', motivoReprovacao: null, analisadoEm: new Date() } });
+      await registrarAuditoria(ctx.db, ctx.audit, {
+        acao: 'KYC_APROVADO', entidade: 'ClienteProfile', entidadeId: perfil.id,
+        antes: { statusKyc: perfil.statusKyc }, depois: { statusKyc: 'APROVADO', origem: 'APP_AUTOMATICO', verificacoes },
+      });
+      await app.notifier.notificarEquipe(ctx.tenantId, ['ADMIN', 'ATENDIMENTO'], {
+        tipo: 'KYC_PENDENTE',
+        titulo: 'Novo cliente aprovado pelo app',
+        corpo: `${req.user.nome} concluiu o cadastro com selfie e prova de vida e foi aprovado automaticamente.`,
+        dados: { clienteId: ctx.userId },
+        chaveDedupe: `kyc:${perfil.id}:${Date.now()}`,
+      });
+      return { statusKyc: 'APROVADO' };
+    }
+
     await ctx.db.clienteProfile.update({ where: { id: perfil.id, tenantId: ctx.tenantId }, data: { statusKyc: 'EM_ANALISE', motivoReprovacao: null } });
-    await registrarAuditoria(ctx.db, ctx.audit, { acao: 'KYC_ENVIADO', entidade: 'ClienteProfile', entidadeId: perfil.id });
+    await registrarAuditoria(ctx.db, ctx.audit, { acao: 'KYC_ENVIADO', entidade: 'ClienteProfile', entidadeId: perfil.id, depois: { verificacoes } });
     await app.notifier.notificarEquipe(ctx.tenantId, ['ADMIN', 'ATENDIMENTO'], {
       tipo: 'KYC_PENDENTE',
       titulo: 'Novo cadastro para análise',
@@ -104,7 +136,7 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
       orderBy: { dataInicio: 'desc' },
       include: {
         plano: { select: { nome: true, tipo: true, duracaoDias: true, valorCentavos: true } },
-        moto: { select: { id: true, modelo: true, marca: true, cor: true, chassi: true, bateriaAtual: true, bloqueada: true, status: true, autonomiaKm: true, fotos: true, ultimaComunicacaoEm: true } },
+        moto: { select: { id: true, modelo: true, marca: true, cor: true, chassi: true, bateriaAtual: true, bloqueada: true, status: true, autonomiaKm: true, fotos: true, ultimaComunicacaoEm: true, pontoRetirada: { select: { nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } } },
         renovacoes: { where: { status: { not: 'CANCELADA' } }, select: { id: true, dataInicio: true, dataFim: true, status: true, statusPagamento: true } },
         pagamentos: { where: { status: { in: ['PENDENTE', 'ATRASADO'] } }, orderBy: { vencimento: 'asc' } },
         contratos: { select: { id: true, tipo: true, status: true } },
@@ -115,9 +147,24 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
       const renovacao = await db.locacao.findFirst({
         where: { clienteId: userId, tenantId, deletedAt: null, status: { in: ['ATIVA', 'VENCIDA', 'PENDENTE_ASSINATURA'] } },
         orderBy: { dataInicio: 'desc' },
-        include: { plano: true, moto: true, pagamentos: { where: { status: { in: ['PENDENTE', 'ATRASADO'] } } }, contratos: { select: { id: true, tipo: true, status: true } } },
+        include: { plano: true, moto: { select: { id: true, modelo: true, marca: true, cor: true, chassi: true, bateriaAtual: true, bloqueada: true, status: true, autonomiaKm: true, fotos: true, ultimaComunicacaoEm: true, pontoRetirada: { select: { nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } } }, pagamentos: { where: { status: { in: ['PENDENTE', 'ATRASADO'] } } }, contratos: { select: { id: true, tipo: true, status: true } } },
       });
-      if (!renovacao) return { locacao: null };
+      if (!renovacao) {
+        // Sem locação: mostra a reserva em andamento (moto separada, pagamento e onde retirar).
+        const reserva = await db.reserva.findFirst({
+          where: { clienteId: userId, tenantId, status: { in: ['AGUARDANDO_PAGAMENTO', 'CONFIRMADA'] } },
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true, status: true, expiraEm: true, planoId: true,
+            moto: { select: { modelo: true, marca: true, cor: true, bateriaAtual: true, autonomiaKm: true, pontoRetirada: { select: { nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } } },
+            pagamentos: { where: { status: { in: ['PENDENTE', 'ATRASADO', 'PAGO'] } }, select: { id: true, status: true, valorCentavos: true, vencimento: true } },
+          },
+        });
+        if (!reserva) return { locacao: null, reserva: null };
+        const { planoId, ...r } = reserva;
+        const plano = await db.plano.findFirst({ where: { id: planoId, tenantId }, select: { nome: true, valorCentavos: true, caucaoCentavos: true } });
+        return { locacao: null, reserva: { ...r, plano } };
+      }
       return { locacao: renovacao, progresso: calcularProgressoLocacao(renovacao.dataInicio, renovacao.dataFim), chassiMascarado: '•••' + renovacao.moto.chassi.slice(-6) };
     }
     const fimEfetivo = loc.renovacoes.filter((r) => r.status === 'ATIVA').reduce((d, r) => (r.dataFim > d ? r.dataFim : d), loc.dataFim);

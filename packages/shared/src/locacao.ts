@@ -67,3 +67,14 @@ export function rastreadorOnline(
   if (!ultimaComunicacaoEm) return false;
   return agora.getTime() - ultimaComunicacaoEm.getTime() <= horas * 60 * 60 * 1000;
 }
+
+/** Duração legível para a contagem da locação no app: "2 d 5 h", "5 h 12 min", "12 min", "menos de 1 min". */
+export function duracaoCurta(ms: number): string {
+  const min = Math.floor(Math.max(0, ms) / 60_000);
+  const d = Math.floor(min / 1440);
+  const h = Math.floor((min % 1440) / 60);
+  const m = min % 60;
+  if (d > 0) return h > 0 ? `${d} d ${h} h` : `${d} d`;
+  if (h > 0) return m > 0 ? `${h} h ${m} min` : `${h} h`;
+  return m > 0 ? `${m} min` : 'menos de 1 min';
+}

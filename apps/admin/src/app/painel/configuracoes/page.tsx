@@ -51,7 +51,7 @@ function Parametros() {
   }, [data]);
   const salvar = useAcao(() => patch('/admin/configuracoes', {
     toleranciaHoras: Number(p.toleranciaHoras), reservaHoras: Number(p.reservaHoras), bateriaMinima: Number(p.bateriaMinima), rastreadorOnlineHoras: Number(p.rastreadorOnlineHoras),
-    slaChamadoHoras: Number(p.slaChamadoHoras), pixExpiraHoras: Number(p.pixExpiraHoras), bloqueioAutomatico: p.bloqueioAutomatico === 'true',
+    slaChamadoHoras: Number(p.slaChamadoHoras), pixExpiraHoras: Number(p.pixExpiraHoras), bloqueioAutomatico: p.bloqueioAutomatico === 'true', kycAutomaticoApp: p.kycAutomaticoApp === 'true',
     lembretesDiasAntes: (p.lembretesDiasAntes ?? '').split(',').filter(Boolean).map(Number),
   }), { sucesso: 'Parâmetros salvos (auditado)' });
   if (!data) return null;
@@ -64,13 +64,14 @@ function Parametros() {
     ['rastreadorOnlineHoras', 'Rastreador online nas últimas (h)', 'Requisito para locar'],
     ['slaChamadoHoras', 'SLA base de chamados (h)', ''],
     ['pixExpiraHoras', 'Validade do PIX (h)', ''],
+    ['kycAutomaticoApp', 'Aprovar cadastro do app automaticamente', 'CPF válido, consentimento e selfie com prova de vida. Lista restritiva e reprovados vão para análise.'],
   ];
   return (
     <div className="grid gap-6 xl:grid-cols-3">
       <Card className="xl:col-span-2">
         <CardTitle>Regras de negócio</CardTitle>
         <div className="grid gap-4 sm:grid-cols-2">
-          {campos.map(([k, rot, dica]) => <Field key={k} label={rot} dica={dica}>{k === 'bloqueioAutomatico' ? <Select value={p[k]} onChange={(e) => setP({ ...p, [k]: e.target.value })}><option value="true">Ligado</option><option value="false">Desligado</option></Select> : <Input value={p[k] ?? ''} onChange={(e) => setP({ ...p, [k]: e.target.value })} />}</Field>)}
+          {campos.map(([k, rot, dica]) => <Field key={k} label={rot} dica={dica}>{k === 'bloqueioAutomatico' || k === 'kycAutomaticoApp' ? <Select value={p[k]} onChange={(e) => setP({ ...p, [k]: e.target.value })}><option value="true">Ligado</option><option value="false">Desligado</option></Select> : <Input value={p[k] ?? ''} onChange={(e) => setP({ ...p, [k]: e.target.value })} />}</Field>)}
         </div>
         {tem('configuracoes.editar') ? <Button className="mt-4" loading={salvar.isPending} onClick={() => salvar.mutate(undefined)}>Salvar</Button> : <p className="mt-4 text-xs text-muted">Seu perfil pode ver, mas não alterar estes parâmetros.</p>}
       </Card>

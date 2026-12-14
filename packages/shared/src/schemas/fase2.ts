@@ -178,5 +178,6 @@ export const configuracoesUpdateSchema = z
     bloqueioAutomatico: z.boolean(),
     slaChamadoHoras: z.number().int().min(1).max(168),
     pixExpiraHoras: z.number().int().min(1).max(720),
+    kycAutomaticoApp: z.boolean(),
   })
   .partial();

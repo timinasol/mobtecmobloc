@@ -20,3 +20,4 @@ export * from './mascaras';
 export * from './permissoes';
 export * from './integracoes';
 export * from './prova-vida';
+export * from './cor-moto';

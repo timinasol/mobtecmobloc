@@ -17,5 +17,7 @@ export const ROTULO_STATUS: Record<string, [string, string]> = {
   EM_ATENDIMENTO: ['Em atendimento', cores.azul],
   RESOLVIDO: ['Resolvido', cores.verde],
   ASSINADO: ['Assinado', cores.verde],
+  AGUARDANDO_PAGAMENTO: ['Aguardando pagamento', cores.amarelo],
+  CONFIRMADA: ['Reserva confirmada', cores.verde],
 };
 export const status = (v: string): [string, string] => ROTULO_STATUS[v] ?? [v.replace(/_/g, ' ').toLowerCase(), cores.muted];

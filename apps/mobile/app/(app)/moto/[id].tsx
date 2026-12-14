@@ -1,7 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
-import { Botao, Card, Linha, Tela, Titulo, s } from '@/components/ui';
+import { LocalRetirada } from '@/components/local-retirada';
+import { MotoIcone } from '@/components/moto-icone';
+import { Botao, Card, Linha, Tela, s } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAcao, useGet } from '@/lib/hooks';
 import { brl, cores } from '@/lib/theme';
@@ -23,14 +25,19 @@ export default function MotoDetalhe() {
   });
   return (
     <Tela>
-      <Titulo sub={`${moto?.cor ?? ''} · ${moto?.ano ?? ''}`}>{moto ? `${moto.marca} ${moto.modelo}` : 'Moto'}</Titulo>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 16 }}>
+        <MotoIcone cor={moto?.cor} tamanho={72} />
+        <View style={{ flex: 1 }}>
+          <Text style={s.titulo}>{moto ? `${moto.marca} ${moto.modelo}` : 'Moto'}</Text>
+          <Text style={s.sub}>{moto?.cor ?? ''} · {moto?.ano ?? ''}</Text>
+        </View>
+      </View>
       <Card>
         <Linha rotulo="Autonomia" valor={moto?.autonomiaKm ? `${moto.autonomiaKm} km` : '—'} />
         <Linha rotulo="Potência" valor={moto?.potenciaW ? `${moto.potenciaW} W` : '—'} />
         <Linha rotulo="Bateria agora" valor={`${moto?.bateriaAtual ?? '—'}%`} />
-        <Linha rotulo="Retirada" valor={moto?.pontoRetirada?.nome ?? 'A combinar'} />
-        {moto?.pontoRetirada && <Text style={s.sub}>{moto.pontoRetirada.endereco}</Text>}
       </Card>
+      <LocalRetirada ponto={moto?.pontoRetirada} />
       <Text style={s.rotulo}>Escolha o plano</Text>
       {planos?.map((p) => (
         <Pressable key={p.id} onPress={() => setPlanoId(p.id)}>

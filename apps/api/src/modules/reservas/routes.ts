@@ -113,7 +113,7 @@ export const meReservaRoutes: FastifyPluginAsyncZod = async (app) => {
         ...(q.pontoRetiradaId ? { pontoRetiradaId: q.pontoRetiradaId } : {}),
       },
       // Sem IMEI/posição/chassi completo para o cliente.
-      select: { id: true, modelo: true, marca: true, cor: true, ano: true, autonomiaKm: true, potenciaW: true, bateriaAtual: true, fotos: true, valorDiariaRefCentavos: true, pontoRetirada: { select: { id: true, nome: true, endereco: true } } },
+      select: { id: true, modelo: true, marca: true, cor: true, ano: true, autonomiaKm: true, potenciaW: true, bateriaAtual: true, fotos: true, valorDiariaRefCentavos: true, pontoRetirada: { select: { id: true, nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } },
       orderBy: [{ modelo: 'asc' }, { bateriaAtual: 'desc' }],
     });
     return Promise.all(
