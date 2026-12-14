@@ -5,8 +5,9 @@ import { Plus } from 'lucide-react';
 import type { LocacaoResponse } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { Field, Input, PageHeader, Select, Textarea } from '@/components/ui/primitives';
+import { Field, PageHeader, Select, Textarea } from '@/components/ui/primitives';
 import { Paginacao, Tabela } from '@/components/ui/table';
+import { SeletorCliente } from '@/components/seletor-cliente';
 import { Status } from '@/components/status';
 import { post, useAcao, useGet } from '@/hooks/use-api';
 import type { Paginado } from '@/lib/api';
@@ -49,9 +50,7 @@ export default function LocacoesPage() {
 
 function NovaLocacao({ aberto, onFechar }: { aberto: boolean; onFechar: () => void }) {
   const router = useRouter();
-  const [buscaCliente, setBuscaCliente] = useState('');
   const [f, setF] = useState({ clienteId: '', motoId: '', planoId: '', metodoPagamento: 'PIX', observacoes: '' });
-  const clientes = useGet<Paginado<{ id: string; nome: string; cpf: string | null; clienteProfile: { statusKyc: string } | null }>>(aberto ? '/clientes' : null, { busca: buscaCliente, statusKyc: 'APROVADO', pageSize: 20 });
   const motos = useGet<Paginado<{ id: string; chassi: string; modelo: string; cor: string }>>(aberto ? '/motos' : null, { status: 'DISPONIVEL', pageSize: 100 });
   const planos = useGet<Array<{ id: string; nome: string; valorCentavos: number; caucaoCentavos: number; duracaoDias: number }>>(aberto ? '/planos' : null);
   const criar = useAcao(() => post<{ id: string }>('/locacoes', { ...f, observacoes: f.observacoes || undefined }), {
@@ -62,13 +61,7 @@ function NovaLocacao({ aberto, onFechar }: { aberto: boolean; onFechar: () => vo
   return (
     <Dialog aberto={aberto} onFechar={onFechar} titulo="Abrir locação" largura="max-w-2xl">
       <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); criar.mutate(undefined); }}>
-        <Field label="Cliente (somente KYC aprovado)">
-          <Input placeholder="Buscar por nome ou CPF" value={buscaCliente} onChange={(e) => setBuscaCliente(e.target.value)} />
-          <Select value={f.clienteId} onChange={(e) => setF({ ...f, clienteId: e.target.value })} required>
-            <option value="">Selecione</option>
-            {clientes.data?.data.map((c) => <option key={c.id} value={c.id}>{c.nome} · {c.cpf}</option>)}
-          </Select>
-        </Field>
+        <SeletorCliente ativo={aberto} valor={f.clienteId} onChange={(clienteId) => setF({ ...f, clienteId })} />
         <Field label="Moto disponível (com rastreador online)">
           <Select value={f.motoId} onChange={(e) => setF({ ...f, motoId: e.target.value })} required>
             <option value="">Selecione</option>
@@ -90,7 +83,7 @@ function NovaLocacao({ aberto, onFechar }: { aberto: boolean; onFechar: () => vo
         </div>
         {plano && <p className="rounded-lg bg-bg p-3 text-sm">1º pagamento: <strong>{brl(plano.valorCentavos + plano.caucaoCentavos)}</strong> ({brl(plano.valorCentavos)} + caução {brl(plano.caucaoCentavos)}) · {plano.duracaoDias} dia(s)</p>}
         <Field label="Observações"><Textarea value={f.observacoes} onChange={(e) => setF({ ...f, observacoes: e.target.value })} /></Field>
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onFechar}>Cancelar</Button><Button loading={criar.isPending}>Abrir locação</Button></div>
+        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onFechar}>Cancelar</Button><Button loading={criar.isPending} disabled={!f.clienteId}>Abrir locação</Button></div>
       </form>
     </Dialog>
   );
