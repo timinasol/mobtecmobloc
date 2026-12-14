@@ -91,7 +91,18 @@ export default function MinhaMoto() {
               </View>
             </Card>
 
-            {p && (
+            {l.status === 'AGUARDANDO_CHECKIN' && (
+              <Card style={{ borderColor: cores.azul, borderWidth: 2 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <Ionicons name="qr-code-outline" size={28} color={cores.azul} />
+                  <Text style={[s.valor, { fontSize: 17, flexShrink: 1 }]}>Sua moto está pronta para liberar</Text>
+                </View>
+                <Text style={[s.sub, { marginTop: 6 }]}>Ao lado da moto, faça o check-in lendo o QR Code dela. O tempo da locação começa a contar a partir da liberação.</Text>
+                <Botao titulo="Fazer check-in" onPress={() => router.push('/(app)/checkin')} style={{ marginTop: 12 }} />
+              </Card>
+            )}
+
+            {p && l.status !== 'AGUARDANDO_CHECKIN' && (
               <Card>
                 <Text style={[s.rotulo, { marginBottom: 8 }]}>Plano {l.plano.nome}</Text>
                 <TempoLocacao inicio={l.dataInicio} fim={l.dataFimEfetiva ?? l.dataFim} corMoto={l.moto.cor} />
@@ -101,7 +112,7 @@ export default function MinhaMoto() {
 
             <LocalRetirada ponto={l.moto.pontoRetirada} titulo={l.status === 'PENDENTE_ASSINATURA' || l.status === 'PENDENTE_VISTORIA' ? 'Local de retirada' : 'Local de devolução'} />
 
-            {l.moto.bloqueada && (
+            {l.moto.bloqueada && l.status !== 'AGUARDANDO_CHECKIN' && (
               <Card style={{ borderColor: cores.vermelho, borderWidth: 2 }}>
                 <Text style={[s.valor, { color: cores.vermelho }]}>🔒 Moto bloqueada</Text>
                 <Text style={s.sub}>Regularize o pagamento: o desbloqueio é automático após a confirmação.</Text>

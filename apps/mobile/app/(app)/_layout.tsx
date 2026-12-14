@@ -18,6 +18,8 @@ export default function AppLayout() {
       <Stack.Screen name="pagamento/[id]" options={{ title: 'Pagamento' }} />
       <Stack.Screen name="renovar" options={{ title: 'Renovar locação' }} />
       <Stack.Screen name="contrato/[id]" options={{ title: 'Contrato' }} />
+      <Stack.Screen name="checkin/index" options={{ title: 'Check-in' }} />
+      <Stack.Screen name="checkin/[token]" options={{ title: 'Check-in' }} />
       <Stack.Screen name="chamado-novo" options={{ title: 'Abrir chamado' }} />
       <Stack.Screen name="chat" options={{ title: 'Central Mobloc' }} />
       <Stack.Screen name="vistorias" options={{ title: 'Vistorias' }} />
