@@ -5,7 +5,7 @@ import { CobrarDialog } from '@/components/cobrar';
 import { SeletorCliente } from '@/components/seletor-cliente';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { Field, PageHeader, Select } from '@/components/ui/primitives';
+import { Field, PageHeader, Select, Textarea } from '@/components/ui/primitives';
 import { Tabela } from '@/components/ui/table';
 import { Status } from '@/components/status';
 import { post, useAcao, useGet } from '@/hooks/use-api';
@@ -20,9 +20,9 @@ export default function ReservasPage() {
   const [status, setStatus] = useState('');
   const [nova, setNova] = useState(false);
   const [cobrar, setCobrar] = useState<string | null>(null);
+  const [cancelando, setCancelando] = useState<Reserva | null>(null);
   const { data, isLoading } = useGet<Reserva[]>('/reservas', { status });
   const converter = useAcao((id: string) => post(`/reservas/${id}/converter`), { sucesso: 'Reserva convertida em locação' });
-  const cancelar = useAcao((id: string) => post(`/reservas/${id}/cancelar`, { motivo: 'Cancelada pela equipe' }), { sucesso: 'Reserva cancelada' });
   const operar = tem('reservas.operar');
   const podeCobrar = tem('pagamentos.cobrar');
   return (
@@ -46,12 +46,13 @@ export default function ReservasPage() {
           <div className="flex gap-2">
             {podeCobrar && r.status === 'AGUARDANDO_PAGAMENTO' && r.pagamentos[0] && <Button size="sm" variant="outline" onClick={() => setCobrar(r.pagamentos[0]!.id)}>Gerar cobrança</Button>}
             {operar && r.status === 'CONFIRMADA' && <Button size="sm" onClick={() => converter.mutate(r.id)}>Converter</Button>}
-            {operar && ['AGUARDANDO_PAGAMENTO', 'CONFIRMADA'].includes(r.status) && <Button size="sm" variant="ghost" onClick={() => cancelar.mutate(r.id)}>Cancelar</Button>}
+            {operar && ['AGUARDANDO_PAGAMENTO', 'CONFIRMADA'].includes(r.status) && <Button size="sm" variant="ghost" onClick={() => setCancelando(r)}>Cancelar</Button>}
           </div>
         ) },
       ]} />
       <NovaReserva aberto={nova} onFechar={() => setNova(false)} podeCobrar={podeCobrar} onCriada={(pagamentoId) => { setNova(false); if (podeCobrar) setCobrar(pagamentoId); }} />
       <CobrarDialog pagamentoId={cobrar} onFechar={() => setCobrar(null)} />
+      <CancelarReserva reserva={cancelando} onFechar={() => setCancelando(null)} />
     </>
   );
 }
@@ -86,6 +87,34 @@ function NovaReserva({ aberto, onFechar, onCriada, podeCobrar }: { aberto: boole
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" className="min-h-11" onClick={fechar}>Cancelar</Button>
           <Button className="min-h-11" loading={criar.isPending} disabled={!f.clienteId || !f.motoId || !f.planoId}>Reservar moto</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function CancelarReserva({ reserva, onFechar }: { reserva: Reserva | null; onFechar: () => void }) {
+  const [motivo, setMotivo] = useState('');
+  const [tocado, setTocado] = useState(false);
+  const fechar = () => { setMotivo(''); setTocado(false); onFechar(); };
+  const acao = useAcao(() => post(`/reservas/${reserva!.id}/cancelar`, { motivo: motivo.trim() }), { sucesso: 'Reserva cancelada e moto liberada', onSucesso: fechar });
+  const pago = reserva?.pagamentos.find((p) => p.status === 'PAGO');
+  const curto = motivo.trim().length < 3;
+  return (
+    <Dialog aberto={!!reserva} onFechar={fechar} titulo={reserva ? `Cancelar reserva de ${reserva.cliente.nome}?` : 'Cancelar reserva'}>
+      <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); setTocado(true); if (!curto) acao.mutate(undefined); }}>
+        <p className="text-sm">A moto {reserva?.moto.modelo} · {reserva?.moto.cor} volta a ficar disponível.</p>
+        <Field label="Motivo" obrigatorio dica="Fica registrado na auditoria." erro={tocado && curto ? 'Escreva o motivo com pelo menos 3 letras.' : undefined}>
+          <Textarea value={motivo} onChange={(e) => { setMotivo(e.target.value); setTocado(false); }} onBlur={() => setTocado(true)} rows={3} />
+        </Field>
+        <p className="rounded-lg bg-bg p-3 text-sm">
+          {pago
+            ? <>O pagamento de <strong>{brl(pago.valorCentavos)}</strong> já foi recebido e continua no Financeiro para estorno ou crédito.</>
+            : 'A cobrança desta reserva não foi paga e sai do Financeiro.'}
+        </p>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button type="button" variant="outline" className="min-h-11" onClick={fechar}>Voltar</Button>
+          <Button variant="danger" className="min-h-11" loading={acao.isPending}>Cancelar reserva</Button>
         </div>
       </form>
     </Dialog>
