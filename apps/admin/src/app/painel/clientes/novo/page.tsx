@@ -78,6 +78,37 @@ export default function NovoClientePage() {
   const [consentimento, setConsentimento] = useState(false);
   const [enviarAcesso, setEnviarAcesso] = useState(true);
   const form = useRef<HTMLFormElement>(null);
+  const [cepStatus, setCepStatus] = useState<'ocioso' | 'buscando' | 'achou' | 'falhou'>('ocioso');
+  const buscaCep = useRef<AbortController | null>(null);
+
+  /** Preenche rua, bairro, cidade e UF pelo CEP (ViaCEP, o mesmo do app). Se falhar, o endereço segue editável à mão. */
+  async function buscarCep(cep: string) {
+    buscaCep.current?.abort();
+    const limpo = digitos(cep);
+    if (limpo.length !== 8) {
+      setCepStatus('ocioso');
+      return;
+    }
+    const ctrl = new AbortController();
+    buscaCep.current = ctrl;
+    setCepStatus('buscando');
+    try {
+      const r = await fetch(`https://viacep.com.br/ws/${limpo}/json/`, { signal: ctrl.signal });
+      const j = (await r.json()) as { erro?: boolean | string; logradouro?: string; bairro?: string; localidade?: string; uf?: string };
+      if (!r.ok || j.erro) {
+        setCepStatus('ocioso');
+        setErros((a) => ({ ...a, cep: 'CEP não encontrado. Confira os números ou preencha o endereço à mão.' }));
+        return;
+      }
+      setF((a) => ({ ...a, logradouro: j.logradouro || a.logradouro, bairro: j.bairro || a.bairro, cidade: j.localidade || a.cidade, uf: j.uf || a.uf }));
+      setErros((a) => ({ ...a, cep: undefined, logradouro: undefined, bairro: undefined, cidade: undefined, uf: undefined }));
+      setCepStatus('achou');
+      // CEP geral da cidade vem sem rua: o cursor vai para a rua; senão, direto para o número.
+      form.current?.querySelector<HTMLInputElement>(`[name="${j.logradouro ? 'numero' : 'logradouro'}"]`)?.focus();
+    } catch (err) {
+      if ((err as Error).name !== 'AbortError') setCepStatus('falhou');
+    }
+  }
   const focoDoEnvio = useRef<string | null>(null);
   const salvo = useRef(false);
   const sujo = Object.values(f).some((v) => v.trim()) || consentimento;
@@ -108,7 +139,9 @@ export default function NovoClientePage() {
     'aria-invalid': erros[k] ? true : undefined,
     className: cn('h-11', erros[k] && 'border-danger'),
     onChange: (e: { target: { value: string } }) => {
-      setF((a) => ({ ...a, [k]: (MASCARAS[k] ?? ((v: string) => v))(e.target.value) }));
+      const valor = (MASCARAS[k] ?? ((v: string) => v))(e.target.value);
+      setF((a) => ({ ...a, [k]: valor }));
+      if (k === 'cep') void buscarCep(valor);
       if (erros[k]) setErros((a) => ({ ...a, [k]: undefined }));
     },
     onFocus: () => {
@@ -169,7 +202,14 @@ export default function NovoClientePage() {
 
         <fieldset className="grid gap-4 sm:grid-cols-6">
           <legend className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">Endereço <span className="font-normal normal-case tracking-normal">(opcional)</span></legend>
-          <Field label="CEP" erro={erros.cep} className="sm:col-span-2"><Input {...props('cep')} inputMode="numeric" maxLength={9} /></Field>
+          <Field
+            label="CEP"
+            erro={erros.cep}
+            dica={{ ocioso: 'Preenche o endereço sozinho.', buscando: 'Buscando endereço…', achou: 'Endereço preenchido.', falhou: 'Busca fora do ar: preencha à mão.' }[cepStatus]}
+            className="sm:col-span-2"
+          >
+            <Input {...props('cep')} inputMode="numeric" autoComplete="postal-code" maxLength={9} aria-busy={cepStatus === 'buscando'} />
+          </Field>
           <Field label="Rua" erro={erros.logradouro} className="sm:col-span-4"><Input {...props('logradouro')} /></Field>
           <Field label="Número" erro={erros.numero} className="sm:col-span-2"><Input {...props('numero')} /></Field>
           <Field label="Complemento (opcional)" className="sm:col-span-4"><Input {...props('complemento')} /></Field>
