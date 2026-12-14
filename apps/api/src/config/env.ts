@@ -78,6 +78,8 @@ export const envSchema = z
     EMAIL_FROM: z.string().default('Mobloc <nao-responda@mobloc.com.br>'),
     WHATSAPP_API_URL: z.preprocess(emptyToUndefined, z.string().url().optional()),
     WHATSAPP_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
+    /** Chave da Evolution API instalada pelo deploy (a mesma do serviço `whatsapp`); usada quando o painel deixa a chave em branco. */
+    EVOLUTION_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
 
     // ─── Jobs / App ───
     /** Roda os workers BullMQ dentro do processo da API (em produção prefira `pnpm worker`). */

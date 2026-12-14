@@ -78,6 +78,24 @@ export async function testarConexao(rt: IntegracoesRuntime, provedor: ProvedorId
         return { ok: false, mensagem: 'Não foi possível falar com o Omie agora.' };
       }
     }
+    case 'whatsapp': {
+      const evo = rt.evolution(v);
+      if (!evo) return { ok: false, mensagem: 'Teste disponível só para a Evolution API. No provedor genérico, salve e use “Enviar mensagem de teste”.' };
+      try {
+        const estado = await evo.estado();
+        const msg = {
+          conectado: 'Servidor da Evolution respondeu e o número está conectado.',
+          conectando: 'Servidor da Evolution respondeu; o número está aguardando a leitura do QR Code.',
+          desconectado: 'Servidor da Evolution respondeu; falta conectar o número (QR Code).',
+          sem_instancia: 'Servidor da Evolution respondeu; salve e conecte o número pelo QR Code.',
+        }[estado];
+        return { ok: true, mensagem: msg };
+      } catch (err) {
+        const s = statusDe(err);
+        if (falhaAuth(s)) return { ok: false, mensagem: 'A Evolution recusou a chave da API: confira a EVOLUTION_API_KEY.' };
+        return { ok: false, mensagem: (err as Error).message };
+      }
+    }
     case 'email': {
       try {
         await verificarSmtp(v.smtpUrl!);

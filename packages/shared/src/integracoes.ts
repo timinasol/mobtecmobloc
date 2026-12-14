@@ -8,6 +8,9 @@ import { z } from 'zod';
  *   a sincronização de dados ainda será construída (TODO(integracao)).
  * - Campos `segredo` nunca voltam para o navegador: a API devolve só se estão preenchidos e os 4 últimos caracteres.
  */
+/** Endereço da Evolution API dentro da rede do docker-compose de produção. */
+export const EVOLUTION_URL_PADRAO = 'http://whatsapp:8080';
+
 export const CATEGORIAS_INTEGRACAO = ['Rastreamento', 'Pagamentos', 'Bancos', 'ERP', 'Assinatura', 'Notificações'] as const;
 export type CategoriaIntegracao = (typeof CATEGORIAS_INTEGRACAO)[number];
 
@@ -163,12 +166,23 @@ export const CATALOGO_INTEGRACOES = [
     id: 'whatsapp',
     nome: 'WhatsApp',
     categoria: 'Notificações',
-    descricao: 'Lembretes de vencimento, bloqueio e avisos ao locatário.',
+    descricao: 'Lembretes de vencimento, bloqueio, link de primeiro acesso e avisos ao locatário.',
     funcional: true,
-    testavel: false,
+    testavel: true,
     campos: [
-      { chave: 'apiUrl', rotulo: 'URL de envio', tipo: 'url', obrigatorio: true, dica: 'Endpoint do seu provedor que recebe { to, text }.' },
-      { chave: 'token', rotulo: 'Token (Bearer)', tipo: 'segredo', obrigatorio: true },
+      {
+        chave: 'provedor',
+        rotulo: 'Provedor',
+        tipo: 'selecao',
+        opcoes: [
+          { valor: 'evolution', rotulo: 'Evolution API (na própria VPS)' },
+          { valor: 'generico', rotulo: 'Outro (recebe { to, text } com Bearer)' },
+        ],
+        padrao: 'evolution',
+      },
+      { chave: 'apiUrl', rotulo: 'Endereço do servidor', tipo: 'url', obrigatorio: true, padrao: EVOLUTION_URL_PADRAO, dica: 'Evolution instalada pelo deploy: http://whatsapp:8080' },
+      { chave: 'instancia', rotulo: 'Nome da instância (Evolution)', tipo: 'texto', padrao: 'mobloc', dica: 'Só letras, números, - e _.' },
+      { chave: 'token', rotulo: 'Chave da API', tipo: 'segredo', dica: 'Evolution: em branco usa a EVOLUTION_API_KEY do servidor.' },
     ],
   },
   {
@@ -217,6 +231,12 @@ export function validarValoresIntegracao(id: ProvedorId, valores: Record<string,
   if (id === 'traccar' && !valores.token?.trim() && !(valores.usuario?.trim() && valores.senha?.trim())) {
     erros.token = 'Informe o token, ou usuário e senha';
   }
+  if (id === 'whatsapp') {
+    if ((valores.provedor || 'generico') === 'generico' && !valores.token?.trim()) erros.token = 'Informe o token do provedor';
+    if (valores.provedor === 'evolution' && valores.instancia?.trim() && !/^[\w-]{1,40}$/.test(valores.instancia.trim())) {
+      erros.instancia = 'Use só letras, números, - e _';
+    }
+  }
   if (id === 'email' && valores.smtpUrl?.trim() && !/^smtps?:\/\//i.test(valores.smtpUrl.trim())) {
     erros.smtpUrl = 'Use o formato smtp:// ou smtps://usuario:senha@servidor:porta';
   }
@@ -233,4 +253,13 @@ export interface IntegracaoVisao {
   segredos: Record<string, { preenchido: boolean; final: string | null }>;
   ultimoTeste: { em: string; ok: boolean; mensagem: string } | null;
   atualizadoEm: string | null;
+}
+
+/**
+ * Número no formato que a Evolution API espera (só dígitos, com o código do país).
+ * Telefones brasileiros cadastrados sem o 55 (DDD + número, 10 ou 11 dígitos) ganham o 55.
+ */
+export function telefoneWhatsapp(telefone: string): string {
+  const d = telefone.replace(/\D/g, '');
+  return d.length === 10 || d.length === 11 ? `55${d}` : d;
 }

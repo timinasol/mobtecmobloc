@@ -4,7 +4,7 @@ import type { Env } from '@/config/env';
 import { TraccarTrackerService, TrackerService, type CommandResult, type TrackerDevice, type VehicleTelemetry } from '@/integrations/tracker';
 import { PagarmeGateway, type PaymentGateway } from '@/integrations/payment';
 import { ClicksignProvider, type SignatureProvider } from '@/integrations/signature';
-import { realTransports, type NotificationTransports } from '@/integrations/notification';
+import { EvolutionClient, realTransports, type NotificationTransports } from '@/integrations/notification';
 import type { IntegracaoSalva, IntegracoesService } from './service';
 
 export const CLICKSIGN_URL = { producao: 'https://app.clicksign.com/api/v3', sandbox: 'https://sandbox.clicksign.com/api/v3' } as const;
@@ -122,6 +122,17 @@ export class IntegracoesRuntime {
     };
   }
 
+  /** Chave do WhatsApp: a do painel ou, na Evolution instalada pelo deploy, a EVOLUTION_API_KEY do servidor. */
+  tokenWhatsapp(v: Record<string, string>): string | undefined {
+    return v.token || (v.provedor === 'evolution' ? this.env.EVOLUTION_API_KEY : undefined);
+  }
+
+  /** Cliente da Evolution com valores do formulário/salvos (null se o provedor não for a Evolution). */
+  evolution(v: Record<string, string>): EvolutionClient | null {
+    if (v.provedor !== 'evolution' || !v.apiUrl) return null;
+    return new EvolutionClient({ baseUrl: v.apiUrl, apiKey: this.tokenWhatsapp(v) ?? '', instancia: v.instancia || 'mobloc', fetchImpl: this.fetchImpl });
+  }
+
   /** Transportes de notificação: WhatsApp e e-mail da empresa, quando configurados; push e o resto do padrão. */
   async transports(tenantId: string): Promise<NotificationTransports> {
     const [wpp, email] = await Promise.all([this.service.ativa(tenantId, 'whatsapp'), this.service.ativa(tenantId, 'email')]);
@@ -131,7 +142,9 @@ export class IntegracoesRuntime {
       smtpUrl: email?.valores.smtpUrl,
       smtpFrom: email?.valores.remetente,
       whatsappUrl: wpp?.valores.apiUrl,
-      whatsappToken: wpp?.valores.token,
+      whatsappToken: wpp ? this.tokenWhatsapp(wpp.valores) : undefined,
+      whatsappProvedor: wpp?.valores.provedor === 'evolution' ? 'evolution' : 'generico',
+      whatsappInstancia: wpp?.valores.instancia,
       log: this.log,
       fetchImpl: this.fetchImpl,
     });

@@ -7,6 +7,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Badge, Card, Field, Input, Select } from '@/components/ui/primitives';
 import { del, post, put, useAcao, useGet } from '@/hooks/use-api';
 import { cn, dataHora } from '@/lib/utils';
+import { WhatsappConexao } from './whatsapp-conexao';
 
 interface Campo { chave: string; rotulo: string; tipo: string; obrigatorio?: boolean; dica?: string; padrao?: string; opcoes?: Array<{ valor: string; rotulo: string }> }
 interface Provedor { id: ProvedorId; nome: string; categoria: string; descricao: string; funcional: boolean; testavel: boolean; campos: Campo[] }
@@ -141,8 +142,11 @@ function FormIntegracao({ provedor: p, visao, onFechar }: { provedor: Provedor; 
     );
   }
 
+  const conexaoWhatsapp = p.id === 'whatsapp' && salvo && !!visao?.ativo && visao.valores.provedor === 'evolution';
   return (
-    <form ref={form} noValidate onSubmit={enviar} className="space-y-5">
+    <div className="space-y-5">
+      {conexaoWhatsapp && <WhatsappConexao />}
+      <form ref={form} noValidate onSubmit={enviar} className="space-y-5">
       <p className="text-sm text-muted">{p.descricao}</p>
       {!p.funcional && (
         <p className="rounded-lg bg-brand-yellow/15 px-3 py-2 text-sm text-brand-navy">
@@ -221,6 +225,7 @@ function FormIntegracao({ provedor: p, visao, onFechar }: { provedor: Provedor; 
           <Button type="submit" loading={salvar.isPending}>Salvar</Button>
         </div>
       </div>
-    </form>
+      </form>
+    </div>
   );
 }

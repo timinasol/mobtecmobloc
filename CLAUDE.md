@@ -85,7 +85,7 @@ o plugin `realtime` repassa ao painel/app e o `metrics` conta.
 12. **LGPD** — consentimento no cadastro, documentos criptografados (AES-256-GCM) com acesso auditado, `GET /me/lgpd/exportar`, `DELETE /me` (anonimização, mantendo registros financeiros obrigatórios).
 13. **Atendimento** — chamados com SLA por categoria (acidente/roubo = urgente → alerta crítico), chat em tempo real, respostas rápidas.
 14. **Permissões por perfil** — catálogo em `shared/permissoes.ts` (padrões = regras originais); a empresa edita a matriz em Configurações → Permissões (`Tenant.permissoes`, auditado, cache de 30 s). Rotas da equipe usam `app.requirePermission('modulo.acao')`; `requireRole` só para o app do cliente e o que não é configurável. ADMIN/SUPER_ADMIN têm tudo e só o ADMIN edita a matriz. Permissão nova: adicione ao catálogo com o padrão certo, use na rota e no painel (`tem(...)`).
-15. **Integrações por empresa** — Configurações → Integrações (só ADMIN): catálogo em `shared/integracoes.ts`, segredos cifrados na tabela `integracoes`. `app.integracoes` (`IntegracoesRuntime`) entrega o adaptador da empresa (`tracker(t)`, `pagamento(t)`, `assinatura(t)`, `transports(t)`) com fallback no `.env`; use-o em vez de `app.tracker`/`app.payment`/`app.signature` em código novo. Omie, Stone, banco e Genesis só guardam credenciais (`TODO(integracao)`).
+15. **Integrações por empresa** — Configurações → Integrações (só ADMIN): catálogo em `shared/integracoes.ts`, segredos cifrados na tabela `integracoes`. `app.integracoes` (`IntegracoesRuntime`) entrega o adaptador da empresa (`tracker(t)`, `pagamento(t)`, `assinatura(t)`, `transports(t)`) com fallback no `.env`; use-o em vez de `app.tracker`/`app.payment`/`app.signature` em código novo. Omie, Stone, banco e Genesis só guardam credenciais (`TODO(integracao)`). WhatsApp pela **Evolution API** (serviço `whatsapp` do compose, só rede interna): o ADMIN conecta o número por QR Code em Integrações → WhatsApp.
 
 O app **não** expõe bloqueio nem rastreamento em tempo real (só status e bateria).
 
@@ -146,7 +146,7 @@ Detalhes e passo a passo em [`INTEGRACOES.md`](./INTEGRACOES.md).
 - `TODO(tracker)` — confirmar endpoints/atributos da instância Traccar.
 - `TODO(clicksign)` — confirmar atributos do envelope, link do PDF assinado, cancelamento, header HMAC e payload do webhook v3.
 - `TODO(pagarme)` — confirmar idempotência, atualização de cliente, boleto, cartões, webhook e tokenização no app.
-- `TODO(notificacao)` — provedores de e-mail e WhatsApp.
+- `TODO(notificacao)` — WhatsApp oficial (Meta Cloud API) se a empresa trocar a Evolution; e-mail e WhatsApp (Evolution) já funcionam pelo painel.
 - `TODO(push)` — `eas init` (projectId); `TODO(lojas)` — links das lojas; `TODO(config)` — contatos da central por tenant.
 - Melhorias futuras: adapter Redis do Socket.IO para múltiplas instâncias, Sentry/OpenTelemetry, modelo `ModeloMoto` para catálogo e curva de bateria por modelo.
 

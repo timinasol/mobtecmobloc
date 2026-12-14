@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { CATALOGO_INTEGRACOES, integracaoSalvarSchema, isProvedorId, provedorIntegracao, Role, validarValoresIntegracao, type ProvedorId, type ProvedorIntegracao } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { erros, security } from '@/lib/route-schemas';
-import { NotFoundError, ValidationError } from '@/lib/errors';
+import { BusinessRuleError, ExternalServiceError, NotFoundError, ValidationError } from '@/lib/errors';
+import { EvolutionError, type EvolutionClient } from '@/integrations/notification';
 import { registrarAuditoria } from '@/modules/audit/audit.service';
 import { testarConexao } from './conexao';
 
@@ -70,6 +71,99 @@ export const integracaoRoutes: FastifyPluginAsyncZod = async (app) => {
         campos: p.campos.map((c) => ({ ...c, opcoes: c.opcoes?.map((o) => ({ ...o })) })),
       }));
       return { catalogo, integracoes: await service.listarVisao(tenantId) };
+    },
+  );
+
+  // ─── WhatsApp pela Evolution API: conectar o número por QR Code e mandar uma mensagem de teste ───
+  const estadoSchema = z.enum(['conectado', 'conectando', 'desconectado', 'sem_instancia']);
+  async function evolutionDaEmpresa(tenantId: string): Promise<EvolutionClient> {
+    const salva = (await service.doTenant(tenantId)).get('whatsapp');
+    if (!salva) throw new BusinessRuleError('Salve a integração do WhatsApp antes de conectar o número.', 'WHATSAPP_NAO_CONFIGURADO');
+    const evo = app.integracoes.evolution(salva.valores);
+    if (!evo) throw new BusinessRuleError('Conexão por QR Code disponível só com a Evolution API.', 'WHATSAPP_NAO_EVOLUTION');
+    return evo;
+  }
+  const naEvolution = async <T>(fn: () => Promise<T>): Promise<T> => {
+    try {
+      return await fn();
+    } catch (err) {
+      if (!(err instanceof EvolutionError)) throw err;
+      if (err.status === 401 || err.status === 403) throw new ExternalServiceError('A Evolution recusou a chave da API: confira a EVOLUTION_API_KEY.', 'WHATSAPP_CHAVE_INVALIDA');
+      throw new ExternalServiceError(err.message, 'WHATSAPP_INDISPONIVEL');
+    }
+  };
+
+  app.get(
+    '/whatsapp/conexao',
+    { preHandler: admin, schema: { tags, summary: 'Estado do número de WhatsApp na Evolution API', security, response: { 200: z.object({ estado: estadoSchema }), ...erros, 502: erros[400] } } },
+    async (req) => {
+      const evo = await evolutionDaEmpresa(requestContext(req).tenantId);
+      return { estado: await naEvolution(() => evo.estado()) };
+    },
+  );
+
+  app.post(
+    '/whatsapp/conectar',
+    {
+      preHandler: admin,
+      schema: {
+        tags,
+        summary: 'Gerar o QR Code para conectar o número de WhatsApp (cria a instância na Evolution se preciso)',
+        security,
+        response: { 200: z.object({ estado: estadoSchema, qrCodigo: z.string().nullable(), qrImagem: z.string().nullable(), codigoPareamento: z.string().nullable() }), ...erros, 502: erros[400] },
+      },
+    },
+    async (req) => {
+      const ctx = requestContext(req);
+      const evo = await evolutionDaEmpresa(ctx.tenantId);
+      const r = await naEvolution(() => evo.conectar());
+      await registrarAuditoria(ctx.db, ctx.audit, { acao: 'WHATSAPP_CONEXAO_INICIADA', entidade: 'Integracao', entidadeId: 'whatsapp', depois: { estado: r.estado } });
+      return r;
+    },
+  );
+
+  app.post(
+    '/whatsapp/desconectar',
+    { preHandler: admin, schema: { tags, summary: 'Desconectar o número de WhatsApp da Evolution', security, response: { 200: z.object({ estado: estadoSchema }), ...erros, 502: erros[400] } } },
+    async (req) => {
+      const ctx = requestContext(req);
+      const evo = await evolutionDaEmpresa(ctx.tenantId);
+      await naEvolution(() => evo.desconectar());
+      await registrarAuditoria(ctx.db, ctx.audit, { acao: 'WHATSAPP_DESCONECTADO', entidade: 'Integracao', entidadeId: 'whatsapp' });
+      return { estado: await naEvolution(() => evo.estado()) };
+    },
+  );
+
+  app.post(
+    '/whatsapp/mensagem-teste',
+    {
+      preHandler: admin,
+      schema: {
+        tags,
+        summary: 'Enviar uma mensagem de teste pelo WhatsApp configurado',
+        security,
+        body: z.object({ telefone: z.string().trim().regex(/^\+?[\d\s()-]{10,20}$/, 'Informe DDD e número') }),
+        response: { 200: z.object({ ok: z.literal(true) }), ...erros, 502: erros[400] },
+      },
+    },
+    async (req) => {
+      const ctx = requestContext(req);
+      if (!(await service.ativa(ctx.tenantId, 'whatsapp'))) throw new BusinessRuleError('Ative e salve a integração do WhatsApp antes do teste.', 'WHATSAPP_NAO_CONFIGURADO');
+      const evo = app.integracoes.evolution((await service.ativa(ctx.tenantId, 'whatsapp'))!.valores);
+      if (evo && (await naEvolution(() => evo.estado())) !== 'conectado') {
+        throw new BusinessRuleError('O número de WhatsApp ainda não está conectado. Use “Conectar número” e leia o QR Code.', 'WHATSAPP_DESCONECTADO');
+      }
+      const t = await app.integracoes.transports(ctx.tenantId);
+      await naEvolution(async () => {
+        try {
+          await t.whatsapp(req.body.telefone, 'Mobloc: mensagem de teste. Se você recebeu, o WhatsApp do sistema está funcionando ✅');
+        } catch (err) {
+          if (err instanceof EvolutionError) throw err;
+          throw new ExternalServiceError(`O provedor de WhatsApp recusou: ${(err as Error).message}`, 'WHATSAPP_INDISPONIVEL');
+        }
+      });
+      await registrarAuditoria(ctx.db, ctx.audit, { acao: 'WHATSAPP_TESTE_ENVIADO', entidade: 'Integracao', entidadeId: 'whatsapp' });
+      return { ok: true as const };
     },
   );
 

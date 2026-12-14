@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CATALOGO_INTEGRACOES, integracaoSalvarSchema, isProvedorId, validarValoresIntegracao } from '../src';
+import { CATALOGO_INTEGRACOES, integracaoSalvarSchema, isProvedorId, telefoneWhatsapp, validarValoresIntegracao } from '../src';
 
 describe('catálogo de integrações', () => {
   it('tem os sistemas pedidos, com ids únicos', () => {
@@ -31,5 +31,19 @@ describe('catálogo de integrações', () => {
   it('corpo do PUT aceita null para apagar segredo', () => {
     expect(integracaoSalvarSchema.safeParse({ ativo: true, valores: { token: null, baseUrl: 'https://x' } }).success).toBe(true);
     expect(integracaoSalvarSchema.safeParse({ valores: {} }).success).toBe(false);
+  });
+});
+
+describe('WhatsApp (Evolution)', () => {
+  it('normaliza o telefone com o código do Brasil', () => {
+    expect(telefoneWhatsapp('(34) 98888-7777')).toBe('5534988887777');
+    expect(telefoneWhatsapp('3433334444')).toBe('553433334444');
+    expect(telefoneWhatsapp('+55 34 98888-7777')).toBe('5534988887777');
+  });
+
+  it('valida instância e exige token só no provedor genérico', () => {
+    expect(validarValoresIntegracao('whatsapp', { provedor: 'evolution', apiUrl: 'http://whatsapp:8080', instancia: 'mobloc' })).toEqual({});
+    expect(validarValoresIntegracao('whatsapp', { provedor: 'evolution', apiUrl: 'http://whatsapp:8080', instancia: 'com espaço' })).toHaveProperty('instancia');
+    expect(validarValoresIntegracao('whatsapp', { provedor: 'generico', apiUrl: 'https://x.com/send' })).toHaveProperty('token');
   });
 });
