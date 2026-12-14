@@ -16,8 +16,16 @@ function mensagemErro(err: unknown): string {
   return 'Não deu para ligar a câmera. Envie um arquivo.';
 }
 
+/** Celular ou tablet: lá a foto sai pela câmera nativa do aparelho, não pela webcam do navegador. */
+function ehCelular(): boolean {
+  const nav = navigator as Navigator & { userAgentData?: { mobile?: boolean } };
+  if (nav.userAgentData?.mobile !== undefined) return nav.userAgentData.mobile || /iPad|Tablet|Android/i.test(nav.userAgent);
+  // iPadOS se apresenta como Mac: denuncia pelo toque.
+  return /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1);
+}
+
 /**
- * Foto do documento ou selfie: pela webcam (ou câmera do celular) ou por arquivo.
+ * Foto do documento ou selfie. No computador: webcam ou arquivo. No celular: câmera do aparelho ou galeria.
  * Devolve o `File` pronto para enviar; a prévia fica no próprio componente.
  */
 export function CapturaDocumento({ arquivo, onChange, selfie, invalido }: { arquivo: File | null; onChange: (f: File | null) => void; selfie: boolean; invalido?: boolean }) {
@@ -25,10 +33,23 @@ export function CapturaDocumento({ arquivo, onChange, selfie, invalido }: { arqu
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const inputCamera = useRef<HTMLInputElement>(null);
+  const [celular, setCelular] = useState(false);
+  useEffect(() => setCelular(ehCelular()), []);
   const [estado, setEstado] = useState<Estado>('parada');
   const [erro, setErro] = useState('');
   const [previa, setPrevia] = useState<string | null>(null);
-  const temCamera = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
+  const temWebcam = !celular && typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
+  // Zera o input depois de ler: escolher o mesmo arquivo de novo (após remover ou trocar o tipo) volta a disparar.
+  const escolher = (e: { target: HTMLInputElement }) => {
+    const f = e.target.files?.[0] ?? null;
+    e.target.value = '';
+    if (f) onChange(f);
+  };
+  const limparInputs = () => {
+    if (input.current) input.current.value = '';
+    if (inputCamera.current) inputCamera.current.value = '';
+  };
 
   const desligar = () => {
     stream.current?.getTracks().forEach((t) => t.stop());
@@ -110,30 +131,29 @@ export function CapturaDocumento({ arquivo, onChange, selfie, invalido }: { arqu
             <span className="rounded-md border border-border px-3 py-2 text-sm">{arquivo.name}</span>
           )}
           <div className="flex flex-wrap gap-2">
-            {temCamera && <Button type="button" variant="outline" className="min-h-11" onClick={ligar}><RefreshCw className="h-4 w-4" aria-hidden /> Tirar de novo</Button>}
-            <Button type="button" variant="ghost" className="min-h-11" onClick={() => { onChange(null); if (input.current) input.current.value = ''; }}><X className="h-4 w-4" aria-hidden /> Remover</Button>
+            {(temWebcam || celular) && (
+              <Button type="button" variant="outline" className="min-h-11" onClick={() => (celular ? inputCamera.current?.click() : ligar())}>
+                <RefreshCw className="h-4 w-4" aria-hidden /> Tirar de novo
+              </Button>
+            )}
+            <Button type="button" variant="ghost" className="min-h-11" onClick={() => { onChange(null); limparInputs(); }}><X className="h-4 w-4" aria-hidden /> Remover</Button>
           </div>
         </div>
       ) : (
         <div className="grid gap-2">
           <div className="flex flex-wrap gap-2">
-            {temCamera && <Button type="button" className="min-h-11" onClick={ligar}><Camera className="h-4 w-4" aria-hidden /> Usar a webcam</Button>}
-            <label htmlFor={`${id}-arquivo`} className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border bg-white px-4 text-sm font-medium hover:bg-bg has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-blue">
-              <Upload className="h-4 w-4" aria-hidden /> Enviar arquivo
-              <input
-                ref={input}
-                id={`${id}-arquivo`}
-                type="file"
-                accept={ACEITOS}
-                capture={selfie ? 'user' : 'environment'}
-                className="sr-only"
-                onChange={(e) => onChange(e.target.files?.[0] ?? null)}
-              />
-            </label>
+            {temWebcam && <Button type="button" className="min-h-11" onClick={ligar}><Camera className="h-4 w-4" aria-hidden /> Usar a webcam</Button>}
+            {celular && <Button type="button" className="min-h-11" onClick={() => inputCamera.current?.click()}><Camera className="h-4 w-4" aria-hidden /> Tirar foto</Button>}
+            <Button type="button" variant="outline" className="min-h-11" onClick={() => input.current?.click()}>
+              <Upload className="h-4 w-4" aria-hidden /> {celular ? 'Escolher da galeria' : 'Enviar arquivo'}
+            </Button>
           </div>
           <p className="text-xs text-muted">Foto (JPG, PNG, WebP) ou PDF, até 10 MB.</p>
         </div>
       )}
+      {/* Câmera nativa do celular (frontal para selfie, traseira para documento) e arquivo/galeria. */}
+      <input ref={inputCamera} id={`${id}-camera`} type="file" accept="image/*" capture={selfie ? 'user' : 'environment'} className="sr-only" tabIndex={-1} aria-hidden onChange={escolher} />
+      <input ref={input} id={`${id}-arquivo`} type="file" accept={ACEITOS} className="sr-only" tabIndex={-1} aria-hidden onChange={escolher} />
       {erro && <p role="alert" className="mt-2 text-xs text-danger">{erro}</p>}
     </div>
   );
