@@ -21,6 +21,8 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
   const [cancelar, setCancelar] = useState(false);
   const [trocar, setTrocar] = useState(false);
   const [cobrar, setCobrar] = useState<string | null>(null);
+  const [liberar, setLiberar] = useState(false);
+  const checkinManual = useAcao(() => post(`/locacoes/${id}/checkin-manual`, {}), { sucesso: 'Moto liberada. O tempo da locação começou agora.', onSucesso: () => setLiberar(false) });
   const renovar = useAcao(() => post(`/locacoes/${id}/renovar`, {}), { sucesso: 'Renovação criada (aditivo + fatura)' });
   const reenviar = useAcao((contratoId: string) => post(`/contratos/${contratoId}/reenviar`), { sucesso: 'Link de assinatura reenviado ao cliente' });
   const gerarContrato = useAcao(() => post(`/contratos/locacao/${id}/gerar`), { sucesso: 'Contrato gerado' });
@@ -41,7 +43,8 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
             {tem('locacoes.operar') && (l.status === 'ATIVA' || l.status === 'VENCIDA') && <Button variant="secondary" loading={renovar.isPending} onClick={() => renovar.mutate(undefined)}>Renovar</Button>}
             {tem('locacoes.trocar_moto') && (l.status === 'ATIVA' || l.status === 'VENCIDA') && <Button variant="outline" onClick={() => setTrocar(true)}>Trocar moto</Button>}
             {tem('vistorias.realizar') && (l.status === 'ATIVA' || l.status === 'VENCIDA' || l.status === 'PENDENTE_VISTORIA') && <Link href={`/painel/vistorias/nova?locacao=${id}`}><Button variant="outline">Registrar vistoria</Button></Link>}
-            {tem('locacoes.operar') && (l.status === 'PENDENTE_ASSINATURA' || l.status === 'PENDENTE_VISTORIA' || l.status === 'PENDENTE_PAGAMENTO') && <Button variant="danger" onClick={() => setCancelar(true)}>Cancelar</Button>}
+            {tem('motos.bloquear') && l.status === 'AGUARDANDO_CHECKIN' && <Button onClick={() => setLiberar(true)}>Liberar moto (check-in manual)</Button>}
+            {tem('locacoes.operar') && (l.status === 'PENDENTE_ASSINATURA' || l.status === 'PENDENTE_VISTORIA' || l.status === 'PENDENTE_PAGAMENTO' || l.status === 'AGUARDANDO_CHECKIN') && <Button variant="danger" onClick={() => setCancelar(true)}>Cancelar</Button>}
           </>
         )}
       />
@@ -105,6 +108,13 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
       <CancelarDialog id={id} aberto={cancelar} onFechar={() => setCancelar(false)} />
       <TrocarMotoDialog id={id} aberto={trocar} onFechar={() => setTrocar(false)} />
       <CobrarDialog pagamentoId={cobrar} onFechar={() => setCobrar(null)} />
+      <Dialog aberto={liberar} onFechar={() => setLiberar(false)} titulo="Liberar moto sem o QR Code?">
+        <p className="text-sm">Use quando o cliente não consegue ler o QR (celular sem câmera, etiqueta danificada). O sistema confere cadastro, contrato, pagamento e vistoria, desbloqueia <strong>{l.moto?.modelo} · {l.moto?.chassi}</strong> e o tempo da locação começa agora. Fica registrado na auditoria.</p>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="outline" onClick={() => setLiberar(false)}>Voltar</Button>
+          <Button loading={checkinManual.isPending} onClick={() => checkinManual.mutate(undefined)}>Liberar moto</Button>
+        </div>
+      </Dialog>
     </>
   );
 }

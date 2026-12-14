@@ -68,7 +68,7 @@ function NovaVistoria() {
   }, [loc]);
 
   const salvar = useAcao(
-    () => post<{ acerto: { aCobrar: number; caucaoADevolver: number } | null }>('/vistorias', {
+    () => post<{ acerto: { aCobrar: number; caucaoADevolver: number } | null; aguardandoCheckin?: boolean }>('/vistorias', {
       locacaoId,
       tipo,
       chassiConferido: chassi,
@@ -84,6 +84,7 @@ function NovaVistoria() {
     {
       sucesso: 'Vistoria registrada',
       onSucesso: (r) => {
+        if (r.aguardandoCheckin) toast.info('Moto bloqueada até o check-in: o cliente lê o QR Code da moto no app para liberar.', { duration: 10_000 });
         if (r.acerto) toast.info(`Acerto: cobrar ${brl(r.acerto.aCobrar)} · devolver caução ${brl(r.acerto.caucaoADevolver)}`, { duration: 10_000 });
         router.push(`/painel/locacoes/${locacaoId}`);
       },

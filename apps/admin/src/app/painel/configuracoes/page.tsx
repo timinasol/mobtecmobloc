@@ -53,6 +53,7 @@ function Parametros() {
     toleranciaHoras: Number(p.toleranciaHoras), reservaHoras: Number(p.reservaHoras), bateriaMinima: Number(p.bateriaMinima), rastreadorOnlineHoras: Number(p.rastreadorOnlineHoras),
     slaChamadoHoras: Number(p.slaChamadoHoras), pixExpiraHoras: Number(p.pixExpiraHoras), bloqueioAutomatico: p.bloqueioAutomatico === 'true', kycAutomaticoApp: p.kycAutomaticoApp === 'true', bloqueioAoVencer: p.bloqueioAoVencer === 'true',
     avisoTerminoMinutos: Number(p.avisoTerminoMinutos), toleranciaVencimentoMinutos: Number(p.toleranciaVencimentoMinutos), raioDevolucaoMetros: Number(p.raioDevolucaoMetros),
+    checkinQrCode: p.checkinQrCode === 'true', raioCheckinMetros: Number(p.raioCheckinMetros),
     lembretesDiasAntes: (p.lembretesDiasAntes ?? '').split(',').filter(Boolean).map(Number),
   }), { sucesso: 'Parâmetros salvos (auditado)' });
   if (!data) return null;
@@ -69,6 +70,8 @@ function Parametros() {
     ['bloqueioAoVencer', 'Bloquear ao vencer a locação', 'Só bloqueia com a moto parada; em movimento, tenta de novo'],
     ['toleranciaVencimentoMinutos', 'Tolerância após o vencimento (min)', '0 = bloqueia assim que vencer'],
     ['raioDevolucaoMetros', 'Raio do ponto de devolução (m)', 'Distância em que a moto conta como entregue no ponto'],
+    ['checkinQrCode', 'Check-in por QR Code', 'Depois da vistoria de entrega, a moto fica bloqueada até o cliente ler o QR dela no app'],
+    ['raioCheckinMetros', 'Distância máxima no check-in (m)', 'O celular do cliente precisa estar a essa distância da moto'],
     ['kycAutomaticoApp', 'Aprovar cadastro do app automaticamente', 'CPF válido, consentimento e selfie com prova de vida. Lista restritiva e reprovados vão para análise.'],
   ];
   return (
@@ -76,7 +79,7 @@ function Parametros() {
       <Card className="xl:col-span-2">
         <CardTitle>Regras de negócio</CardTitle>
         <div className="grid gap-4 sm:grid-cols-2">
-          {campos.map(([k, rot, dica]) => <Field key={k} label={rot} dica={dica}>{k === 'bloqueioAutomatico' || k === 'kycAutomaticoApp' || k === 'bloqueioAoVencer' ? <Select value={p[k]} onChange={(e) => setP({ ...p, [k]: e.target.value })}><option value="true">Ligado</option><option value="false">Desligado</option></Select> : <Input value={p[k] ?? ''} onChange={(e) => setP({ ...p, [k]: e.target.value })} />}</Field>)}
+          {campos.map(([k, rot, dica]) => <Field key={k} label={rot} dica={dica}>{k === 'bloqueioAutomatico' || k === 'kycAutomaticoApp' || k === 'bloqueioAoVencer' || k === 'checkinQrCode' ? <Select value={p[k]} onChange={(e) => setP({ ...p, [k]: e.target.value })}><option value="true">Ligado</option><option value="false">Desligado</option></Select> : <Input value={p[k] ?? ''} onChange={(e) => setP({ ...p, [k]: e.target.value })} />}</Field>)}
         </div>
         {tem('configuracoes.editar') ? <Button className="mt-4" loading={salvar.isPending} onClick={() => salvar.mutate(undefined)}>Salvar</Button> : <p className="mt-4 text-xs text-muted">Seu perfil pode ver, mas não alterar estes parâmetros.</p>}
       </Card>

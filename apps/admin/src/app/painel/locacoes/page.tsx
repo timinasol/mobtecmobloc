@@ -26,7 +26,7 @@ export default function LocacoesPage() {
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
         <Select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value, page: 1 })}>
           <option value="">Todos os status</option>
-          {['PENDENTE_ASSINATURA', 'PENDENTE_VISTORIA', 'PENDENTE_PAGAMENTO', 'ATIVA', 'VENCIDA', 'ENCERRADA', 'CANCELADA'].map((s) => <option key={s}>{s}</option>)}
+          {['PENDENTE_ASSINATURA', 'PENDENTE_VISTORIA', 'AGUARDANDO_CHECKIN', 'PENDENTE_PAGAMENTO', 'ATIVA', 'VENCIDA', 'ENCERRADA', 'CANCELADA'].map((s) => <option key={s}>{s}</option>)}
         </Select>
         <Select value={f.statusPagamento} onChange={(e) => setF({ ...f, statusPagamento: e.target.value, page: 1 })}>
           <option value="">Todos os pagamentos</option>

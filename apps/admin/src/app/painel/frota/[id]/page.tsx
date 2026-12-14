@@ -1,6 +1,7 @@
 'use client';
 import { use, useState } from 'react';
 import { Lock, LockOpen, Pencil, RefreshCw } from 'lucide-react';
+import { CheckinQr } from '@/components/checkin-qr';
 import { MotoForm } from '@/components/moto-form';
 import { transicoesPermitidas, type MotoResponse, type StatusMoto } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
@@ -85,7 +86,11 @@ export default function MotoDetalhe({ params }: { params: Promise<{ id: string }
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-2">
-        <div>
+        <CheckinQr motoId={id} nome={m.nome} chassi={m.chassi} />
+      </div>
+
+      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+        <div className="min-w-0">
           <CardTitle>Comandos do rastreador</CardTitle>
           <Tabela linhas={comandos} chave={(c) => c.id} vazio="Nenhum comando enviado." colunas={[
             { titulo: 'Quando', render: (c) => dataHora(c.criadoEm) },
@@ -95,7 +100,7 @@ export default function MotoDetalhe({ params }: { params: Promise<{ id: string }
             { titulo: 'Motivo', render: (c) => <span className="text-xs">{c.motivo}</span> },
           ]} />
         </div>
-        <div>
+        <div className="min-w-0">
           <CardTitle>Locações</CardTitle>
           <Tabela linhas={locacoes?.data} chave={(l) => l.id} vazio="Sem locações." colunas={[
             { titulo: 'Cliente', render: (l) => l.cliente?.nome ?? '—' },

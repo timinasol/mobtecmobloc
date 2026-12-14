@@ -11,6 +11,7 @@ const MAPA: Record<string, [string, Tom]> = {
   PENDENTE_ASSINATURA: ['Aguard. assinatura', 'amarelo'],
   PENDENTE_VISTORIA: ['Aguard. vistoria', 'amarelo'],
   PENDENTE_PAGAMENTO: ['Aguard. pagamento', 'amarelo'],
+  AGUARDANDO_CHECKIN: ['Aguardando check-in', 'azul'],
   LOCACAO_VENCIDA: ['Locação vencida', 'vermelho'],
   DEVOLUCAO_NO_PONTO: ['No ponto de devolução', 'verde'],
   ATIVA: ['Ativa', 'verde'],
