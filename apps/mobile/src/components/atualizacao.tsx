@@ -8,7 +8,7 @@ import { cores } from '@/lib/theme';
 const INTERVALO_MS = 30 * 60 * 1000;
 
 /**
- * Atualização automática (EAS Update, canal `production`).
+ * Atualização automática (servidor próprio na API: /api/v1/app-updates).
  * Ao abrir o app a versão nova já é baixada em segundo plano (checkAutomatically ON_LOAD) e entra
  * na próxima abertura. Aqui também verificamos ao voltar para o app e, quando a versão nova
  * estiver baixada, mostramos um aviso para aplicar na hora — sem interromper o que a pessoa faz.

@@ -86,6 +86,8 @@ export const envSchema = z
     JOBS_IN_PROCESS: booleanish.default(false),
     APP_URL: z.string().url().default('http://localhost:3000'),
     METRICS_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
+    /** Repositório GitHub (público) cujas releases `app-update-*` trazem as atualizações do app (servidor próprio de Expo Updates). */
+    APP_UPDATES_REPO: z.string().regex(/^[\w.-]+\/[\w.-]+$/).default('timinasol/mobtecmobloc'),
 
     /** Swagger em /docs (desligue em produção se a API for pública). */
     DOCS_ENABLED: booleanish.default(true),

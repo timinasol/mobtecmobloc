@@ -49,6 +49,7 @@ import { webhookRoutes } from '@/modules/webhooks/routes';
 import { webhookAssinaturaRoutes } from '@/modules/contratos/webhook';
 import { healthRoutes } from '@/modules/health/routes';
 import { arquivoRoutes } from '@/modules/arquivos/routes';
+import { appUpdateRoutes } from '@/modules/app-updates/routes';
 import { publicRoutes } from '@/modules/public/routes';
 
 export interface BuildAppOptions {
@@ -64,6 +65,8 @@ export interface BuildAppOptions {
   notificationTransports?: NotificationTransports;
   /** Testes: fetch falso para os adaptadores montados a partir do painel. */
   integracoesFetch?: typeof fetch;
+  /** Testes: fetch falso para o servidor de atualizações do app (GitHub). */
+  appUpdatesFetch?: typeof fetch;
   logger?: boolean;
   /** Socket.IO (desligado nos testes de rota). */
   realtime?: boolean;
@@ -129,6 +132,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(
     async (v1) => {
       await v1.register(publicRoutes, { prefix: '/public' });
+      await v1.register(appUpdateRoutes, { prefix: '/app-updates', fetchFn: opts.appUpdatesFetch });
       await v1.register(arquivoRoutes, { prefix: '/arquivos' });
       await v1.register(authRoutes, { prefix: '/auth' });
       await v1.register(meRoutes, { prefix: '/me' });

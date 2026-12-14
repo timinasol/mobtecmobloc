@@ -1,11 +1,10 @@
 name: Atualização automática do app
 
-# Publica as mudanças do app (telas e lógica JS) pelo EAS Update no canal `production`.
-# Os apps instalados baixam a versão nova sozinhos ao abrir — sem instalar APK de novo.
-# Mudança nativa (biblioteca nativa nova, permissão, ícone, versão do Expo): suba "version" no
-# app.json; o APK novo sai pelo workflow "APK de teste" e as atualizações seguintes valem para ele.
-# Requer o segredo EXPO_TOKEN (expo.dev → Account settings → Access tokens) em
-# GitHub → Settings → Secrets and variables → Actions. Sem o segredo, o job é pulado.
+# Publica as mudanças do app (telas e lógica JS) para os celulares, sem instalar APK de novo.
+# Exporta o bundle e cria uma release "app-update-android-<versão>-<commit>" com os arquivos;
+# a API (/api/v1/app-updates) entrega ao app ao abrir. Não precisa de conta/segredo do Expo.
+# Mudança nativa (biblioteca nativa nova, permissão, plugin, versão do Expo): suba "version" no
+# app.json — o APK novo sai pelo workflow "APK de teste" e as próximas atualizações valem para ele.
 on:
   workflow_dispatch:
   push:
@@ -14,7 +13,11 @@ on:
       - 'apps/mobile/**'
       - 'packages/shared/**'
       - 'packages/ui/**'
+      - 'scripts/app-update-manifest.mjs'
       - '.github/workflows/app-update.yml'
+
+permissions:
+  contents: write
 
 concurrency:
   group: app-update
@@ -25,34 +28,36 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       EXPO_PUBLIC_API_URL: https://apimobloc.mobtec.com.br
       EXPO_PUBLIC_TENANT_SLUG: mobloc
+      NODE_ENV: production
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Conferir segredo EXPO_TOKEN
-        id: token
-        run: |
-          if [ -z "$EXPO_TOKEN" ]; then
-            echo "::warning::EXPO_TOKEN não configurado — atualização automática não publicada."
-            echo "ok=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ok=true" >> "$GITHUB_OUTPUT"
-          fi
       - uses: actions/checkout@v4
-        if: steps.token.outputs.ok == 'true'
       - uses: pnpm/action-setup@v4
-        if: steps.token.outputs.ok == 'true'
       - uses: actions/setup-node@v4
-        if: steps.token.outputs.ok == 'true'
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-        if: steps.token.outputs.ok == 'true'
-      - name: Publicar no canal production
-        if: steps.token.outputs.ok == 'true'
+        env: { NODE_ENV: development }
+      - name: Exportar o app (Android)
         working-directory: apps/mobile
         run: |
-          npx --yes eas-cli@latest update \
-            --channel production \
-            --platform android \
-            --message "${GITHUB_SHA::7} $(git log -1 --pretty=%s | head -c 80)" \
-            --non-interactive
+          npx expo export --platform android --output-dir "$RUNNER_TEMP/dist"
+          npx expo config --type public --json > "$RUNNER_TEMP/expo-config.json"
+      - name: Montar a atualização
+        run: node scripts/app-update-manifest.mjs "$RUNNER_TEMP/dist" "$RUNNER_TEMP/expo-config.json" android "$RUNNER_TEMP/update"
+      - name: Publicar release
+        run: |
+          RUNTIME="$(cat "$RUNNER_TEMP/update/RUNTIME")"
+          rm "$RUNNER_TEMP/update/RUNTIME"
+          TAG="app-update-android-${RUNTIME}-${GITHUB_SHA::7}"
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" "$RUNNER_TEMP"/update/* \
+            --target "$GITHUB_SHA" --latest=false \
+            --title "App ${RUNTIME} · ${GITHUB_SHA::7}" \
+            --notes "Atualização automática do app (versão nativa ${RUNTIME}). Gerada pelo workflow app-update.yml; os celulares baixam pela API."
+      - name: Apagar atualizações antigas (mantém as 5 mais novas)
+        run: |
+          gh release list --limit 200 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("app-update-"))] | sort_by(.createdAt) | reverse | .[5:] | .[].tagName' \
+          | while read -r t; do gh release delete "$t" --yes --cleanup-tag; done
