@@ -39,14 +39,14 @@ export const pagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
       ...(q.status ? { status: q.status } : {}),
       ...(q.tipo ? { tipo: q.tipo } : {}),
       ...(q.locacaoId ? { locacaoId: q.locacaoId } : {}),
-      ...(q.clienteId ? { locacao: { clienteId: q.clienteId } } : {}),
+      ...(q.clienteId ? { OR: [{ locacao: { clienteId: q.clienteId } }, { reserva: { clienteId: q.clienteId } }] } : {}),
       ...(q.vencimentoDe || q.vencimentoAte ? { vencimento: { ...(q.vencimentoDe ? { gte: q.vencimentoDe } : {}), ...(q.vencimentoAte ? { lte: q.vencimentoAte } : {}) } } : {}),
     };
     const [data, total, somas] = await Promise.all([
       db.pagamento.findMany({
         where,
         orderBy: { vencimento: 'desc' },
-        include: { locacao: { select: { id: true, cliente: { select: { id: true, nome: true } }, moto: { select: { chassi: true, modelo: true } } } } },
+        include: { locacao: { select: { id: true, cliente: { select: { id: true, nome: true } }, moto: { select: { chassi: true, modelo: true } } } }, reserva: { select: { id: true, cliente: { select: { id: true, nome: true } }, moto: { select: { chassi: true, modelo: true } } } } },
         omit: { gatewayPayload: true },
         ...toSkipTake(q),
       }),
@@ -90,14 +90,14 @@ export const pagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
     const { db, tenantId } = requestContext(req);
     const linhas = await db.pagamento.findMany({
       where: { tenantId, ...(req.query.status ? { status: req.query.status } : {}) },
-      include: { locacao: { select: { cliente: { select: { nome: true, cpf: true } }, moto: { select: { chassi: true } } } } },
+      include: { locacao: { select: { cliente: { select: { nome: true, cpf: true } }, moto: { select: { chassi: true } } } }, reserva: { select: { cliente: { select: { nome: true, cpf: true } }, moto: { select: { chassi: true } } } } },
       orderBy: { vencimento: 'asc' },
       take: 50_000,
     });
     const csv = [
       'id;tipo;status;metodo;valor;valor_pago;vencimento;pago_em;cliente;cpf;chassi;gateway_charge',
       ...linhas.map((p) =>
-        [p.id, p.tipo, p.status, p.metodo, (p.valorCentavos / 100).toFixed(2), p.valorPagoCentavos ? (p.valorPagoCentavos / 100).toFixed(2) : '', p.vencimento.toISOString(), p.pagoEm?.toISOString() ?? '', p.locacao?.cliente.nome ?? '', p.locacao?.cliente.cpf ?? '', p.locacao?.moto.chassi ?? '', p.gatewayChargeId ?? ''].join(';'),
+        [p.id, p.tipo, p.status, p.metodo, (p.valorCentavos / 100).toFixed(2), p.valorPagoCentavos ? (p.valorPagoCentavos / 100).toFixed(2) : '', p.vencimento.toISOString(), p.pagoEm?.toISOString() ?? '', (p.locacao ?? p.reserva)?.cliente.nome ?? '', (p.locacao ?? p.reserva)?.cliente.cpf ?? '', (p.locacao ?? p.reserva)?.moto.chassi ?? '', p.gatewayChargeId ?? ''].join(';'),
       ),
     ].join('\n');
     return reply.type('text/csv; charset=utf-8').header('Content-Disposition', 'attachment; filename="recebiveis.csv"').send(csv);

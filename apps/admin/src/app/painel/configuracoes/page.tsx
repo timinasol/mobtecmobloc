@@ -10,6 +10,7 @@ import { useAuth } from '@/lib/auth';
 import { cn, dataHora } from '@/lib/utils';
 import { Integracoes } from './integracoes';
 import { Permissoes } from './permissoes';
+import { rotulo } from '@/lib/rotulos';
 
 interface Config { empresa: { nome: string; cnpj: string; slug: string }; parametros: Record<string, number | boolean | number[]>; integracoes: Record<string, string> }
 type Aba = 'Parâmetros' | 'Integrações' | 'Usuários' | 'Permissões' | 'Contratos' | 'Auditoria';
@@ -59,8 +60,8 @@ function Parametros() {
   if (!data) return null;
   const campos: Array<[string, string, string]> = [
     ['toleranciaHoras', 'Tolerância de inadimplência (h)', 'Tempo após o vencimento até o bloqueio automático'],
-    ['bloqueioAutomatico', 'Bloqueio automático', 'true/false'],
-    ['lembretesDiasAntes', 'Lembretes (dias antes)', 'Ex.: 2,0 = D-2 e no dia'],
+    ['bloqueioAutomatico', 'Bloqueio automático', 'Bloqueia a moto do cliente em atraso depois da tolerância (só com a moto parada)'],
+    ['lembretesDiasAntes', 'Lembretes (dias antes)', 'Separados por vírgula. Ex.: 2,0 = dois dias antes e no dia do vencimento'],
     ['reservaHoras', 'Validade da reserva (h)', ''],
     ['bateriaMinima', 'Alerta de bateria (%)', ''],
     ['rastreadorOnlineHoras', 'Rastreador online nas últimas (h)', 'Requisito para locar'],
@@ -87,12 +88,16 @@ function Parametros() {
         <CardTitle>Empresa</CardTitle>
         <dl className="grid gap-3"><Info rotulo="Nome">{data.empresa.nome}</Info><Info rotulo="CNPJ">{data.empresa.cnpj}</Info><Info rotulo="Código no app">{data.empresa.slug}</Info></dl>
         <CardTitle className="mt-6">Integrações</CardTitle>
-        <dl className="grid gap-2">{Object.entries(data.integracoes).map(([k, v]) => <Info key={k} rotulo={k}><Badge tom={v === 'mock' || v === 'log' || v === 'memory' ? 'amarelo' : 'verde'}>{v}</Badge></Info>)}</dl>
-        <p className="mt-3 text-xs text-muted">“mock”/“log” = simulado. Configure as chaves reais no .env da API (Traccar, Pagar.me, notificações).</p>
+        <dl className="grid gap-2">{Object.entries(data.integracoes).map(([k, v]) => <Info key={k} rotulo={NOME_INTEGRACAO[k] ?? k}><Badge tom={SIMULADO.has(v) ? 'amarelo' : 'verde'}>{VALOR_INTEGRACAO[v] ?? v}</Badge></Info>)}</dl>
+        <p className="mt-3 text-xs text-muted">“Simulado” quer dizer que ainda não há chave configurada. Configure na aba Integrações.</p>
       </Card>
     </div>
   );
 }
+
+const NOME_INTEGRACAO: Record<string, string> = { rastreamento: 'Rastreamento', pagamentos: 'Pagamentos', assinatura: 'Assinatura de contrato', armazenamento: 'Armazenamento', notificacoes: 'Notificações' };
+const VALOR_INTEGRACAO: Record<string, string> = { mock: 'Simulado', log: 'Simulado', memory: 'Em memória (teste)', interno: 'No próprio app', real: 'Ativo', traccar: 'Traccar', pagarme: 'Pagar.me', clicksign: 'Clicksign', s3: 'S3', local: 'Disco do servidor' };
+const SIMULADO = new Set(['mock', 'log', 'memory']);
 
 interface Usuario { id: string; nome: string; email: string; role: string; ativo: boolean; createdAt: string }
 function Usuarios() {
@@ -106,7 +111,7 @@ function Usuarios() {
       <Tabela carregando={isLoading} linhas={data?.data} chave={(u) => u.id} colunas={[
         { titulo: 'Nome', render: (u) => u.nome },
         { titulo: 'E-mail', render: (u) => u.email },
-        { titulo: 'Perfil', render: (u) => <Select className="h-8 w-40" value={u.role} onChange={(e) => trocarPerfil.mutate({ id: u.id, role: e.target.value })}>{['ADMIN', 'FINANCEIRO', 'OPERACAO', 'ATENDIMENTO', 'VISTORIADOR'].map((r) => <option key={r}>{r}</option>)}{u.role === 'SUPER_ADMIN' && <option>SUPER_ADMIN</option>}</Select> },
+        { titulo: 'Perfil', render: (u) => <Select className="h-8 w-40" value={u.role} onChange={(e) => trocarPerfil.mutate({ id: u.id, role: e.target.value })}>{['ADMIN', 'FINANCEIRO', 'OPERACAO', 'ATENDIMENTO', 'VISTORIADOR'].map((r) => <option key={r} value={r}>{rotulo(r)}</option>)}{u.role === 'SUPER_ADMIN' && <option>SUPER_ADMIN</option>}</Select> },
         { titulo: 'Situação', render: (u) => <Badge tom={u.ativo ? 'verde' : 'neutro'}>{u.ativo ? 'ativo' : 'inativo'}</Badge> },
         { titulo: '', render: (u) => <Button size="sm" variant="ghost" onClick={() => alternar.mutate(u)}>{u.ativo ? 'Desativar' : 'Ativar'}</Button> },
       ]} />
@@ -124,7 +129,7 @@ function NovoUsuario({ aberto, onFechar }: { aberto: boolean; onFechar: () => vo
         <Field label="Nome"><Input value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} /></Field>
         <Field label="E-mail"><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
         <Field label="Senha inicial (mín. 8)"><Input type="password" value={f.senha} onChange={(e) => setF({ ...f, senha: e.target.value })} /></Field>
-        <Field label="Perfil"><Select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{['ADMIN', 'FINANCEIRO', 'OPERACAO', 'ATENDIMENTO', 'VISTORIADOR'].map((r) => <option key={r}>{r}</option>)}</Select></Field>
+        <Field label="Perfil"><Select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{['ADMIN', 'FINANCEIRO', 'OPERACAO', 'ATENDIMENTO', 'VISTORIADOR'].map((r) => <option key={r} value={r}>{rotulo(r)}</option>)}</Select></Field>
       </div>
       <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={onFechar}>Cancelar</Button><Button loading={acao.isPending} onClick={() => acao.mutate(undefined)}>Criar</Button></div>
     </Dialog>
@@ -142,7 +147,7 @@ function Templates() {
       <p className="mb-4 text-sm text-muted">Variáveis: {'{{empresa.nome}} {{empresa.cnpj}} {{cliente.nome}} {{cliente.cpf}} {{cliente.endereco}} {{moto.chassi}} {{moto.numeroMotor}} {{moto.marca}} {{moto.modelo}} {{moto.cor}} {{moto.ano}} {{plano.nome}} {{plano.duracao}} {{plano.duracaoDias}} {{locacao.valor}} {{locacao.caucao}} {{locacao.dataInicio}} {{locacao.dataFim}} {{data.hoje}}'}</p>
       <Tabela linhas={data} chave={(t) => t.id} colunas={[
         { titulo: 'Template', render: (t) => t.nome },
-        { titulo: 'Tipo', render: (t) => t.tipo },
+        { titulo: 'Tipo', render: (t) => rotulo(t.tipo) },
         { titulo: 'Versão', render: (t) => `v${t.versao}` },
         { titulo: 'Situação', render: (t) => <Badge tom={t.ativo ? 'verde' : 'neutro'}>{t.ativo ? 'em uso' : 'histórico'}</Badge> },
         { titulo: 'Criado', render: (t) => dataHora(t.createdAt) },
@@ -165,14 +170,14 @@ function Auditoria() {
   return (
     <>
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        <Input placeholder="Ação (ex.: BLOQUEIO, ESTORNO)" value={f.acao} onChange={(e) => setF({ ...f, acao: e.target.value, page: 1 })} />
+        <Input placeholder="Filtrar ação (ex.: BLOQUEIO)" value={f.acao} onChange={(e) => setF({ ...f, acao: e.target.value, page: 1 })} />
         <Select value={f.entidade} onChange={(e) => setF({ ...f, entidade: e.target.value, page: 1 })}><option value="">Todas as entidades</option>{['Moto', 'Locacao', 'Pagamento', 'ClienteProfile', 'Contrato', 'Vistoria', 'Plano', 'Tenant', 'User', 'Geofence', 'Documento'].map((e) => <option key={e}>{e}</option>)}</Select>
       </div>
       <Tabela carregando={isLoading} linhas={data?.data} chave={(l) => l.id} onClick={setSel} colunas={[
         { titulo: 'Quando', render: (l) => dataHora(l.criadoEm) },
         { titulo: 'Ação', render: (l) => <span className="font-mono text-xs">{l.acao}</span> },
         { titulo: 'Entidade', render: (l) => `${l.entidade} · ${l.entidadeId.slice(-8)}` },
-        { titulo: 'Usuário', render: (l) => l.usuario ? `${l.usuario.nome} (${l.usuario.role})` : 'Sistema' },
+        { titulo: 'Usuário', render: (l) => l.usuario ? `${l.usuario.nome} (${rotulo(l.usuario.role)})` : 'Sistema' },
         { titulo: 'IP', render: (l) => l.ip ?? '—' },
       ]} />
       <Paginacao meta={data?.meta} onPage={(page) => setF({ ...f, page })} />

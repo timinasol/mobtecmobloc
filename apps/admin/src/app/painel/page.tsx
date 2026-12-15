@@ -7,6 +7,7 @@ import { Mapa, type PontoMoto, type CercaMapa } from '@/components/mapa';
 import { useGet } from '@/hooks/use-api';
 import { useRealtime } from '@/lib/realtime';
 import { brl, data } from '@/lib/utils';
+import { rotulo } from '@/lib/rotulos';
 
 interface Kpis {
   frota: { total: number; porStatus: Record<string, number> };
@@ -48,7 +49,7 @@ export default function Dashboard() {
         <Kpi titulo="Motos bloqueadas" valor={k?.motosBloqueadas ?? 0} tom={k?.motosBloqueadas ? 'vermelho' : undefined} />
         <Kpi titulo="Chamados abertos" valor={k?.chamadosAbertos ?? 0} tom={k?.chamadosAbertos ? 'amarelo' : undefined} />
         <Kpi titulo="Reservas ativas" valor={k?.reservasAtivas ?? 0} />
-        <Kpi titulo="Alertas abertos" valor={alertas.reduce((s, [, n]) => s + n, 0)} tom={alertas.length ? 'amarelo' : undefined} detalhe={alertas.map(([t, n]) => `${t.toLowerCase().replace(/_/g, ' ')}: ${n}`).join(' · ') || undefined} />
+        <Kpi titulo="Alertas abertos" valor={alertas.reduce((s, [, n]) => s + n, 0)} tom={alertas.length ? 'amarelo' : undefined} detalhe={alertas.map(([t, n]) => `${rotulo(t)}: ${n}`).join(' · ') || undefined} />
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">

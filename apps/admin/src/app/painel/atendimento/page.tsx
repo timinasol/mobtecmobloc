@@ -8,6 +8,7 @@ import { Status } from '@/components/status';
 import { patch, post, useAcao, useGet } from '@/hooks/use-api';
 import { useRealtime } from '@/lib/realtime';
 import { cn, dataHora } from '@/lib/utils';
+import { rotulo } from '@/lib/rotulos';
 
 interface Chamado { id: string; categoria: string; descricao: string; status: string; slaAte: string; slaEstourado: boolean; resposta: string | null; createdAt: string; cliente: { id: string; nome: string; telefone: string | null }; moto: { chassi: string } | null; atendente: { nome: string } | null }
 interface Conversa { cliente: { id: string; nome: string }; ultimaMensagem: { texto: string; criadaEm: string; deAtendente: boolean }; naoLidas: number }
@@ -88,7 +89,7 @@ function Chamados() {
         <Tabela carregando={isLoading} linhas={data?.data} chave={(c) => c.id} onClick={setSel} colunas={[
           { titulo: 'Aberto em', render: (c) => dataHora(c.createdAt) },
           { titulo: 'Cliente', render: (c) => c.cliente.nome },
-          { titulo: 'Categoria', render: (c) => c.categoria },
+          { titulo: 'Categoria', render: (c) => rotulo(c.categoria) },
           { titulo: 'Status', render: (c) => <Status valor={c.status} /> },
           { titulo: 'SLA', render: (c) => <span className={c.slaEstourado ? 'font-semibold text-danger' : ''}>{dataHora(c.slaAte)}</span> },
         ]} />
@@ -96,7 +97,7 @@ function Chamados() {
       <Card>
         {sel ? (
           <>
-            <CardTitle>{sel.categoria} · {sel.cliente.nome}</CardTitle>
+            <CardTitle>{rotulo(sel.categoria)} · {sel.cliente.nome}</CardTitle>
             <p className="text-sm">{sel.descricao}</p>
             <p className="mt-2 text-xs text-muted">{sel.cliente.telefone} · moto {sel.moto?.chassi ?? '—'}</p>
             <textarea className="mt-4 min-h-24 w-full rounded-lg border border-border p-2 text-sm" placeholder="Resposta ao cliente" value={resposta} onChange={(e) => setResposta(e.target.value)} />

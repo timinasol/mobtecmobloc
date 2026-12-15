@@ -9,6 +9,7 @@ import { Status } from '@/components/status';
 import { patch, post, useAcao, useGet } from '@/hooks/use-api';
 import { brl, data, reaisParaCentavos } from '@/lib/utils';
 import { mascaraMoeda } from '@mobloc/shared';
+import { rotulo } from '@/lib/rotulos';
 
 interface OS { id: string; tipo: string; status: string; descricao: string; oficina: string | null; custoCentavos: number; abertaEm: string; concluidaEm: string | null; moto: { chassi: string; modelo: string; hodometroKm: number } }
 
@@ -20,7 +21,7 @@ export default function ManutencaoPage() {
   const [concluir, setConcluir] = useState<OS | null>(null);
   return (
     <>
-      <PageHeader titulo="Manutenção" descricao="Abrir OS leva a moto para MANUTENCAO; concluir devolve para DISPONIVEL" acoes={<Button onClick={() => setNova(true)}><Plus className="h-4 w-4" /> Nova OS</Button>} />
+      <PageHeader titulo="Manutenção" descricao="Abrir uma OS coloca a moto em manutenção; ao concluir, ela volta a ficar disponível" acoes={<Button onClick={() => setNova(true)}><Plus className="h-4 w-4" /> Nova OS</Button>} />
       {!!preventivas?.length && (
         <Card className="mb-6 border-l-4 border-l-brand-yellow">
           <CardTitle>Preventivas vencidas</CardTitle>
@@ -31,7 +32,7 @@ export default function ManutencaoPage() {
       <Tabela carregando={isLoading} linhas={r?.data} chave={(o) => o.id} colunas={[
         { titulo: 'Abertura', render: (o) => data(o.abertaEm) },
         { titulo: 'Moto', render: (o) => <>{o.moto.modelo} <span className="font-mono text-xs text-muted">{o.moto.chassi}</span></> },
-        { titulo: 'Tipo', render: (o) => o.tipo },
+        { titulo: 'Tipo', render: (o) => rotulo(o.tipo) },
         { titulo: 'Descrição', render: (o) => o.descricao },
         { titulo: 'Custo', render: (o) => brl(o.custoCentavos) },
         { titulo: 'Status', render: (o) => <Status valor={o.status} /> },

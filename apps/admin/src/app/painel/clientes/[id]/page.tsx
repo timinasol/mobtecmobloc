@@ -14,6 +14,7 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { lerLinkAcesso } from '@/lib/link-acesso';
 import { brl, data } from '@/lib/utils';
+import { rotulo } from '@/lib/rotulos';
 
 interface Ficha {
   id: string; nome: string; email: string; cpf: string | null; telefone: string | null; createdAt: string;
@@ -60,7 +61,7 @@ export default function ClienteFicha({ params }: { params: Promise<{ id: string 
             <Info rotulo="CNH">{p?.cnhNumero}</Info>
             <Info rotulo="Consentimento LGPD">{data(p?.consentimentoLgpdEm)}</Info>
           </dl>
-          <p className="mt-3 text-sm">{p?.logradouro}, {p?.numero} — {p?.bairro}, {p?.cidade}/{p?.uf} · {p?.cep}</p>
+          <p className="mt-3 text-sm">{enderecoTexto(p) ?? <span className="text-muted">Endereço não informado</span>}</p>
           {p?.motivoReprovacao && <p className="mt-3 rounded bg-red-50 p-2 text-sm text-danger">Reprovado: {p.motivoReprovacao}</p>}
           {p?.listaRestritiva && <p className="mt-3 rounded bg-red-50 p-2 text-sm text-danger">Lista restritiva: {p.motivoRestricao}</p>}
         </Card>
@@ -71,7 +72,7 @@ export default function ClienteFicha({ params }: { params: Promise<{ id: string 
             <button key={d.id} onClick={() => verDocumento(d.id)} className="mb-2 flex w-full items-center gap-3 rounded-lg border border-border p-3 text-left text-sm hover:bg-bg">
               <FileImage className="h-5 w-5 text-brand-blue" aria-hidden />
               <span className="flex flex-col">
-                {d.tipo.replace(/_/g, ' ')}
+                {rotulo(d.tipo)}
                 {d.tipo === 'SELFIE' && <ProvaVidaInfo valor={d.provaVida} />}
               </span>
               <span className="ml-auto text-xs text-muted">{data(d.createdAt)}</span>
@@ -218,4 +219,12 @@ function AcessoApp({ clienteId, telefone }: { clienteId: string; telefone: strin
       <Button variant={link ? 'ghost' : 'outline'} className="mt-3 min-h-11" loading={reenviar.isPending} onClick={() => reenviar.mutate(undefined)}><Send className="h-4 w-4" aria-hidden /> Reenviar link de acesso</Button>
     </Card>
   );
+}
+
+function enderecoTexto(p: { logradouro: string | null; numero: string | null; bairro: string | null; cidade: string | null; uf: string | null; cep: string | null } | null | undefined): string | null {
+  if (!p) return null;
+  const rua = [p.logradouro, p.numero].filter(Boolean).join(', ');
+  const cidade = [p.cidade, p.uf].filter(Boolean).join('/');
+  const partes = [rua, p.bairro, cidade, p.cep].filter((x): x is string => !!x);
+  return partes.length ? partes.join(' — ') : null;
 }

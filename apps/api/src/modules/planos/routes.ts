@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { diasDoPlanoPorHoras, idParamSchema, planoCreateSchema, planoUpdateSchema, Role, ROLES_INTERNOS } from '@mobloc/shared';
+import { booleanoQuery, diasDoPlanoPorHoras, idParamSchema, planoCreateSchema, planoUpdateSchema, Role, ROLES_INTERNOS } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { erros, security } from '@/lib/route-schemas';
 import { NotFoundError } from '@/lib/errors';
@@ -28,7 +28,7 @@ export const planoRoutes: FastifyPluginAsyncZod = async (app) => {
   const ler = app.requireRole(...ROLES_INTERNOS, Role.CLIENTE);
   const gerir = app.requirePermission('planos.gerenciar');
 
-  app.get('/', { preHandler: ler, schema: { tags, summary: 'Listar planos (cliente vê só os ativos)', security, querystring: z.object({ incluirInativos: z.coerce.boolean().default(false) }), response: { 200: z.array(planoSchema), ...erros } } }, async (req) => {
+  app.get('/', { preHandler: ler, schema: { tags, summary: 'Listar planos (cliente vê só os ativos)', security, querystring: z.object({ incluirInativos: booleanoQuery.default(false) }), response: { 200: z.array(planoSchema), ...erros } } }, async (req) => {
     const { db, tenantId, role } = requestContext(req);
     const soAtivos = role === 'CLIENTE' || !req.query.incluirInativos;
     return db.plano.findMany({ where: { tenantId, deletedAt: null, ...(soAtivos ? { ativo: true } : {}) }, orderBy: [{ duracaoDias: 'asc' }, { duracaoHoras: { sort: 'asc', nulls: 'last' } }] });

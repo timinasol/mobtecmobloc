@@ -13,6 +13,7 @@ import { post, useAcao, useGet } from '@/hooks/use-api';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { brl, data, dataHora } from '@/lib/utils';
+import { rotulo } from '@/lib/rotulos';
 
 export default function LocacaoDetalhe({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -87,9 +88,10 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
           <CardTitle>Fluxo</CardTitle>
           <ol className="space-y-2 text-sm">
             {[
-              ['Pagamento inicial', l.pagamentos?.[0]?.status === 'PAGO'],
+              ['Pagamento inicial', l.statusPagamento === 'PAGO' || l.pagamentos?.some((p) => p.status === 'PAGO')],
               ['Contrato assinado', l.contratos?.some((c) => c.status === 'ASSINADO')],
-              ['Vistoria de entrega', ['ATIVA', 'VENCIDA', 'ENCERRADA'].includes(l.status)],
+              ['Vistoria de entrega', ['AGUARDANDO_CHECKIN', 'ATIVA', 'VENCIDA', 'ENCERRADA'].includes(l.status)],
+              ...(l.status === 'AGUARDANDO_CHECKIN' || l.checkinEm ? [['Check-in na moto', !!l.checkinEm] as const] : []),
               ['Devolução', l.status === 'ENCERRADA'],
             ].map(([t, ok]) => <li key={String(t)} className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${ok ? 'bg-success' : 'bg-slate-300'}`} />{t}</li>)}
           </ol>
@@ -97,10 +99,10 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
       </div>
       <CardTitle className="mt-6">Pagamentos</CardTitle>
       <Tabela linhas={l.pagamentos} chave={(p) => p.id} colunas={[
-        { titulo: 'Tipo', render: (p) => p.tipo },
+        { titulo: 'Tipo', render: (p) => rotulo(p.tipo) },
         { titulo: 'Vencimento', render: (p) => data(p.vencimento) },
         { titulo: 'Valor', render: (p) => brl(p.valorCentavos) },
-        { titulo: 'Método', render: (p) => p.metodo },
+        { titulo: 'Método', render: (p) => p.metodo ? rotulo(p.metodo) : '—' },
         { titulo: 'Status', render: (p) => <Status valor={p.status} /> },
         { titulo: 'Pago em', render: (p) => dataHora(p.pagoEm) },
         { titulo: '', render: (p) => (p.status === 'PENDENTE' || p.status === 'ATRASADO') && tem('pagamentos.cobrar') ? <Button size="sm" variant="outline" onClick={() => setCobrar(p.id)}>Cobrar</Button> : null },

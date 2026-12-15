@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/primitives';
 import { patch, post, useAcao, useGet } from '@/hooks/use-api';
 import { brl, reaisParaCentavos } from '@/lib/utils';
 import { mascaraMoeda, rotuloDuracaoPlano } from '@mobloc/shared';
+import { rotulo } from '@/lib/rotulos';
 
 interface Plano { id: string; nome: string; tipo: string; duracaoDias: number; duracaoHoras: number | null; valorCentavos: number; caucaoCentavos: number; franquiaKm: number | null; ativo: boolean }
 const DIAS: Record<string, number> = { DIARIO: 1, SEMANAL: 7, QUINZENAL: 15, MENSAL: 30, PERSONALIZADO: 10 };
@@ -21,12 +22,12 @@ export default function PlanosPage() {
       <PageHeader titulo="Planos e preços" descricao="Alterações de valores ficam registradas na auditoria" acoes={<Button onClick={() => setEditar('novo')}><Plus className="h-4 w-4" /> Novo plano</Button>} />
       <Tabela carregando={isLoading} linhas={data} chave={(p) => p.id} onClick={setEditar} colunas={[
         { titulo: 'Nome', render: (p) => p.nome },
-        { titulo: 'Tipo', render: (p) => p.tipo },
+        { titulo: 'Tipo', render: (p) => rotulo(p.tipo) },
         { titulo: 'Duração', render: (p) => rotuloDuracaoPlano(p) },
         { titulo: 'Valor', render: (p) => brl(p.valorCentavos) },
         { titulo: 'Caução', render: (p) => brl(p.caucaoCentavos) },
         { titulo: 'Franquia', render: (p) => (p.franquiaKm ? `${p.franquiaKm} km` : 'livre') },
-        { titulo: 'Situação', render: (p) => <Badge tom={p.ativo ? 'verde' : 'neutro'}>{p.ativo ? 'ativo' : 'inativo'}</Badge> },
+        { titulo: 'Situação', render: (p) => <Badge tom={p.ativo ? 'verde' : 'neutro'}>{p.ativo ? 'Ativo' : 'Inativo'}</Badge> },
       ]} />
       {editar && <PlanoDialog plano={editar === 'novo' ? null : editar} onFechar={() => setEditar(null)} />}
     </>
@@ -43,7 +44,7 @@ function PlanoDialog({ plano, onFechar }: { plano: Plano | null; onFechar: () =>
     <Dialog aberto onFechar={onFechar} titulo={plano ? 'Editar plano' : 'Novo plano'}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Nome" className="sm:col-span-2"><Input value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} /></Field>
-        <Field label="Tipo"><Select value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value, unidade: e.target.value === 'PERSONALIZADO' ? f.unidade : 'dias', duracaoDias: String(DIAS[e.target.value]) })}>{Object.keys(DIAS).map((t) => <option key={t}>{t}</option>)}</Select></Field>
+        <Field label="Tipo"><Select value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value, unidade: e.target.value === 'PERSONALIZADO' ? f.unidade : 'dias', duracaoDias: String(DIAS[e.target.value]) })}>{Object.keys(DIAS).map((t) => <option key={t} value={t}>{rotulo(t)}</option>)}</Select></Field>
         <Field label="Duração" erro={qtdValida ? undefined : f.unidade === 'horas' ? 'De 1 a 720 horas.' : 'De 1 a 366 dias.'} dica={f.tipo === 'PERSONALIZADO' ? 'Plano personalizado: em dias ou em horas.' : undefined}>
           <div className="flex gap-2">
             <Input type="number" min={1} value={f.duracaoDias} onChange={(e) => setF({ ...f, duracaoDias: e.target.value })} className="min-w-0 flex-1" aria-label="Quantidade" />

@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/primitives';
 import { Mapa, type CercaMapa } from '@/components/mapa';
 import { del, patch, post, useAcao, useGet } from '@/hooks/use-api';
 import { dataHora } from '@/lib/utils';
+import { rotulo } from '@/lib/rotulos';
 
 type Cerca = CercaMapa & { acao: string; ativo: boolean };
 interface Evento { id: string; tipo: string; ocorridoEm: string; geofence: { nome: string }; moto: { chassi: string } }
@@ -48,7 +49,7 @@ export default function CercasPage() {
           {cercas?.map((c) => (
             <div key={c.id} className="flex items-center gap-2 border-b border-border py-2 text-sm">
               <span className="flex-1">{c.nome}</span>
-              <Badge tom={c.tipo === 'PROIBIDA' ? 'vermelho' : c.tipo === 'PATIO' ? 'azul' : 'verde'}>{c.tipo}</Badge>
+              <Badge tom={c.tipo === 'PROIBIDA' ? 'vermelho' : c.tipo === 'PATIO' ? 'azul' : 'verde'}>{rotulo(c.tipo)}</Badge>
               {c.acao === 'BLOQUEIO' && <Badge tom="vermelho">bloqueia</Badge>}
               <button className="text-xs text-brand-blue" onClick={() => alternar.mutate(c)}>{c.ativo ? 'desativar' : 'ativar'}</button>
               <button onClick={() => remover.mutate(c.id)} aria-label="Remover"><Trash2 className="h-4 w-4 text-muted hover:text-danger" /></button>

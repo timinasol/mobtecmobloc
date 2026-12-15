@@ -13,6 +13,7 @@ import { post, useAcao, useGet } from '@/hooks/use-api';
 import type { Paginado } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { brl, data } from '@/lib/utils';
+import { rotulo } from '@/lib/rotulos';
 
 export default function LocacoesPage() {
   const router = useRouter();
@@ -77,7 +78,7 @@ function NovaLocacao({ aberto, onFechar }: { aberto: boolean; onFechar: () => vo
           </Field>
           <Field label="Forma de pagamento">
             <Select value={f.metodoPagamento} onChange={(e) => setF({ ...f, metodoPagamento: e.target.value })}>
-              {['PIX', 'CARTAO', 'BOLETO', 'DINHEIRO'].map((m) => <option key={m}>{m}</option>)}
+              {['PIX', 'CARTAO', 'BOLETO', 'DINHEIRO'].map((m) => <option key={m} value={m}>{rotulo(m)}</option>)}
             </Select>
           </Field>
         </div>

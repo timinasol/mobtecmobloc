@@ -7,6 +7,7 @@ import { Mapa } from '@/components/mapa';
 import { toast } from 'sonner';
 import { post, useAcao, useGet } from '@/hooks/use-api';
 import { useAuth } from '@/lib/auth';
+import { rotulo } from '@/lib/rotulos';
 
 interface Ponto { id: string; nome: string; endereco: string; lat: number; lng: number; horario: string | null; ativo: boolean; estoque: Record<string, number> }
 
@@ -42,7 +43,7 @@ export default function PontosPage() {
         { titulo: 'Nome', render: (p) => p.nome },
         { titulo: 'Endereço', render: (p) => p.endereco },
         { titulo: 'Horário', render: (p) => p.horario ?? '—' },
-        { titulo: 'Estoque', render: (p) => Object.entries(p.estoque).map(([s, n]) => `${s.toLowerCase()}: ${n}`).join(' · ') || '—' },
+        { titulo: 'Estoque', render: (p) => Object.entries(p.estoque).map(([s, n]) => `${rotulo(s).toLowerCase()}: ${n}`).join(' · ') || '—' },
         ...(tem('pontos.gerenciar') ? [{ titulo: '', render: (p: Ponto) => p.ativo && <Button variant="outline" loading={vincular.isPending && vincular.variables === p.id} onClick={() => vincular.mutate(p.id)}>Usar nas motos sem ponto</Button> }] : []),
       ]} />
       <p className="mt-2 text-xs text-muted">O app mostra este endereço ao cliente para retirar e devolver a moto, com rota até o local. Motos novas recebem o ponto sozinhas quando só existe um.</p>

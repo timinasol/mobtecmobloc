@@ -12,8 +12,9 @@ import { baixar } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { brl, data, dataHora, reaisParaCentavos } from '@/lib/utils';
 import { mascaraMoeda } from '@mobloc/shared';
+import { rotulo } from '@/lib/rotulos';
 
-interface Pag { id: string; tipo: string; status: string; metodo: string; valorCentavos: number; vencimento: string; pagoEm: string | null; descricao: string | null; locacao: { id: string; cliente: { id: string; nome: string }; moto: { chassi: string } } | null }
+interface Pag { id: string; tipo: string; status: string; metodo: string | null; valorCentavos: number; vencimento: string; pagoEm: string | null; descricao: string | null; locacao: { id: string; cliente: { id: string; nome: string }; moto: { chassi: string } } | null; reserva?: { id: string; cliente: { id: string; nome: string }; moto: { chassi: string } } | null }
 interface Lista { data: Pag[]; meta: { page: number; pageSize: number; total: number; totalPages: number }; totais: Record<string, number> }
 
 export default function FinanceiroPage() {
@@ -44,11 +45,11 @@ export default function FinanceiroPage() {
         <Select value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value, page: 1 })}><option value="">Todos os tipos</option>{['LOCACAO', 'RENOVACAO', 'CAUCAO', 'MULTA', 'AVARIA', 'OUTRO'].map((s) => <option key={s}>{s}</option>)}</Select>
       </div>
       <Tabela carregando={isLoading} linhas={r?.data} chave={(p) => p.id} colunas={[
-        { titulo: 'Cliente', render: (p) => p.locacao?.cliente.nome ?? '—' },
-        { titulo: 'Tipo', render: (p) => <span className="text-xs">{p.tipo}<br /><span className="text-muted">{p.descricao}</span></span> },
+        { titulo: 'Cliente', render: (p) => (p.locacao ?? p.reserva)?.cliente.nome ?? '—' },
+        { titulo: 'Tipo', render: (p) => <span className="text-xs">{rotulo(p.tipo)}<br /><span className="text-muted">{p.descricao}</span></span> },
         { titulo: 'Vencimento', render: (p) => data(p.vencimento) },
         { titulo: 'Valor', render: (p) => brl(p.valorCentavos) },
-        { titulo: 'Método', render: (p) => p.metodo },
+        { titulo: 'Método', render: (p) => p.metodo ? rotulo(p.metodo) : '—' },
         { titulo: 'Status', render: (p) => <Status valor={p.status} /> },
         { titulo: 'Pago em', render: (p) => dataHora(p.pagoEm) },
         { titulo: '', render: (p) => (
@@ -73,7 +74,7 @@ function BaixaDialog({ pag, onFechar }: { pag: Pag | null; onFechar: () => void 
   return (
     <Dialog aberto={!!pag} onFechar={onFechar} titulo={`Baixa manual · ${brl(pag?.valorCentavos)}`}>
       <div className="grid gap-3">
-        <Field label="Método"><Select value={f.metodo} onChange={(e) => setF({ ...f, metodo: e.target.value })}>{['DINHEIRO', 'PIX', 'CARTAO', 'BOLETO'].map((m) => <option key={m}>{m}</option>)}</Select></Field>
+        <Field label="Método"><Select value={f.metodo} onChange={(e) => setF({ ...f, metodo: e.target.value })}>{['DINHEIRO', 'PIX', 'CARTAO', 'BOLETO'].map((m) => <option key={m} value={m}>{rotulo(m)}</option>)}</Select></Field>
         <Field label="Valor recebido (opcional)"><Input placeholder="0,00" value={f.valor} onChange={(e) => setF({ ...f, valor: mascaraMoeda(e.target.value) })} inputMode="numeric" /></Field>
         <Field label="Observação (auditada)"><Textarea value={f.observacao} onChange={(e) => setF({ ...f, observacao: e.target.value })} /></Field>
       </div>

@@ -13,6 +13,7 @@ import { Mapa } from '@/components/mapa';
 import { patch, post, useAcao, useGet } from '@/hooks/use-api';
 import { useAuth } from '@/lib/auth';
 import { brl, data, dataHora } from '@/lib/utils';
+import { rotulo } from '@/lib/rotulos';
 
 interface Telemetria { latitude: number; longitude: number; speedKmh: number; ignition: boolean | null; batteryPercent: number | null; online: boolean; fixTime: string }
 interface Comando { id: string; tipo: string; origem: string; status: string; motivo: string; criadoEm: string; usuario: { nome: string } | null }
@@ -94,7 +95,7 @@ export default function MotoDetalhe({ params }: { params: Promise<{ id: string }
           <CardTitle>Comandos do rastreador</CardTitle>
           <Tabela linhas={comandos} chave={(c) => c.id} vazio="Nenhum comando enviado." colunas={[
             { titulo: 'Quando', render: (c) => dataHora(c.criadoEm) },
-            { titulo: 'Tipo', render: (c) => c.tipo },
+            { titulo: 'Tipo', render: (c) => rotulo(c.tipo) },
             { titulo: 'Status', render: (c) => <Status valor={c.status} /> },
             { titulo: 'Autor', render: (c) => c.usuario?.nome ?? 'Sistema' },
             { titulo: 'Motivo', render: (c) => <span className="text-xs">{c.motivo}</span> },
@@ -111,7 +112,7 @@ export default function MotoDetalhe({ params }: { params: Promise<{ id: string }
           <CardTitle className="mt-6">Manutenções</CardTitle>
           <Tabela linhas={manut?.data} chave={(x) => x.id} vazio="Sem manutenções." colunas={[
             { titulo: 'Abertura', render: (x) => data(x.abertaEm) },
-            { titulo: 'Tipo', render: (x) => x.tipo },
+            { titulo: 'Tipo', render: (x) => rotulo(x.tipo) },
             { titulo: 'Descrição', render: (x) => x.descricao },
             { titulo: 'Status', render: (x) => <Status valor={x.status} /> },
           ]} />

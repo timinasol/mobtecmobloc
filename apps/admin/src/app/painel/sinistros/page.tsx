@@ -8,6 +8,7 @@ import { Tabela } from '@/components/ui/table';
 import { Status } from '@/components/status';
 import { patch, post, useAcao, useGet } from '@/hooks/use-api';
 import { brl, dataHora, reaisParaCentavos } from '@/lib/utils';
+import { rotulo } from '@/lib/rotulos';
 
 interface Sinistro { id: string; tipo: string; status: string; descricao: string; boletimOcorrencia: string | null; impactoCentavos: number; ocorridoEm: string; moto: { chassi: string; modelo: string }; locacao: { cliente: { nome: string } } | null }
 
@@ -17,10 +18,10 @@ export default function SinistrosPage() {
   const encerrar = useAcao((s: { id: string; impacto: string }) => patch(`/sinistros/${s.id}`, { status: 'ENCERRADO', impactoCentavos: reaisParaCentavos(s.impacto || '0') }), { sucesso: 'Sinistro encerrado' });
   return (
     <>
-      <PageHeader titulo="Sinistros e ocorrências" descricao="Roubo, furto, acidente — a moto vai para SINISTRADA" acoes={<Button onClick={() => setNovo(true)}><Plus className="h-4 w-4" /> Registrar</Button>} />
+      <PageHeader titulo="Sinistros e ocorrências" descricao="Roubo, furto ou acidente: a moto fica marcada como sinistrada" acoes={<Button onClick={() => setNovo(true)}><Plus className="h-4 w-4" /> Registrar</Button>} />
       <Tabela carregando={isLoading} linhas={data} chave={(s) => s.id} colunas={[
         { titulo: 'Ocorrido', render: (s) => dataHora(s.ocorridoEm) },
-        { titulo: 'Tipo', render: (s) => s.tipo },
+        { titulo: 'Tipo', render: (s) => rotulo(s.tipo) },
         { titulo: 'Moto', render: (s) => <span className="font-mono text-xs">{s.moto.chassi}</span> },
         { titulo: 'Cliente', render: (s) => s.locacao?.cliente.nome ?? '—' },
         { titulo: 'B.O.', render: (s) => s.boletimOcorrencia ?? '—' },
@@ -41,7 +42,7 @@ function NovoSinistro({ aberto, onFechar }: { aberto: boolean; onFechar: () => v
     <Dialog aberto={aberto} onFechar={onFechar} titulo="Registrar sinistro">
       <div className="grid gap-3">
         <Field label="Moto"><Select value={f.motoId} onChange={(e) => setF({ ...f, motoId: e.target.value })}><option value="">Selecione</option>{motos.data?.data.map((m) => <option key={m.id} value={m.id}>{m.modelo} · {m.chassi}</option>)}</Select></Field>
-        <Field label="Tipo"><Select value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value })}>{['ROUBO', 'FURTO', 'ACIDENTE', 'INCENDIO', 'OUTRO'].map((t) => <option key={t}>{t}</option>)}</Select></Field>
+        <Field label="Tipo"><Select value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value })}>{['ROUBO', 'FURTO', 'ACIDENTE', 'INCENDIO', 'OUTRO'].map((t) => <option key={t} value={t}>{rotulo(t)}</option>)}</Select></Field>
         <Field label="Quando"><Input type="datetime-local" value={f.ocorridoEm} onChange={(e) => setF({ ...f, ocorridoEm: e.target.value })} /></Field>
         <Field label="Nº do B.O."><Input value={f.boletimOcorrencia} onChange={(e) => setF({ ...f, boletimOcorrencia: e.target.value })} /></Field>
         <Field label="Descrição"><Textarea value={f.descricao} onChange={(e) => setF({ ...f, descricao: e.target.value })} /></Field>

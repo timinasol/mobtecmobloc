@@ -21,5 +21,18 @@ export const ROTULO_STATUS: Record<string, [string, string]> = {
   ASSINADO: ['Assinado', cores.verde],
   AGUARDANDO_PAGAMENTO: ['Aguardando pagamento', cores.amarelo],
   CONFIRMADA: ['Reserva confirmada', cores.verde],
+  CONVERTIDA: ['Virou locação', cores.azul],
+  EXPIRADA: ['Reserva expirada', cores.muted],
+  CANCELADA: ['Cancelada', cores.muted],
+  ENCERRADA: ['Encerrada', cores.muted],
+  ENCERRADO: ['Encerrado', cores.muted],
+  EM_ANALISE: ['Em análise', cores.azul],
+  APROVADO: ['Aprovado', cores.verde],
+  REPROVADO: ['Reprovado', cores.vermelho],
 };
-export const status = (v: string): [string, string] => ROTULO_STATUS[v] ?? [v.replace(/_/g, ' ').toLowerCase(), cores.muted];
+export const status = (v: string): [string, string] => {
+  const conhecido = ROTULO_STATUS[v];
+  if (conhecido) return conhecido;
+  const t = v.replace(/_/g, ' ').toLowerCase();
+  return [t.charAt(0).toUpperCase() + t.slice(1), cores.muted];
+};

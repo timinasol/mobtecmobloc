@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo } from 'react';
+import { rotulo } from '@/lib/rotulos';
 import L from 'leaflet';
 import { CircleMarker, MapContainer, Polygon, Polyline, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 
@@ -75,7 +76,7 @@ export default function MapaFrota({
       <Cliques onClick={onClickMapa} />
       {cercas.map((c) => (
         <Polygon key={c.id} positions={c.geojson.coordinates[0]!.map(([lng, lat]) => [lat!, lng!] as [number, number])} pathOptions={{ color: corCerca[c.tipo] ?? '#2E66A5', weight: 2, fillOpacity: 0.08 }}>
-          <Popup>{c.nome} ({c.tipo.toLowerCase()})</Popup>
+          <Popup>{c.nome} ({rotulo(c.tipo).toLowerCase()})</Popup>
         </Polygon>
       ))}
       {rota && rota.length > 1 && <Polyline positions={rota} pathOptions={{ color: '#2E66A5', weight: 4 }} />}

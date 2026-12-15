@@ -1,6 +1,17 @@
 import { z } from 'zod';
 
 export const idSchema = z.string().min(1);
+
+/**
+ * Booleano vindo da query string. `z.coerce.boolean()` trata "false" como true
+ * (qualquer texto não vazio vira true); aqui só "true"/"1" são verdadeiros.
+ */
+export const booleanoQuery = z.preprocess((v) => {
+  if (typeof v === 'boolean') return v;
+  if (v === 'true' || v === '1') return true;
+  if (v === 'false' || v === '0') return false;
+  return v;
+}, z.boolean());
 export const idParamSchema = z.object({ id: idSchema });
 
 export const paginacaoQuerySchema = z.object({

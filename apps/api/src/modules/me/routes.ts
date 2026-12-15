@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { calcularProgressoLocacao, documentoTipoSchema, isCpfValido, lerConfiguracoesTenant, perfilUpdateSchema, provaVidaSchema, Role, type ProvaVida } from '@mobloc/shared';
+import { booleanoQuery, calcularProgressoLocacao, documentoTipoSchema, isCpfValido, lerConfiguracoesTenant, perfilUpdateSchema, provaVidaSchema, Role, type ProvaVida } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { erros, security } from '@/lib/route-schemas';
 import { BusinessRuleError, NotFoundError, ValidationError } from '@/lib/errors';
@@ -205,7 +205,7 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
   });
 
   // ─── Notificações ───
-  app.get('/notificacoes', { preHandler: qualquer, schema: { tags, summary: 'Minhas notificações', security, querystring: z.object({ naoLidas: z.coerce.boolean().default(false) }) } }, async (req) => {
+  app.get('/notificacoes', { preHandler: qualquer, schema: { tags, summary: 'Minhas notificações', security, querystring: z.object({ naoLidas: booleanoQuery.default(false) }) } }, async (req) => {
     const { db, userId, tenantId } = requestContext(req);
     return db.notificacao.findMany({ where: { userId, tenantId, ...(req.query.naoLidas ? { lidaEm: null } : {}) }, orderBy: { criadaEm: 'desc' }, take: 100 });
   });

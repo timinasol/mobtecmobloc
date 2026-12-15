@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MetodoPagamento, Role, StatusKyc, StatusPagamento, TipoDocumento, TipoPagamento, TipoPlano } from '../enums';
 import { isCpfValido, normalizarCpf } from '../cpf';
-import { paginacaoQuerySchema } from './common';
+import { booleanoQuery, paginacaoQuerySchema } from './common';
 
 export const cpfSchema = z
   .string()
@@ -105,7 +105,7 @@ export const listaRestritivaSchema = z.object({ restrito: z.boolean(), motivo: z
 export const clienteListQuerySchema = paginacaoQuerySchema.extend({
   statusKyc: z.nativeEnum(StatusKyc).optional(),
   busca: z.string().trim().optional(),
-  listaRestritiva: z.coerce.boolean().optional(),
+  listaRestritiva: booleanoQuery.optional(),
 });
 export const documentoTipoSchema = z.nativeEnum(TipoDocumento);
 

@@ -10,7 +10,7 @@ import {
   TipoManutencao,
   TipoSinistro,
 } from '../enums';
-import { paginacaoQuerySchema } from './common';
+import { booleanoQuery, paginacaoQuerySchema } from './common';
 
 const coord = z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]);
 
@@ -38,7 +38,7 @@ export const geofenceUpdateSchema = geofenceCreateSchema.partial();
 
 export const alertaListQuerySchema = paginacaoQuerySchema.extend({
   tipo: z.nativeEnum(TipoAlerta).optional(),
-  resolvido: z.coerce.boolean().optional(),
+  resolvido: booleanoQuery.optional(),
   motoId: z.string().optional(),
 });
 

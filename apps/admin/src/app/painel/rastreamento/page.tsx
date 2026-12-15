@@ -10,6 +10,7 @@ import { useGet } from '@/hooks/use-api';
 import { api } from '@/lib/api';
 import { useRealtime } from '@/lib/realtime';
 import { dataHora } from '@/lib/utils';
+import { rotulo } from '@/lib/rotulos';
 
 type MotoFrota = PontoMoto & { ultimaComunicacaoEm: string | null; ignicao: boolean | null };
 interface Comando { id: string; tipo: string; origem: string; status: string; motivo: string; criadoEm: string; moto: { chassi: string }; usuario: { nome: string } | null }
@@ -72,8 +73,8 @@ export default function RastreamentoPage() {
       <Tabela linhas={comandos} chave={(c) => c.id} vazio="Nenhum comando." colunas={[
         { titulo: 'Quando', render: (c) => dataHora(c.criadoEm) },
         { titulo: 'Moto', render: (c) => <span className="font-mono text-xs">{c.moto.chassi}</span> },
-        { titulo: 'Comando', render: (c) => c.tipo },
-        { titulo: 'Origem', render: (c) => c.usuario?.nome ?? c.origem },
+        { titulo: 'Comando', render: (c) => rotulo(c.tipo) },
+        { titulo: 'Origem', render: (c) => c.usuario?.nome ?? rotulo(c.origem) },
         { titulo: 'Status', render: (c) => <Status valor={c.status} /> },
         { titulo: 'Motivo', render: (c) => <span className="text-xs">{c.motivo}</span> },
       ]} />

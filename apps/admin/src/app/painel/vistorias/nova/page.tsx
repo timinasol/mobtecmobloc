@@ -9,8 +9,11 @@ import { Card, CardTitle, Field, Input, PageHeader, Select, Textarea } from '@/c
 import { post, useAcao, useGet } from '@/hooks/use-api';
 import { api } from '@/lib/api';
 import { brl, reaisParaCentavos } from '@/lib/utils';
+import { rotulo } from '@/lib/rotulos';
 
 const ROTULO: Record<string, string> = { FRENTE: 'Frente', TRASEIRA: 'Traseira', LATERAL_ESQUERDA: 'Lateral esq.', LATERAL_DIREITA: 'Lateral dir.', PAINEL: 'Painel', CHASSI: 'Chassi gravado' };
+
+const ROTULO_LOCACAO: Record<string, string> = { PENDENTE_VISTORIA: 'aguardando vistoria de entrega', ATIVA: 'ativa', VENCIDA: 'vencida' };
 
 export default function NovaVistoriaPage() {
   return <Suspense><NovaVistoria /></Suspense>;
@@ -96,7 +99,7 @@ function NovaVistoria() {
     <>
       <PageHeader titulo="Nova vistoria" descricao="Use no tablet/celular: as fotos abrem a câmera" />
       <Card className="mb-6">
-        <Field label="Locação"><Select value={locacaoId} onChange={(e) => setLocacaoId(e.target.value)}><option value="">Selecione</option>{abertas.map((l) => <option key={l.id} value={l.id}>{l.cliente?.nome} · {l.moto?.modelo} · {l.status}</option>)}</Select></Field>
+        <Field label="Locação"><Select value={locacaoId} onChange={(e) => setLocacaoId(e.target.value)}><option value="">Selecione</option>{abertas.map((l) => <option key={l.id} value={l.id}>{l.cliente?.nome} · {l.moto?.modelo} · {ROTULO_LOCACAO[l.status] ?? l.status}</option>)}</Select></Field>
         {loc && <p className="mt-3 text-sm">Tipo: <strong>{tipo === 'ENTREGA' ? 'Entrega' : 'Devolução'}</strong> · chassi cadastrado termina em <strong>{loc.moto?.chassi.slice(-6)}</strong></p>}
       </Card>
       {loc && (
@@ -125,7 +128,7 @@ function NovaVistoria() {
             <CardTitle>3. Checklist</CardTitle>
             {checklist.map((c, i) => (
               <div key={c.item} className="flex items-center gap-3 border-b border-border py-2 text-sm">
-                <span className="w-32 font-medium">{c.item}</span>
+                <span className="w-32 font-medium">{rotulo(c.item)}</span>
                 <button type="button" onClick={() => setChecklist(checklist.map((x, j) => (j === i ? { ...x, ok: !x.ok } : x)))} className={`rounded-full px-3 py-1 text-xs ${c.ok ? 'bg-green-50 text-success' : 'bg-red-50 text-danger'}`}>{c.ok ? 'OK' : 'Problema'}</button>
                 <Input className="h-8 flex-1" placeholder="Observação" value={c.observacao} onChange={(e) => setChecklist(checklist.map((x, j) => (j === i ? { ...x, observacao: e.target.value } : x)))} />
               </div>

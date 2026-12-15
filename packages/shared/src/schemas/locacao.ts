@@ -64,6 +64,7 @@ export const locacaoResponseSchema = z.object({
   status: z.nativeEnum(StatusLocacao),
   statusPagamento: z.nativeEnum(StatusPagamento),
   locacaoOrigemId: z.string().nullable(),
+  checkinEm: z.date().nullable().optional(),
   observacoes: z.string().nullable(),
   createdAt: z.date(),
   updatedAt: z.date(),
