@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { MetodoPagamento, Role, StatusKyc, StatusPagamento, TipoDocumento, TipoPagamento, TipoPlano } from '../enums';
+import { Role, StatusKyc, StatusPagamento, TipoDocumento, TipoPagamento, TipoPlano } from '../enums';
 import { isCpfValido, normalizarCpf } from '../cpf';
+import { FORMAS_BALCAO, FORMAS_ONLINE, parteRecebimentoSchema } from '../recebimento';
 import { booleanoQuery, paginacaoQuerySchema } from './common';
 
 export const cpfSchema = z
@@ -134,7 +135,7 @@ export const planoUpdateSchema = planoCreateSchema.partial();
 // ─── Pagamentos ───
 export const cobrarSchema = z
   .object({
-    metodo: z.enum(['PIX', 'BOLETO', 'CARTAO']),
+    metodo: z.enum(FORMAS_ONLINE),
     /** Token gerado no app/painel com a chave PÚBLICA do gateway (o número do cartão nunca chega à API). */
     cardToken: z.string().min(5).optional(),
     cartaoId: z.string().optional(),
@@ -147,12 +148,22 @@ export const cobrarSchema = z
   });
 export type CobrarInput = z.infer<typeof cobrarSchema>;
 
-export const baixaManualSchema = z.object({
-  metodo: z.nativeEnum(MetodoPagamento),
-  valorPagoCentavos: z.number().int().min(1).optional(),
-  pagoEm: z.coerce.date().optional(),
-  observacao: z.string().trim().min(3).max(500),
-});
+/**
+ * Recebimento no balcão. Use `partes` (uma ou várias formas: dinheiro com troco, PIX, cartão de
+ * crédito/débito com parcelas). `metodo` sozinho continua aceito para uma forma só (valor cheio).
+ * Total diferente do devido (desconto, por exemplo) exige observação.
+ */
+export const baixaManualSchema = z
+  .object({
+    partes: z.array(parteRecebimentoSchema).min(1).max(5).optional(),
+    metodo: z.enum(FORMAS_BALCAO).optional(),
+    valorPagoCentavos: z.number().int().min(1).optional(),
+    pagoEm: z.coerce.date().optional(),
+    observacao: z.string().trim().max(500).optional(),
+  })
+  .refine((b) => !!b.partes?.length || !!b.metodo, { message: 'Informe como o cliente pagou', path: ['partes'] })
+  .refine((b) => !b.observacao || b.observacao.length >= 3, { message: 'Observação muito curta', path: ['observacao'] });
+export type BaixaManualInput = z.infer<typeof baixaManualSchema>;
 export const estornoSchema = z.object({ motivo: z.string().trim().min(3).max(500), valorCentavos: z.number().int().min(1).optional() });
 export const pagamentoAvulsoSchema = z.object({
   locacaoId: z.string(),
@@ -160,10 +171,14 @@ export const pagamentoAvulsoSchema = z.object({
   descricao: z.string().trim().min(3).max(200),
   valorCentavos: z.number().int().min(1),
   vencimento: z.coerce.date(),
-  metodo: z.nativeEnum(MetodoPagamento).default('PIX'),
+  metodo: z.enum(['PIX', 'CARTAO', 'DINHEIRO']).default('PIX'),
 });
 export const pagamentoListQuerySchema = paginacaoQuerySchema.extend({
   status: z.nativeEnum(StatusPagamento).optional(),
+  /** ABERTOS = pendentes + atrasados (o que falta receber). */
+  situacao: z.enum(['ABERTOS']).optional(),
+  /** Nome, CPF ou telefone do cliente. */
+  busca: z.string().trim().max(80).optional(),
   tipo: z.nativeEnum(TipoPagamento).optional(),
   locacaoId: z.string().optional(),
   clienteId: z.string().optional(),

@@ -51,7 +51,7 @@ export class TarefasAgendadas {
             userId: loc.clienteId,
             tipo: 'VENCIMENTO',
             titulo: etapa.diasAntes === 0 ? 'Sua fatura vence hoje' : `Sua fatura vence em ${etapa.diasAntes} dia(s)`,
-            corpo: `Fatura de ${formatarBRL(p.valorCentavos)}. Pague pelo app com PIX, cartão ou boleto e evite o bloqueio da moto.`,
+            corpo: `Fatura de ${formatarBRL(p.valorCentavos)}. Pague pelo app com PIX ou cartão (ou na loja) e evite o bloqueio da moto.`,
             dados: { pagamentoId: p.id },
             canais: ['PUSH', 'WHATSAPP'],
             chaveDedupe: `lembrete-${etapa.diasAntes}:${p.id}`,

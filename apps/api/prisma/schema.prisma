@@ -69,8 +69,16 @@ enum StatusPagamento {
 enum MetodoPagamento {
   PIX
   CARTAO
+  /// Legado: não é mais oferecido (fica para o histórico).
   BOLETO
   DINHEIRO
+  /// Recebido com mais de uma forma (detalhe em pagamento_partes).
+  MULTIPLO
+}
+
+enum TipoCartao {
+  CREDITO
+  DEBITO
 }
 
 enum TipoVistoria {
@@ -247,6 +255,7 @@ model Tenant {
   planos             Plano[]
   locacoes           Locacao[]
   pagamentos         Pagamento[]
+  pagamentoPartes    PagamentoParte[]
   vistorias          Vistoria[]
   logsRastreamento   LogRastreamento[]
   comandosRastreador ComandoRastreador[]
@@ -475,14 +484,41 @@ model Pagamento {
   createdAt            DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
 
-  tenant  Tenant   @relation(fields: [tenantId], references: [id])
-  locacao Locacao? @relation(fields: [locacaoId], references: [id])
-  reserva Reserva? @relation(fields: [reservaId], references: [id])
+  tenant  Tenant           @relation(fields: [tenantId], references: [id])
+  locacao Locacao?         @relation(fields: [locacaoId], references: [id])
+  reserva Reserva?         @relation(fields: [reservaId], references: [id])
   avarias Avaria[]
+  partes  PagamentoParte[]
 
   @@index([tenantId, status, vencimento])
   @@index([locacaoId])
   @@map("pagamentos")
+}
+
+/// Uma forma usada para quitar um pagamento no balcão (dinheiro, PIX, cartão na maquininha).
+model PagamentoParte {
+  id                    String          @id @default(cuid())
+  tenantId              String
+  pagamentoId           String
+  metodo                MetodoPagamento
+  valorCentavos         Int
+  tipoCartao            TipoCartao?
+  parcelas              Int?
+  bandeira              String?
+  /// Código de autorização / NSU do comprovante da maquininha.
+  autorizacao           String?
+  /// Dinheiro entregue pelo cliente (para calcular o troco).
+  valorRecebidoCentavos Int?
+  trocoCentavos         Int?
+  registradoPorId       String?
+  createdAt             DateTime        @default(now())
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id])
+  pagamento Pagamento @relation(fields: [pagamentoId], references: [id], onDelete: Cascade)
+
+  @@index([pagamentoId])
+  @@index([tenantId, createdAt])
+  @@map("pagamento_partes")
 }
 
 // ─── Vistoria (sempre vinculada ao chassi) ────────────────

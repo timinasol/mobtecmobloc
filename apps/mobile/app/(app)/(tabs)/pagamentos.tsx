@@ -6,14 +6,14 @@ import { useGet } from '@/lib/hooks';
 import { status } from '@/lib/status';
 import { brl, cores, data } from '@/lib/theme';
 
-export interface Fatura { id: string; tipo: string; descricao: string | null; valorCentavos: number; vencimento: string; status: string; metodo: string; pagoEm: string | null; pixQrCode: string | null; boletoUrl: string | null; boletoLinhaDigitavel: string | null; cobrancaExpiraEm: string | null }
+export interface Fatura { id: string; tipo: string; descricao: string | null; valorCentavos: number; vencimento: string; status: string; metodo: string; pagoEm: string | null; pixQrCode: string | null; cobrancaExpiraEm: string | null }
 
 export default function Pagamentos() {
   const [aba, setAba] = useState<'abertos' | 'pagos'>('abertos');
   const { data: faturas, isLoading } = useGet<Fatura[]>('/me/pagamentos', { status: aba });
   return (
     <Tela scroll={false}>
-      <Titulo sub="PIX, cartão ou boleto">Pagamentos</Titulo>
+      <Titulo sub="PIX, cartão ou na loja">Pagamentos</Titulo>
       <View style={{ flexDirection: 'row', backgroundColor: cores.branco, borderRadius: 12, padding: 4, marginBottom: 14 }}>
         {(['abertos', 'pagos'] as const).map((a) => (
           <Pressable key={a} onPress={() => setAba(a)} style={{ flex: 1, padding: 10, borderRadius: 10, backgroundColor: aba === a ? cores.azul : 'transparent' }}>

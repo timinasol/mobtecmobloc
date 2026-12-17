@@ -150,10 +150,12 @@ describe(`simulação: moto ${IDENT}`, () => {
     expect(comandos()).toEqual(['BLOQUEIO']);
   });
 
-  it('atraso + boleto pago (webhook) → desbloqueio automático', async () => {
+  it('boleto não é mais aceito; atraso + PIX pago (webhook) → desbloqueio automático', async () => {
     const { id } = await cadastrarMoto();
     const { pag, loc } = await bloquearPorAtraso(id);
-    const c = await ctx.app.inject({ method: 'POST', url: `/api/v1/pagamentos/${pag.id}/cobrar`, headers: auth(base.clienteToken), payload: { metodo: 'BOLETO' } });
+    const boleto = await ctx.app.inject({ method: 'POST', url: `/api/v1/pagamentos/${pag.id}/cobrar`, headers: auth(base.clienteToken), payload: { metodo: 'BOLETO' } });
+    expect(boleto.statusCode).toBe(400);
+    const c = await ctx.app.inject({ method: 'POST', url: `/api/v1/pagamentos/${pag.id}/cobrar`, headers: auth(base.clienteToken), payload: { metodo: 'PIX' } });
     expect(c.statusCode, c.body).toBe(200);
     const charge = (await ctx.prisma.pagamento.findUniqueOrThrow({ where: { id: pag.id } })).gatewayChargeId!;
     await ctx.app.inject({ method: 'POST', url: '/api/v1/webhooks/pagamentos', headers: { authorization: ctx.payment.authHeader() }, payload: ctx.payment.webhookPagamento(charge) });

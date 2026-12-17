@@ -35,7 +35,7 @@ export default function Privacidade() {
       <Secao titulo="4. Com quem compartilhamos">
         <p>Somente com fornecedores necessários ao serviço, que tratam os dados sob nossas instruções:</p>
         <ul className="list-disc space-y-2 pl-6">
-          <li>processamento de pagamentos (PIX, boleto e cartão);</li>
+          <li>processamento de pagamentos (PIX e cartão);</li>
           <li>assinatura eletrônica de contratos;</li>
           <li>rastreamento das motos;</li>
           <li>envio de notificações (push, e-mail e WhatsApp);</li>

@@ -57,10 +57,16 @@ export type StatusPagamento = (typeof StatusPagamento)[keyof typeof StatusPagame
 export const MetodoPagamento = {
   PIX: 'PIX',
   CARTAO: 'CARTAO',
+  /** Legado: não é mais oferecido; fica só para o histórico. */
   BOLETO: 'BOLETO',
   DINHEIRO: 'DINHEIRO',
+  /** Recebido com mais de uma forma (ver partes do pagamento). */
+  MULTIPLO: 'MULTIPLO',
 } as const;
 export type MetodoPagamento = (typeof MetodoPagamento)[keyof typeof MetodoPagamento];
+
+export const TipoCartao = { CREDITO: 'CREDITO', DEBITO: 'DEBITO' } as const;
+export type TipoCartao = (typeof TipoCartao)[keyof typeof TipoCartao];
 
 export const TipoVistoria = { ENTREGA: 'ENTREGA', DEVOLUCAO: 'DEVOLUCAO' } as const;
 export type TipoVistoria = (typeof TipoVistoria)[keyof typeof TipoVistoria];

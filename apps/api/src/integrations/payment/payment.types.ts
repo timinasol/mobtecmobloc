@@ -1,6 +1,6 @@
 /** DTOs internos do gateway de pagamento — independentes do provedor. */
 
-export type MetodoCobranca = 'PIX' | 'BOLETO' | 'CARTAO';
+export type MetodoCobranca = 'PIX' | 'BOLETO' | 'CARTAO'; // BOLETO: legado, a API não oferece mais
 export type StatusCobranca = 'PENDENTE' | 'PAGO' | 'FALHOU' | 'ESTORNADO' | 'CANCELADO' | 'PROCESSANDO';
 
 export interface ClienteGateway {

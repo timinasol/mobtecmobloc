@@ -7,7 +7,7 @@ import { toSkipTake } from '@/lib/pagination';
 export const STATUS_LOCACAO_ABERTA: StatusLocacao[] = ['PENDENTE_ASSINATURA', 'PENDENTE_VISTORIA', 'AGUARDANDO_CHECKIN', 'PENDENTE_PAGAMENTO', 'ATIVA', 'VENCIDA'];
 
 const include = {
-  pagamentos: { orderBy: { vencimento: 'asc' }, omit: { gatewayPayload: true } },
+  pagamentos: { orderBy: { vencimento: 'asc' }, omit: { gatewayPayload: true }, include: { partes: { orderBy: { createdAt: 'asc' } } } },
   cliente: { select: { id: true, nome: true, cpf: true, telefone: true } },
   moto: { select: { id: true, chassi: true, modelo: true, cor: true, bloqueada: true, status: true } },
   plano: { select: { id: true, nome: true, tipo: true } },

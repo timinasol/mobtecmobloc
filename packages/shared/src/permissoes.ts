@@ -55,7 +55,7 @@ export const CATALOGO_PERMISSOES = [
   // Financeiro
   { chave: 'pagamentos.ver', grupo: 'Financeiro', rotulo: 'Ver pagamentos', padrao: TODOS },
   { chave: 'pagamentos.gerenciar', grupo: 'Financeiro', rotulo: 'Dar baixa, estornar e lançar cobranças', padrao: [F] },
-  { chave: 'pagamentos.cobrar', grupo: 'Financeiro', rotulo: 'Gerar PIX/boleto de uma cobrança', padrao: [F, A] },
+  { chave: 'pagamentos.cobrar', grupo: 'Financeiro', rotulo: 'Gerar PIX ou cobrança de cartão online', padrao: [F, A] },
   { chave: 'planos.gerenciar', grupo: 'Financeiro', rotulo: 'Criar e editar planos e preços', padrao: [F] },
   { chave: 'relatorios.ver', grupo: 'Financeiro', rotulo: 'Ver e exportar relatórios', padrao: [F, O] },
   // Administração

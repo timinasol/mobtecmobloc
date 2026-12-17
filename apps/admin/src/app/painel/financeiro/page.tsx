@@ -1,95 +1,149 @@
 'use client';
-import { useState } from 'react';
-import { Download, RefreshCw } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Download, RefreshCw, Search } from 'lucide-react';
+import { descreverParte, type ParteRecebimento } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Kpi, PageHeader, Select, Textarea } from '@/components/ui/primitives';
 import { Paginacao, Tabela } from '@/components/ui/table';
 import { Status } from '@/components/status';
 import { CobrarDialog } from '@/components/cobrar';
+import { ReceberDialog, type CobrancaReceber } from '@/components/receber';
 import { post, useAcao, useGet } from '@/hooks/use-api';
 import { baixar } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { brl, data, dataHora, reaisParaCentavos } from '@/lib/utils';
-import { mascaraMoeda } from '@mobloc/shared';
+import { brl, cn, data, dataHora } from '@/lib/utils';
 import { rotulo } from '@/lib/rotulos';
 
-interface Pag { id: string; tipo: string; status: string; metodo: string | null; valorCentavos: number; vencimento: string; pagoEm: string | null; descricao: string | null; locacao: { id: string; cliente: { id: string; nome: string }; moto: { chassi: string } } | null; reserva?: { id: string; cliente: { id: string; nome: string }; moto: { chassi: string } } | null }
-interface Lista { data: Pag[]; meta: { page: number; pageSize: number; total: number; totalPages: number }; totais: Record<string, number> }
+type Parte = Pick<ParteRecebimento, 'metodo' | 'tipoCartao' | 'parcelas' | 'bandeira'> & { valorCentavos: number; tipoCartao?: 'CREDITO' | 'DEBITO'; trocoCentavos: number | null };
+interface Pessoa { id: string; cliente: { id: string; nome: string }; moto: { chassi: string; modelo?: string } }
+interface Pag {
+  id: string; tipo: string; status: string; metodo: string | null; valorCentavos: number; valorPagoCentavos: number | null; vencimento: string; pagoEm: string | null;
+  descricao: string | null; observacao: string | null; locacao: Pessoa | null; reserva?: Pessoa | null; partes?: Array<Omit<Parte, 'tipoCartao' | 'parcelas' | 'bandeira'> & { tipoCartao: 'CREDITO' | 'DEBITO' | null; parcelas: number | null; bandeira: string | null }>;
+}
+interface Valor { valor: number; quantidade: number }
+interface Lista { data: Pag[]; meta: { page: number; pageSize: number; total: number; totalPages: number }; resumo: { venceHoje: Valor; atrasado: Valor; recebidoHoje: Valor; recebidoMes: Valor } }
+
+const ABAS = [
+  { id: 'abertos', nome: 'A receber', filtro: { situacao: 'ABERTOS' } },
+  { id: 'atrasados', nome: 'Atrasados', filtro: { status: 'ATRASADO' } },
+  { id: 'pagos', nome: 'Recebidos', filtro: { status: 'PAGO' } },
+  { id: 'todos', nome: 'Todos', filtro: {} },
+] as const;
+
+function useAtrasado<T>(valor: T, ms = 300) {
+  const [v, setV] = useState(valor);
+  useEffect(() => { const t = setTimeout(() => setV(valor), ms); return () => clearTimeout(t); }, [valor, ms]);
+  return v;
+}
+
+const diasAtraso = (venc: string) => Math.floor((Date.now() - new Date(venc).getTime()) / 86_400_000);
+const pessoa = (p: Pag) => p.locacao ?? p.reserva ?? null;
+
+/** "Dinheiro + Cartão de crédito 3x", ou o método simples. */
+function formaPaga(p: Pag) {
+  if (p.partes?.length) return p.partes.map((pt) => descreverParte({ metodo: pt.metodo as Parte['metodo'], tipoCartao: pt.tipoCartao ?? undefined, parcelas: pt.parcelas ?? undefined, bandeira: pt.bandeira ?? undefined })).join(' + ');
+  return p.status === 'PAGO' && p.metodo ? rotulo(p.metodo) : '—';
+}
 
 export default function FinanceiroPage() {
   const { tem } = useAuth();
-  const [f, setF] = useState({ status: '', tipo: '', page: 1 });
-  const { data: r, isLoading } = useGet<Lista>('/pagamentos', f);
+  const [aba, setAba] = useState<(typeof ABAS)[number]['id']>('abertos');
+  const [busca, setBusca] = useState('');
+  const [tipo, setTipo] = useState('');
+  const [page, setPage] = useState(1);
+  const buscaFinal = useAtrasado(busca.trim());
+  useEffect(() => setPage(1), [aba, buscaFinal, tipo]);
+  const filtro = ABAS.find((a) => a.id === aba)!.filtro;
+  const { data: r, isLoading } = useGet<Lista>('/pagamentos', { ...filtro, busca: buscaFinal || undefined, tipo: tipo || undefined, page });
   const [cobrar, setCobrar] = useState<string | null>(null);
-  const [baixa, setBaixa] = useState<Pag | null>(null);
+  const [receber, setReceber] = useState<CobrancaReceber | null>(null);
   const [estorno, setEstorno] = useState<Pag | null>(null);
   const conciliar = useAcao(() => post<{ verificados: number; confirmados: number }>('/pagamentos/conciliar'), { sucesso: 'Conciliação concluída' });
-  const fin = tem('pagamentos.gerenciar');
+  const podeReceber = tem('pagamentos.gerenciar');
+  const podeCobrar = tem('pagamentos.cobrar');
+  const res = r?.resumo;
+  const abrirReceber = (p: Pag) => setReceber({ id: p.id, valorCentavos: p.valorCentavos, descricao: p.descricao, cliente: pessoa(p)?.cliente.nome });
+
   return (
     <>
-      <PageHeader titulo="Financeiro" descricao="Faturas, cobranças no gateway (Pagar.me), baixas e estornos" acoes={fin && (
+      <PageHeader titulo="Financeiro" descricao="Receba no balcão, veja o que vence hoje e quem está atrasado" acoes={podeReceber && (
         <>
-          <Button variant="outline" loading={conciliar.isPending} onClick={() => conciliar.mutate(undefined)}><RefreshCw className="h-4 w-4" /> Conciliar</Button>
-          <Button variant="outline" onClick={() => baixar('/pagamentos/exportar', 'recebiveis.csv', { status: f.status || undefined })}><Download className="h-4 w-4" /> Exportar CSV (ERP)</Button>
+          <Button variant="outline" loading={conciliar.isPending} onClick={() => conciliar.mutate(undefined)}><RefreshCw className="h-4 w-4" /> Conciliar gateway</Button>
+          <Button variant="outline" onClick={() => baixar('/pagamentos/exportar', 'recebiveis.csv', { status: 'status' in filtro ? filtro.status : undefined })}><Download className="h-4 w-4" /> Exportar CSV</Button>
         </>
       )} />
-      <div className="mb-6 grid gap-4 sm:grid-cols-4">
-        <Kpi titulo="Pago (filtro)" valor={brl(r?.totais.PAGO)} tom="verde" />
-        <Kpi titulo="Pendente" valor={brl(r?.totais.PENDENTE)} tom="amarelo" />
-        <Kpi titulo="Atrasado" valor={brl(r?.totais.ATRASADO)} tom="vermelho" />
-        <Kpi titulo="Estornado" valor={brl(r?.totais.ESTORNADO)} />
+
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi titulo="Vence hoje" valor={brl(res?.venceHoje.valor)} detalhe={`${res?.venceHoje.quantidade ?? 0} fatura(s)`} tom="amarelo" />
+        <Kpi titulo="Atrasado" valor={brl(res?.atrasado.valor)} detalhe={`${res?.atrasado.quantidade ?? 0} fatura(s)`} tom="vermelho" />
+        <Kpi titulo="Recebido hoje" valor={brl(res?.recebidoHoje.valor)} detalhe={`${res?.recebidoHoje.quantidade ?? 0} pagamento(s)`} tom="verde" />
+        <Kpi titulo="Recebido no mês" valor={brl(res?.recebidoMes.valor)} detalhe={`${res?.recebidoMes.quantidade ?? 0} pagamento(s)`} />
       </div>
-      <div className="mb-4 grid gap-3 sm:grid-cols-4">
-        <Select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value, page: 1 })}><option value="">Todos os status</option>{['PENDENTE', 'ATRASADO', 'PAGO', 'ESTORNADO', 'CANCELADO'].map((s) => <option key={s}>{s}</option>)}</Select>
-        <Select value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value, page: 1 })}><option value="">Todos os tipos</option>{['LOCACAO', 'RENOVACAO', 'CAUCAO', 'MULTA', 'AVARIA', 'OUTRO'].map((s) => <option key={s}>{s}</option>)}</Select>
+
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end">
+        <div className="flex overflow-x-auto rounded-lg border border-border bg-white p-1" role="tablist" aria-label="Situação">
+          {ABAS.map((a) => (
+            <button key={a.id} role="tab" aria-selected={aba === a.id} onClick={() => setAba(a.id)}
+              className={cn('h-9 whitespace-nowrap rounded-md px-4 text-sm font-medium transition-colors duration-150', aba === a.id ? 'bg-brand-blue text-white' : 'text-brand-navy hover:bg-bg')}>
+              {a.nome}
+            </button>
+          ))}
+        </div>
+        <label className="flex flex-1 flex-col gap-1 text-sm">
+          <span className="font-medium">Buscar cliente</span>
+          <span className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+            <Input className="pl-9" placeholder="Nome, CPF ou telefone" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          </span>
+        </label>
+        <Field label="Tipo" className="lg:w-48">
+          <Select value={tipo} onChange={(e) => setTipo(e.target.value)}><option value="">Todos</option>{['LOCACAO', 'RENOVACAO', 'CAUCAO', 'MULTA', 'AVARIA', 'OUTRO'].map((s) => <option key={s} value={s}>{rotulo(s)}</option>)}</Select>
+        </Field>
       </div>
-      <Tabela carregando={isLoading} linhas={r?.data} chave={(p) => p.id} colunas={[
-        { titulo: 'Cliente', render: (p) => (p.locacao ?? p.reserva)?.cliente.nome ?? '—' },
-        { titulo: 'Tipo', render: (p) => <span className="text-xs">{rotulo(p.tipo)}<br /><span className="text-muted">{p.descricao}</span></span> },
-        { titulo: 'Vencimento', render: (p) => data(p.vencimento) },
-        { titulo: 'Valor', render: (p) => brl(p.valorCentavos) },
-        { titulo: 'Método', render: (p) => p.metodo ? rotulo(p.metodo) : '—' },
+
+      <Tabela carregando={isLoading} linhas={r?.data} chave={(p) => p.id} vazio={aba === 'abertos' ? 'Nada a receber agora.' : aba === 'atrasados' ? 'Ninguém atrasado.' : 'Nenhum pagamento encontrado.'} colunas={[
+        { titulo: 'Cliente', render: (p) => (
+          <div className="min-w-0">
+            <div className="font-medium">{pessoa(p)?.cliente.nome ?? '—'}</div>
+            <div className="text-xs text-muted">{rotulo(p.tipo)}{p.descricao ? ` · ${p.descricao}` : ''}</div>
+          </div>
+        ) },
+        { titulo: 'Vencimento', render: (p) => {
+          const atraso = ['PENDENTE', 'ATRASADO'].includes(p.status) ? diasAtraso(p.vencimento) : 0;
+          return <span>{data(p.vencimento)}{atraso > 0 && <span className="block text-xs font-medium text-danger">{atraso} dia(s) de atraso</span>}</span>;
+        } },
+        { titulo: 'Valor', render: (p) => <span className="font-semibold">{brl(p.status === 'PAGO' ? (p.valorPagoCentavos ?? p.valorCentavos) : p.valorCentavos)}</span> },
         { titulo: 'Status', render: (p) => <Status valor={p.status} /> },
-        { titulo: 'Pago em', render: (p) => dataHora(p.pagoEm) },
+        { titulo: 'Como pagou', render: (p) => (
+          <span className="text-xs">{formaPaga(p)}{p.pagoEm && <span className="block text-muted">{dataHora(p.pagoEm)}</span>}</span>
+        ) },
         { titulo: '', render: (p) => (
-          <div className="flex gap-1">
-            {['PENDENTE', 'ATRASADO'].includes(p.status) && <Button size="sm" variant="outline" onClick={() => setCobrar(p.id)}>Cobrar</Button>}
-            {fin && ['PENDENTE', 'ATRASADO'].includes(p.status) && <Button size="sm" variant="ghost" onClick={() => setBaixa(p)}>Baixa</Button>}
-            {fin && ['PAGO', 'PENDENTE', 'ATRASADO'].includes(p.status) && <Button size="sm" variant="ghost" onClick={() => setEstorno(p)}>{p.status === 'PAGO' ? 'Estornar' : 'Cancelar'}</Button>}
+          <div className="flex flex-wrap justify-end gap-1">
+            {podeReceber && ['PENDENTE', 'ATRASADO'].includes(p.status) && <Button size="sm" onClick={() => abrirReceber(p)}>Receber</Button>}
+            {podeCobrar && ['PENDENTE', 'ATRASADO'].includes(p.status) && <Button size="sm" variant="outline" onClick={() => setCobrar(p.id)}>Enviar PIX</Button>}
+            {podeReceber && ['PAGO', 'PENDENTE', 'ATRASADO'].includes(p.status) && <Button size="sm" variant="ghost" onClick={() => setEstorno(p)}>{p.status === 'PAGO' ? 'Estornar' : 'Cancelar'}</Button>}
           </div>
         ) },
       ]} />
-      <Paginacao meta={r?.meta} onPage={(page) => setF({ ...f, page })} />
+      <Paginacao meta={r?.meta} onPage={setPage} />
       <CobrarDialog pagamentoId={cobrar} onFechar={() => setCobrar(null)} />
-      <BaixaDialog pag={baixa} onFechar={() => setBaixa(null)} />
+      <ReceberDialog cobranca={receber} onFechar={() => setReceber(null)} />
       <EstornoDialog pag={estorno} onFechar={() => setEstorno(null)} />
     </>
   );
 }
 
-function BaixaDialog({ pag, onFechar }: { pag: Pag | null; onFechar: () => void }) {
-  const [f, setF] = useState({ metodo: 'DINHEIRO', valor: '', observacao: '' });
-  const acao = useAcao(() => post(`/pagamentos/${pag!.id}/baixa-manual`, { metodo: f.metodo, observacao: f.observacao, ...(f.valor ? { valorPagoCentavos: reaisParaCentavos(f.valor) } : {}) }), { sucesso: 'Baixa registrada (desbloqueio automático se aplicável)', onSucesso: onFechar });
-  return (
-    <Dialog aberto={!!pag} onFechar={onFechar} titulo={`Baixa manual · ${brl(pag?.valorCentavos)}`}>
-      <div className="grid gap-3">
-        <Field label="Método"><Select value={f.metodo} onChange={(e) => setF({ ...f, metodo: e.target.value })}>{['DINHEIRO', 'PIX', 'CARTAO', 'BOLETO'].map((m) => <option key={m} value={m}>{rotulo(m)}</option>)}</Select></Field>
-        <Field label="Valor recebido (opcional)"><Input placeholder="0,00" value={f.valor} onChange={(e) => setF({ ...f, valor: mascaraMoeda(e.target.value) })} inputMode="numeric" /></Field>
-        <Field label="Observação (auditada)"><Textarea value={f.observacao} onChange={(e) => setF({ ...f, observacao: e.target.value })} /></Field>
-      </div>
-      <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={onFechar}>Cancelar</Button><Button disabled={f.observacao.length < 3} loading={acao.isPending} onClick={() => acao.mutate(undefined)}>Confirmar baixa</Button></div>
-    </Dialog>
-  );
-}
-
 function EstornoDialog({ pag, onFechar }: { pag: Pag | null; onFechar: () => void }) {
   const [motivo, setMotivo] = useState('');
-  const acao = useAcao(() => post(`/pagamentos/${pag!.id}/estorno`, { motivo }), { sucesso: 'Operação concluída', onSucesso: onFechar });
+  const pago = pag?.status === 'PAGO';
+  const acao = useAcao(() => post(`/pagamentos/${pag!.id}/estorno`, { motivo }), { sucesso: pago ? 'Pagamento estornado' : 'Cobrança cancelada', onSucesso: () => { setMotivo(''); onFechar(); } });
+  const nome = pag ? (pessoa(pag)?.cliente.nome ?? 'cliente') : '';
   return (
-    <Dialog aberto={!!pag} onFechar={onFechar} titulo={pag?.status === 'PAGO' ? 'Estornar pagamento' : 'Cancelar cobrança'}>
-      <Field label="Motivo (auditado)"><Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} /></Field>
-      <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={onFechar}>Voltar</Button><Button variant="danger" disabled={motivo.length < 3} loading={acao.isPending} onClick={() => acao.mutate(undefined)}>Confirmar</Button></div>
+    <Dialog aberto={!!pag} onFechar={onFechar} titulo={pago ? `Estornar ${brl(pag?.valorPagoCentavos ?? pag?.valorCentavos)} de ${nome}?` : `Cancelar a cobrança de ${nome}?`}>
+      <p className="mb-3 text-sm text-muted">{pago ? 'O valor volta a ficar em aberto no histórico como estornado. Isso não devolve dinheiro do balcão: faça a devolução à parte.' : 'A fatura deixa de ser cobrada.'}</p>
+      <Field label="Motivo (fica registrado)"><Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} /></Field>
+      <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={onFechar}>Voltar</Button><Button variant="danger" disabled={motivo.trim().length < 3} loading={acao.isPending} onClick={() => acao.mutate(undefined)}>{pago ? 'Estornar pagamento' : 'Cancelar cobrança'}</Button></div>
     </Dialog>
   );
 }

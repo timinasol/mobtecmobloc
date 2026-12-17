@@ -78,7 +78,7 @@ function NovaLocacao({ aberto, onFechar }: { aberto: boolean; onFechar: () => vo
           </Field>
           <Field label="Forma de pagamento">
             <Select value={f.metodoPagamento} onChange={(e) => setF({ ...f, metodoPagamento: e.target.value })}>
-              {['PIX', 'CARTAO', 'BOLETO', 'DINHEIRO'].map((m) => <option key={m} value={m}>{rotulo(m)}</option>)}
+              {['DINHEIRO', 'PIX', 'CARTAO'].map((m) => <option key={m} value={m}>{rotulo(m)}</option>)}
             </Select>
           </Field>
         </div>

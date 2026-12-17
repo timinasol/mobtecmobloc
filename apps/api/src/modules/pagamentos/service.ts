@@ -1,5 +1,5 @@
 import type { Pagamento, Prisma, PrismaClient } from '@prisma/client';
-import { lerConfiguracoesTenant, MOTIVO_BLOQUEIO_VENCIMENTO, type CobrarInput } from '@mobloc/shared';
+import { descreverParte, formatarBRL, lerConfiguracoesTenant, MOTIVO_BLOQUEIO_VENCIMENTO, resumirRecebimento, type BaixaManualInput, type CobrarInput, type ParteRecebimento } from '@mobloc/shared';
 import type { FastifyBaseLogger } from 'fastify';
 import { BusinessRuleError, ConflictError, ExternalServiceError, ForbiddenError, NotFoundError } from '@/lib/errors';
 import { forTenant, type TenantTx } from '@/lib/prisma';
@@ -157,7 +157,7 @@ export class PagamentoService {
         pixQrCodeUrl: cobranca.pix?.qrCodeUrl ?? null,
         boletoUrl: cobranca.boleto?.url ?? cobranca.boleto?.pdf ?? null,
         boletoLinhaDigitavel: cobranca.boleto?.linhaDigitavel ?? null,
-        cobrancaExpiraEm: cobranca.pix?.expiraEm ?? (input.metodo === 'BOLETO' ? p.vencimento : null),
+        cobrancaExpiraEm: cobranca.pix?.expiraEm ?? null,
       },
     });
     await registrarAuditoria(db, audit, { acao: 'COBRANCA_GERADA', entidade: 'Pagamento', entidadeId: p.id, depois: { metodo: input.metodo, gatewayOrderId: cobranca.gatewayOrderId, status: cobranca.status } });
@@ -177,7 +177,7 @@ export class PagamentoService {
   async confirmar(
     tenantId: string,
     pagamentoId: string,
-    info: { valorPagoCentavos?: number | null; pagoEm?: Date | null; origem: 'GATEWAY' | 'MANUAL'; metodo?: Pagamento['metodo']; observacao?: string; usuarioId?: string | null },
+    info: { valorPagoCentavos?: number | null; pagoEm?: Date | null; origem: 'GATEWAY' | 'MANUAL'; metodo?: Pagamento['metodo']; observacao?: string; usuarioId?: string | null; partes?: Array<ParteRecebimento & { trocoCentavos: number | null }> },
   ) {
     const db = this.db(tenantId);
     const p = await this.carregar(tenantId, pagamentoId);
@@ -198,6 +198,23 @@ export class PagamentoService {
           ...(info.origem === 'MANUAL' ? { baixaManualPorId: info.usuarioId ?? null, observacao: info.observacao ?? null } : {}),
         },
       });
+      if (info.partes?.length) {
+        await tx.pagamentoParte.createMany({
+          data: info.partes.map((pt) => ({
+            tenantId,
+            pagamentoId: p.id,
+            metodo: pt.metodo,
+            valorCentavos: pt.valorCentavos,
+            tipoCartao: pt.metodo === 'CARTAO' ? (pt.tipoCartao ?? null) : null,
+            parcelas: pt.metodo === 'CARTAO' ? (pt.tipoCartao === 'DEBITO' ? 1 : (pt.parcelas ?? 1)) : null,
+            bandeira: pt.metodo === 'CARTAO' ? (pt.bandeira || null) : null,
+            autorizacao: pt.autorizacao || null,
+            valorRecebidoCentavos: pt.metodo === 'DINHEIRO' ? (pt.valorRecebidoCentavos ?? null) : null,
+            trocoCentavos: pt.trocoCentavos,
+            registradoPorId: info.usuarioId ?? null,
+          })),
+        });
+      }
       if (p.locacaoId) await recalcularStatusPagamentoLocacao(tx, tenantId, p.locacaoId);
       if (p.reservaId) {
         const reserva = await tx.reserva.findFirst({ where: { id: p.reservaId, tenantId } });
@@ -211,7 +228,7 @@ export class PagamentoService {
         entidade: 'Pagamento',
         entidadeId: p.id,
         antes: { status: p.status },
-        depois: { status: 'PAGO', pagoEm, valor: info.valorPagoCentavos ?? p.valorCentavos, observacao: info.observacao },
+        depois: { status: 'PAGO', pagoEm, valor: info.valorPagoCentavos ?? p.valorCentavos, observacao: info.observacao, ...(info.partes?.length ? { formas: info.partes.map((pt) => `${descreverParte(pt)}: ${formatarBRL(pt.valorCentavos)}${pt.autorizacao ? ` · NSU ${pt.autorizacao}` : ''}`) } : {}) },
       });
       return pg;
     });
@@ -255,8 +272,36 @@ export class PagamentoService {
     this.d.log.info({ motoId, resultado: r.resultado }, 'Desbloqueio automático após pagamento');
   }
 
-  async baixaManual(tenantId: string, pagamentoId: string, input: { metodo: Pagamento['metodo']; valorPagoCentavos?: number; pagoEm?: Date; observacao: string }, usuarioId: string) {
-    return this.confirmar(tenantId, pagamentoId, { ...input, origem: 'MANUAL', usuarioId });
+  /**
+   * Recebimento no balcão: uma ou várias formas (dinheiro com troco, PIX, cartão na maquininha com
+   * crédito/débito e parcelas). A soma tem de fechar com o valor devido; diferença (desconto) só com observação.
+   */
+  async baixaManual(tenantId: string, pagamentoId: string, input: BaixaManualInput, usuarioId: string) {
+    const p = await this.carregar(tenantId, pagamentoId);
+    if (p.status === 'PAGO') throw new ConflictError('Este pagamento já foi recebido', 'PAGAMENTO_JA_PAGO');
+    if (p.status === 'ESTORNADO' || p.status === 'CANCELADO') throw new ConflictError(`Pagamento está ${p.status.toLowerCase()}`, 'PAGAMENTO_NAO_RECEBIVEL');
+    const partes: ParteRecebimento[] = input.partes?.length
+      ? input.partes
+      : [{ metodo: input.metodo!, valorCentavos: input.valorPagoCentavos ?? p.valorCentavos, ...(input.metodo === 'CARTAO' ? { tipoCartao: 'CREDITO' as const, parcelas: 1 } : {}) }];
+    const r = resumirRecebimento(p.valorCentavos, partes);
+    if (r.diferencaCentavos !== 0 && !input.observacao) {
+      throw new BusinessRuleError(
+        r.diferencaCentavos < 0
+          ? `Faltam ${formatarBRL(-r.diferencaCentavos)} para fechar ${formatarBRL(p.valorCentavos)}. Para dar desconto, escreva o motivo na observação.`
+          : `As formas somam ${formatarBRL(r.totalCentavos)}, mais que o devido (${formatarBRL(p.valorCentavos)}). Ajuste os valores ou explique na observação.`,
+        'RECEBIMENTO_NAO_FECHA',
+        { devido: p.valorCentavos, total: r.totalCentavos },
+      );
+    }
+    return this.confirmar(tenantId, pagamentoId, {
+      origem: 'MANUAL',
+      usuarioId,
+      metodo: r.metodo,
+      valorPagoCentavos: r.totalCentavos,
+      ...(input.pagoEm ? { pagoEm: input.pagoEm } : {}),
+      ...(input.observacao ? { observacao: input.observacao } : {}),
+      partes: partes.map((pt) => ({ ...pt, trocoCentavos: pt.metodo === 'DINHEIRO' && pt.valorRecebidoCentavos ? pt.valorRecebidoCentavos - pt.valorCentavos : null })),
+    });
   }
 
   async estornar(tenantId: string, pagamentoId: string, input: { motivo: string; valorCentavos?: number }, audit: AuditContext) {

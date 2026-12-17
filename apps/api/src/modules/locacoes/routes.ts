@@ -132,7 +132,7 @@ export const meLocacaoRoutes: FastifyPluginAsyncZod = async (app) => {
     '/locacoes/:id/renovar',
     {
       preHandler: app.requireRole(Role.CLIENTE),
-      schema: { tags: ['App do cliente'], summary: 'Renovar minha locação (gera aditivo + fatura)', security, params: idParamSchema, body: z.object({ planoId: z.string().optional(), metodoPagamento: z.enum(['PIX', 'CARTAO', 'BOLETO']).default('PIX') }) },
+      schema: { tags: ['App do cliente'], summary: 'Renovar minha locação (gera aditivo + fatura)', security, params: idParamSchema, body: z.object({ planoId: z.string().optional(), metodoPagamento: z.enum(['PIX', 'CARTAO']).default('PIX') }) },
     },
     async (req, reply) => {
       const ctx = requestContext(req);

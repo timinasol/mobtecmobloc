@@ -2,13 +2,14 @@
 import Link from 'next/link';
 import { use, useState } from 'react';
 import { FileText } from 'lucide-react';
-import type { LocacaoResponse } from '@mobloc/shared';
+import { descreverParte, type LocacaoResponse } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Card, CardTitle, Field, Info, PageHeader, Select, Textarea } from '@/components/ui/primitives';
 import { Tabela } from '@/components/ui/table';
 import { Status } from '@/components/status';
 import { CobrarDialog } from '@/components/cobrar';
+import { ReceberDialog, type CobrancaReceber } from '@/components/receber';
 import { post, useAcao, useGet } from '@/hooks/use-api';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -22,6 +23,7 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
   const [cancelar, setCancelar] = useState(false);
   const [trocar, setTrocar] = useState(false);
   const [cobrar, setCobrar] = useState<string | null>(null);
+  const [receber, setReceber] = useState<CobrancaReceber | null>(null);
   const [liberar, setLiberar] = useState(false);
   const checkinManual = useAcao(() => post(`/locacoes/${id}/checkin-manual`, {}), { sucesso: 'Moto liberada. O tempo da locação começou agora.', onSucesso: () => setLiberar(false) });
   const renovar = useAcao(() => post(`/locacoes/${id}/renovar`, {}), { sucesso: 'Renovação criada (aditivo + fatura)' });
@@ -102,14 +104,20 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
         { titulo: 'Tipo', render: (p) => rotulo(p.tipo) },
         { titulo: 'Vencimento', render: (p) => data(p.vencimento) },
         { titulo: 'Valor', render: (p) => brl(p.valorCentavos) },
-        { titulo: 'Método', render: (p) => p.metodo ? rotulo(p.metodo) : '—' },
+        { titulo: 'Como pagou', render: (p) => p.partes?.length ? <span className="text-xs">{p.partes.map((pt) => descreverParte({ metodo: pt.metodo as 'PIX', tipoCartao: pt.tipoCartao ?? undefined, parcelas: pt.parcelas ?? undefined, bandeira: pt.bandeira ?? undefined })).join(' + ')}</span> : p.status === 'PAGO' ? rotulo(p.metodo) : '—' },
         { titulo: 'Status', render: (p) => <Status valor={p.status} /> },
         { titulo: 'Pago em', render: (p) => dataHora(p.pagoEm) },
-        { titulo: '', render: (p) => (p.status === 'PENDENTE' || p.status === 'ATRASADO') && tem('pagamentos.cobrar') ? <Button size="sm" variant="outline" onClick={() => setCobrar(p.id)}>Cobrar</Button> : null },
+        { titulo: '', render: (p) => (p.status === 'PENDENTE' || p.status === 'ATRASADO') ? (
+          <div className="flex flex-wrap justify-end gap-1">
+            {tem('pagamentos.gerenciar') && <Button size="sm" onClick={() => setReceber({ id: p.id, valorCentavos: p.valorCentavos, descricao: p.descricao, cliente: l.cliente?.nome })}>Receber</Button>}
+            {tem('pagamentos.cobrar') && <Button size="sm" variant="outline" onClick={() => setCobrar(p.id)}>Enviar PIX</Button>}
+          </div>
+        ) : null },
       ]} />
       <CancelarDialog id={id} aberto={cancelar} onFechar={() => setCancelar(false)} />
       <TrocarMotoDialog id={id} aberto={trocar} onFechar={() => setTrocar(false)} />
       <CobrarDialog pagamentoId={cobrar} onFechar={() => setCobrar(null)} />
+      <ReceberDialog cobranca={receber} onFechar={() => setReceber(null)} />
       <Dialog aberto={liberar} onFechar={() => setLiberar(false)} titulo="Liberar moto sem o QR Code?">
         <p className="text-sm">Use quando o cliente não consegue ler o QR (celular sem câmera, etiqueta danificada). O sistema confere cadastro, contrato, pagamento e vistoria, desbloqueia <strong>{l.moto?.modelo} · {l.moto?.chassi}</strong> e o tempo da locação começa agora. Fica registrado na auditoria.</p>
         <div className="mt-4 flex justify-end gap-2">

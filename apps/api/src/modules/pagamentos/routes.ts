@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { baixaManualSchema, cobrarSchema, estornoSchema, idParamSchema, pagamentoAvulsoSchema, pagamentoListQuerySchema, pagamentoResponseSchema, Role } from '@mobloc/shared';
@@ -36,24 +37,46 @@ export const pagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
     const q = req.query;
     const where = {
       tenantId,
-      ...(q.status ? { status: q.status } : {}),
+      ...(q.status ? { status: q.status } : q.situacao === 'ABERTOS' ? { status: { in: ['PENDENTE' as const, 'ATRASADO' as const] } } : {}),
       ...(q.tipo ? { tipo: q.tipo } : {}),
       ...(q.locacaoId ? { locacaoId: q.locacaoId } : {}),
-      ...(q.clienteId ? { OR: [{ locacao: { clienteId: q.clienteId } }, { reserva: { clienteId: q.clienteId } }] } : {}),
+      ...(q.clienteId || q.busca
+        ? {
+            AND: [
+              ...(q.clienteId ? [{ OR: [{ locacao: { clienteId: q.clienteId } }, { reserva: { clienteId: q.clienteId } }] }] : []),
+              ...(q.busca ? [{ OR: [{ locacao: { cliente: filtroCliente(q.busca) } }, { reserva: { cliente: filtroCliente(q.busca) } }] }] : []),
+            ],
+          }
+        : {}),
       ...(q.vencimentoDe || q.vencimentoAte ? { vencimento: { ...(q.vencimentoDe ? { gte: q.vencimentoDe } : {}), ...(q.vencimentoAte ? { lte: q.vencimentoAte } : {}) } } : {}),
     };
     const [data, total, somas] = await Promise.all([
       db.pagamento.findMany({
         where,
         orderBy: { vencimento: 'desc' },
-        include: { locacao: { select: { id: true, cliente: { select: { id: true, nome: true } }, moto: { select: { chassi: true, modelo: true } } } }, reserva: { select: { id: true, cliente: { select: { id: true, nome: true } }, moto: { select: { chassi: true, modelo: true } } } } },
+        include: { partes: { orderBy: { createdAt: 'asc' } }, locacao: { select: { id: true, cliente: { select: { id: true, nome: true } }, moto: { select: { chassi: true, modelo: true } } } }, reserva: { select: { id: true, cliente: { select: { id: true, nome: true } }, moto: { select: { chassi: true, modelo: true } } } } },
         omit: { gatewayPayload: true },
         ...toSkipTake(q),
       }),
       db.pagamento.count({ where }),
       db.pagamento.groupBy({ by: ['status'], where, _sum: { valorCentavos: true } }),
     ]);
-    return { data, meta: buildMeta(q, total), totais: Object.fromEntries(somas.map((s) => [s.status, s._sum.valorCentavos ?? 0])) };
+    // Resumo do dia/mês, independente dos filtros da tabela.
+    // "Hoje" no horário de Brasília (UTC-3, sem horário de verão), independente do fuso do servidor.
+    const FUSO_MS = 3 * 3_600_000;
+    const local = new Date(Date.now() - FUSO_MS);
+    const inicioDia = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) + FUSO_MS);
+    const fimDia = new Date(inicioDia.getTime() + 86_400_000);
+    const inicioMes = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) + FUSO_MS);
+    const soma = (w: Prisma.PagamentoWhereInput, campo: 'valorCentavos' | 'valorPagoCentavos' = 'valorCentavos') =>
+      db.pagamento.aggregate({ where: { tenantId, ...w }, _sum: { [campo]: true }, _count: true }).then((r) => ({ valor: (r._sum as Record<string, number | null>)[campo] ?? 0, quantidade: r._count }));
+    const [venceHoje, atrasado, recebidoHoje, recebidoMes] = await Promise.all([
+      soma({ status: { in: ['PENDENTE', 'ATRASADO'] }, vencimento: { lt: fimDia, gte: inicioDia } }),
+      soma({ status: { in: ['PENDENTE', 'ATRASADO'] }, vencimento: { lt: inicioDia } }),
+      soma({ status: 'PAGO', pagoEm: { gte: inicioDia, lt: fimDia } }, 'valorPagoCentavos'),
+      soma({ status: 'PAGO', pagoEm: { gte: inicioMes } }, 'valorPagoCentavos'),
+    ]);
+    return { data, meta: buildMeta(q, total), totais: Object.fromEntries(somas.map((s) => [s.status, s._sum.valorCentavos ?? 0])), resumo: { venceHoje, atrasado, recebidoHoje, recebidoMes } };
   });
 
   app.post('/', { preHandler: financeiro, schema: { tags, summary: 'Lançar cobrança avulsa (multa, avaria, outro)', security, body: pagamentoAvulsoSchema, response: { 201: pagamentoResponseSchema, ...erros } } }, async (req, reply) => {
@@ -65,7 +88,7 @@ export const pagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
     return reply.status(201).send(p);
   });
 
-  app.post('/:id/cobrar', { preHandler: app.requirePermission('pagamentos.cobrar', { cliente: true }), schema: { tags, summary: 'Gerar cobrança PIX / boleto / cartão no gateway', security, params: idParamSchema, body: cobrarSchema, response: { 200: pagamentoResponseSchema, ...erros, 502: erros[400] } } }, async (req) => {
+  app.post('/:id/cobrar', { preHandler: app.requirePermission('pagamentos.cobrar', { cliente: true }), schema: { tags, summary: 'Gerar cobrança PIX ou cartão no gateway', security, params: idParamSchema, body: cobrarSchema, response: { 200: pagamentoResponseSchema, ...erros, 502: erros[400] } } }, async (req) => {
     const ctx = requestContext(req);
     // Em produção sem gateway real, a cobrança seria simulada (PIX de mentira): orienta a baixa manual.
     if (!(await app.integracoes.pagarmePublicKey(ctx.tenantId)).pagamentoOnline) {
@@ -74,9 +97,10 @@ export const pagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
     return service.cobrar(ctx.tenantId, req.params.id, req.body, { userId: ctx.userId, role: ctx.role }, ctx.audit);
   });
 
-  app.post('/:id/baixa-manual', { preHandler: financeiro, schema: { tags, summary: 'Baixa manual (dinheiro, transferência...) — auditada', security, params: idParamSchema, body: baixaManualSchema, response: { 200: pagamentoResponseSchema, ...erros } } }, async (req) => {
+  app.post('/:id/baixa-manual', { preHandler: financeiro, schema: { tags, summary: 'Receber no balcão: dinheiro (com troco), PIX e cartão na maquininha (crédito/débito, parcelas), uma ou várias formas — auditado', security, params: idParamSchema, body: baixaManualSchema, response: { 200: pagamentoResponseSchema, ...erros } } }, async (req) => {
     const ctx = requestContext(req);
-    return service.baixaManual(ctx.tenantId, req.params.id, req.body, ctx.userId);
+    await service.baixaManual(ctx.tenantId, req.params.id, req.body, ctx.userId);
+    return ctx.db.pagamento.findFirstOrThrow({ where: { id: req.params.id, tenantId: ctx.tenantId }, include: { partes: { orderBy: { createdAt: 'asc' } } }, omit: { gatewayPayload: true } });
   });
 
   app.post('/:id/estorno', { preHandler: financeiro, schema: { tags, summary: 'Estornar (pago) ou cancelar (pendente) — auditado', security, params: idParamSchema, body: estornoSchema, response: { 200: pagamentoResponseSchema, ...erros, 502: erros[400] } } }, async (req) => {
@@ -161,3 +185,14 @@ export const webhookPagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
     },
   );
 };
+
+/** Cliente por nome, CPF (só dígitos) ou telefone. */
+function filtroCliente(busca: string): Prisma.UserWhereInput {
+  const digitos = busca.replace(/\D/g, '');
+  return {
+    OR: [
+      { nome: { contains: busca, mode: 'insensitive' } },
+      ...(digitos.length >= 3 ? [{ cpf: { contains: digitos } }, { telefone: { contains: digitos } }] : []),
+    ],
+  };
+}

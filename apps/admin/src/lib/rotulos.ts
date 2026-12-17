@@ -6,7 +6,7 @@ const ROTULOS: Record<string, string> = {
   // planos
   DIARIO: 'Diário', SEMANAL: 'Semanal', QUINZENAL: 'Quinzenal', MENSAL: 'Mensal', PERSONALIZADO: 'Personalizado',
   // pagamentos
-  PIX: 'PIX', CARTAO: 'Cartão', BOLETO: 'Boleto', DINHEIRO: 'Dinheiro',
+  PIX: 'PIX', CARTAO: 'Cartão', BOLETO: 'Boleto', DINHEIRO: 'Dinheiro', MULTIPLO: 'Várias formas', CREDITO: 'Crédito', DEBITO: 'Débito',
   LOCACAO: 'Locação', RENOVACAO: 'Renovação', RESERVA: 'Reserva', CAUCAO: 'Caução', MULTA: 'Multa', AVARIA: 'Avaria',
   // vistoria / comandos
   ENTREGA: 'Entrega', DEVOLUCAO: 'Devolução', BLOQUEIO: 'Bloqueio', DESBLOQUEIO: 'Desbloqueio', SISTEMA: 'Sistema', USUARIO: 'Usuário',

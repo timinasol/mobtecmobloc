@@ -23,3 +23,4 @@ export * from './prova-vida';
 export * from './cor-moto';
 export * from './devolucao';
 export * from './checkin';
+export * from './recebimento';

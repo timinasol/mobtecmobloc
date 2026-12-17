@@ -70,7 +70,7 @@ export const CATALOGO_INTEGRACOES = [
     id: 'pagarme',
     nome: 'Pagar.me',
     categoria: 'Pagamentos',
-    descricao: 'PIX, boleto e cartão das locações, com baixa automática pelo webhook.',
+    descricao: 'PIX e cartão das locações, com baixa automática pelo webhook.',
     funcional: true,
     testavel: true,
     campos: [
@@ -96,9 +96,9 @@ export const CATALOGO_INTEGRACOES = [
   },
   {
     id: 'banco',
-    nome: 'Banco (boleto e PIX)',
+    nome: 'Banco (PIX)',
     categoria: 'Bancos',
-    descricao: 'Emissão de boleto e PIX direto no banco da empresa.',
+    descricao: 'PIX direto no banco da empresa.',
     funcional: false,
     testavel: false,
     campos: [

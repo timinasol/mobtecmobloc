@@ -37,7 +37,7 @@ const BENEFICIOS = [
 const PASSOS = [
   { icone: MessageCircle, titulo: 'Chama no WhatsApp', texto: 'Conta qual plano você quer. A gente tira suas dúvidas na hora.' },
   { icone: FileSignature, titulo: 'Cadastro rápido', texto: 'Documento com foto e selfie. Contrato assinado pelo celular.' },
-  { icone: Wallet, titulo: 'Paga o plano', texto: 'PIX, cartão ou boleto. A caução pode ser parcelada.' },
+  { icone: Wallet, titulo: 'Paga o plano', texto: 'PIX, cartão (crédito ou débito) ou dinheiro na loja. A caução pode ser parcelada no crédito.' },
   { icone: Bike, titulo: 'Retira e roda', texto: 'Vistoria rápida na retirada e pronto: é só sair rodando.' },
 ];
 

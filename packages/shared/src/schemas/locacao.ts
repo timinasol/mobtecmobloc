@@ -8,7 +8,7 @@ export const locacaoCreateSchema = z.object({
   planoId: z.string().min(1),
   /** Padrão: agora. */
   dataInicio: z.coerce.date().optional(),
-  metodoPagamento: z.nativeEnum(MetodoPagamento).default('PIX'),
+  metodoPagamento: z.enum(['PIX', 'CARTAO', 'DINHEIRO']).default('PIX'),
   observacoes: z.string().max(2000).optional(),
 });
 export type LocacaoCreateInput = z.infer<typeof locacaoCreateSchema>;
@@ -16,7 +16,7 @@ export type LocacaoCreateInput = z.infer<typeof locacaoCreateSchema>;
 export const locacaoRenovarSchema = z.object({
   /** Padrão: mesmo plano da locação de origem. */
   planoId: z.string().min(1).optional(),
-  metodoPagamento: z.nativeEnum(MetodoPagamento).default('PIX'),
+  metodoPagamento: z.enum(['PIX', 'CARTAO', 'DINHEIRO']).default('PIX'),
   observacoes: z.string().max(2000).optional(),
 });
 export type LocacaoRenovarInput = z.infer<typeof locacaoRenovarSchema>;
@@ -47,6 +47,10 @@ export const pagamentoResponseSchema = z.object({
   boletoLinhaDigitavel: z.string().nullable().optional(),
   cobrancaExpiraEm: z.date().nullable().optional(),
   estornadoEm: z.date().nullable().optional(),
+  observacao: z.string().nullable().optional(),
+  partes: z
+    .array(z.object({ metodo: z.nativeEnum(MetodoPagamento), valorCentavos: z.number().int(), tipoCartao: z.enum(['CREDITO', 'DEBITO']).nullable(), parcelas: z.number().int().nullable(), bandeira: z.string().nullable(), autorizacao: z.string().nullable(), trocoCentavos: z.number().int().nullable() }))
+    .optional(),
   createdAt: z.date().optional(),
 });
 export type PagamentoResponse = z.infer<typeof pagamentoResponseSchema>;
