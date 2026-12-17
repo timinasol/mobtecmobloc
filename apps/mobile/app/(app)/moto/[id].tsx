@@ -29,8 +29,8 @@ export default function MotoDetalhe() {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 16 }}>
         <MotoIcone cor={moto?.cor} tamanho={72} />
         <View style={{ flex: 1 }}>
-          <Text style={s.titulo}>{moto ? `${moto.marca} ${moto.modelo}` : 'Moto'}</Text>
-          <Text style={s.sub}>{moto?.cor ?? ''} · {moto?.ano ?? ''}</Text>
+          <Text style={s.titulo}>{moto ? moto.nome || `${moto.marca} ${moto.modelo}` : 'Moto'}</Text>
+          <Text style={s.sub}>{[moto?.cor, moto?.nome ? `${moto.marca} ${moto.modelo}` : null, moto?.ano].filter(Boolean).join(' · ')}</Text>
         </View>
       </View>
       <Card>

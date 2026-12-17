@@ -18,7 +18,7 @@ interface Atual {
     dataFimEfetiva?: string;
     dataFim: string;
     plano: { nome: string };
-    moto: { modelo: string; marca: string; cor: string; bateriaAtual: number | null; bloqueada: boolean; autonomiaKm: number | null; pontoRetirada: PontoRetirada | null };
+    moto: { nome?: string; modelo: string; marca: string; cor: string; bateriaAtual: number | null; bloqueada: boolean; autonomiaKm: number | null; pontoRetirada: PontoRetirada | null };
     pagamentos: Array<{ id: string; valorCentavos: number; vencimento: string; status: string }>;
     contratos: Array<{ id: string; tipo: string; status: string }>;
   };
@@ -28,7 +28,7 @@ interface Atual {
     expiraEm: string;
     prazoInicio?: string;
     plano: { nome: string; valorCentavos: number; caucaoCentavos: number } | null;
-    moto: { modelo: string; marca: string; cor: string; bateriaAtual: number | null; autonomiaKm: number | null; pontoRetirada: PontoRetirada | null };
+    moto: { nome?: string; modelo: string; marca: string; cor: string; bateriaAtual: number | null; autonomiaKm: number | null; pontoRetirada: PontoRetirada | null };
     pagamentos: Array<{ id: string; status: string; valorCentavos: number }>;
   };
   progresso?: { totalDias: number; diasRestantes: number; percentualDecorrido: number; vencendo: boolean; vencida: boolean };
@@ -75,8 +75,8 @@ export default function MinhaMoto() {
                 <MotoIcone cor={l.moto.cor} />
                 <View style={{ flex: 1 }}>
                   <Text style={s.rotulo}>Minha moto</Text>
-                  <Text style={[s.titulo, { fontSize: 20 }]}>{l.moto.marca} {l.moto.modelo}</Text>
-                  <Text style={s.sub}>{l.moto.cor} · chassi {atual.data?.chassiMascarado}</Text>
+                  <Text style={[s.titulo, { fontSize: 20 }]}>{l.moto.nome || `${l.moto.marca} ${l.moto.modelo}`}</Text>
+                  <Text style={s.sub}>{[l.moto.cor, l.moto.nome ? `${l.moto.marca} ${l.moto.modelo}` : null].filter(Boolean).join(' · ')}</Text>
                 </View>
               </View>
               <View style={{ marginTop: 10 }}>
@@ -153,8 +153,9 @@ function Reserva({ r }: { r: NonNullable<Atual['reserva']> }) {
           <MotoIcone cor={r.moto.cor} />
           <View style={{ flex: 1 }}>
             <Text style={s.rotulo}>Moto reservada</Text>
-            <Text style={[s.titulo, { fontSize: 20 }]}>{r.moto.marca} {r.moto.modelo}</Text>
-            <Text style={s.sub}>{r.moto.cor}{r.plano ? ` · plano ${r.plano.nome}` : ''}</Text>
+            <Text style={[s.titulo, { fontSize: 20 }]}>{r.moto.nome || `${r.moto.marca} ${r.moto.modelo}`}</Text>
+            <Text style={s.sub}>{[r.moto.cor, r.moto.nome ? `${r.moto.marca} ${r.moto.modelo}` : null].filter(Boolean).join(' · ')}{r.plano ? ` · plano ${r.plano.nome}` : ''}</Text>
+            <Text style={[s.sub, { fontSize: 12, marginTop: 2 }]}>Na retirada, procure a moto {r.moto.cor ? `${r.moto.cor.toLowerCase()} ` : ''}com o nome {r.moto.nome || r.moto.modelo}.</Text>
           </View>
         </View>
         <View style={{ marginTop: 10 }}>

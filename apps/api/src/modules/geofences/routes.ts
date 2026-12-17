@@ -47,6 +47,6 @@ export const geofenceRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.get('/eventos', { preHandler: app.requirePermission('geofences.ver'), schema: { tags, summary: 'Eventos de entrada/saída', security, querystring: z.object({ motoId: z.string().optional(), geofenceId: z.string().optional() }) } }, async (req) => {
     const { db, tenantId } = requestContext(req);
-    return db.eventoGeofence.findMany({ where: { tenantId, ...req.query }, include: { geofence: { select: { nome: true, tipo: true } }, moto: { select: { chassi: true } } }, orderBy: { ocorridoEm: 'desc' }, take: 300 });
+    return db.eventoGeofence.findMany({ where: { tenantId, ...req.query }, include: { geofence: { select: { nome: true, tipo: true } }, moto: { select: { nome: true, cor: true, chassi: true } } }, orderBy: { ocorridoEm: 'desc' }, take: 300 });
   });
 };

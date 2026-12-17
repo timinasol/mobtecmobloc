@@ -18,7 +18,7 @@ export const suporteRoutes: FastifyPluginAsyncZod = async (app) => {
     const { db, tenantId } = requestContext(req);
     const where = { tenantId, ...(req.query.status ? { status: req.query.status } : {}), ...(req.query.categoria ? { categoria: req.query.categoria } : {}) };
     const [data, total] = await Promise.all([
-      db.chamadoSuporte.findMany({ where, include: { cliente: { select: { id: true, nome: true, telefone: true } }, moto: { select: { chassi: true, modelo: true } }, atendente: { select: { nome: true } } }, orderBy: [{ status: 'asc' }, { slaAte: 'asc' }], ...toSkipTake(req.query) }),
+      db.chamadoSuporte.findMany({ where, include: { cliente: { select: { id: true, nome: true, telefone: true } }, moto: { select: { nome: true, cor: true, chassi: true, modelo: true } }, atendente: { select: { nome: true } } }, orderBy: [{ status: 'asc' }, { slaAte: 'asc' }], ...toSkipTake(req.query) }),
       db.chamadoSuporte.count({ where }),
     ]);
     const agora = Date.now();

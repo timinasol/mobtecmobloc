@@ -50,7 +50,7 @@ export const reservaRoutes: FastifyPluginAsyncZod = async (app) => {
     const { db, tenantId } = requestContext(req);
     return db.reserva.findMany({
       where: { tenantId, ...(req.query.status ? { status: req.query.status } : {}) },
-      include: { cliente: { select: { id: true, nome: true, telefone: true } }, moto: { select: { id: true, chassi: true, modelo: true, cor: true } }, pagamentos: { select: { id: true, status: true, valorCentavos: true } } },
+      include: { cliente: { select: { id: true, nome: true, telefone: true } }, moto: { select: { nome: true, id: true, chassi: true, modelo: true, cor: true } }, pagamentos: { select: { id: true, status: true, valorCentavos: true } } },
       orderBy: { expiraEm: 'asc' },
       take: 200,
     });
@@ -110,7 +110,7 @@ export const meReservaRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['App do cliente'];
   const cliente = app.requireRole(Role.CLIENTE);
 
-  app.get('/motos-disponiveis', { preHandler: cliente, schema: { tags, summary: 'Estoque: motos disponíveis (filtro por modelo, cor, autonomia, ponto)', security, querystring: z.object({ modelo: z.string().optional(), cor: z.string().optional(), autonomiaMin: z.coerce.number().optional(), pontoRetiradaId: z.string().optional() }) } }, async (req) => {
+  app.get('/motos-disponiveis', { preHandler: cliente, schema: { tags, summary: 'Estoque: motos disponíveis (filtro por modelo, cor, autonomia, ponto)', security, querystring: z.object({ busca: z.string().trim().max(60).optional(), modelo: z.string().optional(), cor: z.string().optional(), autonomiaMin: z.coerce.number().optional(), pontoRetiradaId: z.string().optional() }) } }, async (req) => {
     const { db, tenantId } = requestContext(req);
     const tenant = await db.tenant.findUnique({ where: { id: tenantId } });
     const cfg = lerConfiguracoesTenant(tenant?.configuracoes);
@@ -123,13 +123,14 @@ export const meReservaRoutes: FastifyPluginAsyncZod = async (app) => {
         imeiRastreador: { not: null },
         ultimaComunicacaoEm: { gte: new Date(Date.now() - cfg.rastreadorOnlineHoras * 3_600_000) },
         ...(q.modelo ? { modelo: { contains: q.modelo, mode: 'insensitive' } } : {}),
+        ...(q.busca ? { OR: (['nome', 'modelo', 'cor', 'marca'] as const).map((campo) => ({ [campo]: { contains: q.busca, mode: 'insensitive' as const } })) } : {}),
         ...(q.cor ? { cor: { contains: q.cor, mode: 'insensitive' } } : {}),
         ...(q.autonomiaMin ? { autonomiaKm: { gte: q.autonomiaMin } } : {}),
         ...(q.pontoRetiradaId ? { pontoRetiradaId: q.pontoRetiradaId } : {}),
       },
       // Sem IMEI/posição/chassi completo para o cliente.
-      select: { id: true, modelo: true, marca: true, cor: true, ano: true, autonomiaKm: true, potenciaW: true, bateriaAtual: true, fotos: true, valorDiariaRefCentavos: true, pontoRetirada: { select: { id: true, nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } },
-      orderBy: [{ modelo: 'asc' }, { bateriaAtual: 'desc' }],
+      select: { id: true, nome: true, modelo: true, marca: true, cor: true, ano: true, autonomiaKm: true, potenciaW: true, bateriaAtual: true, fotos: true, valorDiariaRefCentavos: true, pontoRetirada: { select: { id: true, nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } },
+      orderBy: [{ nome: 'asc' }, { bateriaAtual: 'desc' }],
     });
     return Promise.all(
       motos.map(async (m) => ({
@@ -146,7 +147,7 @@ export const meReservaRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.get('/reservas', { preHandler: cliente, schema: { tags, summary: 'Minhas reservas', security } }, async (req) => {
     const { db, tenantId, userId } = requestContext(req);
-    return db.reserva.findMany({ where: { tenantId, clienteId: userId }, include: { moto: { select: { modelo: true, cor: true } }, pagamentos: { omit: { gatewayPayload: true } } }, orderBy: { createdAt: 'desc' } });
+    return db.reserva.findMany({ where: { tenantId, clienteId: userId }, include: { moto: { select: { nome: true, modelo: true, cor: true } }, pagamentos: { omit: { gatewayPayload: true } } }, orderBy: { createdAt: 'desc' } });
   });
 
   app.post('/reservas', { preHandler: cliente, schema: { tags, summary: 'Reservar moto (confirmada após pagamento; expira se não pagar)', security, body: reservaCreateSchema.omit({ clienteId: true }) } }, async (req, reply) => {

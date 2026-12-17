@@ -58,7 +58,7 @@ export class PagamentoService {
     const p = await this.db(tenantId).pagamento.findFirst({
       where: { id: pagamentoId, tenantId },
       include: {
-        locacao: { select: { id: true, clienteId: true, motoId: true, moto: { select: { chassi: true, modelo: true } } } },
+        locacao: { select: { id: true, clienteId: true, motoId: true, moto: { select: { nome: true, cor: true, chassi: true, modelo: true } } } },
         reserva: { select: { id: true, clienteId: true, motoId: true } },
       },
     });

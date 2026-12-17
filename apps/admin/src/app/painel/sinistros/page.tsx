@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { MotoNome } from '@/components/moto';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, PageHeader, Select, Textarea } from '@/components/ui/primitives';
 import { Tabela } from '@/components/ui/table';
@@ -10,7 +11,7 @@ import { patch, post, useAcao, useGet } from '@/hooks/use-api';
 import { brl, dataHora, reaisParaCentavos } from '@/lib/utils';
 import { rotulo } from '@/lib/rotulos';
 
-interface Sinistro { id: string; tipo: string; status: string; descricao: string; boletimOcorrencia: string | null; impactoCentavos: number; ocorridoEm: string; moto: { chassi: string; modelo: string }; locacao: { cliente: { nome: string } } | null }
+interface Sinistro { id: string; tipo: string; status: string; descricao: string; boletimOcorrencia: string | null; impactoCentavos: number; ocorridoEm: string; moto: { nome: string; cor: string; chassi: string; modelo: string }; locacao: { cliente: { nome: string } } | null }
 
 export default function SinistrosPage() {
   const { data, isLoading } = useGet<Sinistro[]>('/sinistros');
@@ -22,7 +23,7 @@ export default function SinistrosPage() {
       <Tabela carregando={isLoading} linhas={data} chave={(s) => s.id} colunas={[
         { titulo: 'Ocorrido', render: (s) => dataHora(s.ocorridoEm) },
         { titulo: 'Tipo', render: (s) => rotulo(s.tipo) },
-        { titulo: 'Moto', render: (s) => <span className="font-mono text-xs">{s.moto.chassi}</span> },
+        { titulo: 'Moto', render: (s) => <MotoNome moto={s.moto} /> },
         { titulo: 'Cliente', render: (s) => s.locacao?.cliente.nome ?? '—' },
         { titulo: 'B.O.', render: (s) => s.boletimOcorrencia ?? '—' },
         { titulo: 'Impacto', render: (s) => brl(s.impactoCentavos) },

@@ -4,6 +4,7 @@ import { Copy, FileImage, MessageCircle, Send, ShieldCheck, ShieldAlert, Upload,
 import { toast } from 'sonner';
 import { conferenciaPresencialSchema, INSTRUCAO_DESAFIO, provaVidaSchema } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
+import { MotoNome } from '@/components/moto';
 import { Dialog } from '@/components/ui/dialog';
 import { Card, CardTitle, Field, Info, Input, PageHeader, Select, Textarea } from '@/components/ui/primitives';
 import { Tabela } from '@/components/ui/table';
@@ -20,7 +21,7 @@ interface Ficha {
   id: string; nome: string; email: string; cpf: string | null; telefone: string | null; createdAt: string;
   clienteProfile: { statusKyc: string; motivoReprovacao: string | null; score: number; listaRestritiva: boolean; motivoRestricao: string | null; logradouro: string | null; numero: string | null; bairro: string | null; cidade: string | null; uf: string | null; cep: string | null; cnhNumero: string | null; dataNascimento: string | null; consentimentoLgpdEm: string | null } | null;
   documentos: Array<{ id: string; tipo: string; createdAt: string; mimeType: string; provaVida: unknown }>;
-  locacoes: Array<{ id: string; status: string; statusPagamento: string; dataInicio: string; dataFim: string; valorCentavos: number; moto: { chassi: string; modelo: string } }>;
+  locacoes: Array<{ id: string; status: string; statusPagamento: string; dataInicio: string; dataFim: string; valorCentavos: number; moto: { nome: string; cor: string; chassi: string; modelo: string } }>;
   financeiro: Array<{ status: string; _sum: { valorCentavos: number | null }; _count: number }>;
 }
 
@@ -89,7 +90,7 @@ export default function ClienteFicha({ params }: { params: Promise<{ id: string 
       {tem('clientes.cadastrar') && <AcessoApp clienteId={id} telefone={c.telefone} />}
       <CardTitle className="mt-6">Locações</CardTitle>
       <Tabela linhas={c.locacoes} chave={(l) => l.id} vazio="Sem locações." colunas={[
-        { titulo: 'Moto', render: (l) => `${l.moto.modelo} · ${l.moto.chassi}` },
+        { titulo: 'Moto', render: (l) => <MotoNome moto={l.moto} /> },
         { titulo: 'Período', render: (l) => `${data(l.dataInicio)} → ${data(l.dataFim)}` },
         { titulo: 'Valor', render: (l) => brl(l.valorCentavos) },
         { titulo: 'Status', render: (l) => <Status valor={l.status} /> },

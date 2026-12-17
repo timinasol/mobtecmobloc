@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { MotoNome } from '@/components/moto';
 import { Badge, PageHeader, Select } from '@/components/ui/primitives';
 import { Paginacao, Tabela } from '@/components/ui/table';
 import { Status } from '@/components/status';
@@ -10,7 +11,7 @@ import { useRealtime } from '@/lib/realtime';
 import { dataHora } from '@/lib/utils';
 import { rotulo } from '@/lib/rotulos';
 
-interface Alerta { id: string; tipo: string; severidade: string; mensagem: string; resolvido: boolean; criadoEm: string; moto: { chassi: string; modelo: string } | null }
+interface Alerta { id: string; tipo: string; severidade: string; mensagem: string; resolvido: boolean; criadoEm: string; moto: { nome: string; cor: string; chassi: string; modelo: string } | null }
 interface Lista { data: Alerta[]; meta: { page: number; pageSize: number; total: number; totalPages: number }; abertosPorTipo: Record<string, number> }
 const TIPOS = ['SAIDA_CERCA', 'ENTRADA_AREA_PROIBIDA', 'BATERIA_BAIXA', 'RASTREADOR_OFFLINE', 'MOVIMENTO_SEM_LOCACAO', 'MOVIMENTO_COM_BLOQUEIO', 'BLOQUEIO_PENDENTE', 'INADIMPLENCIA', 'VIOLACAO', 'LOCACAO_VENCIDA', 'DEVOLUCAO_NO_PONTO'];
 
@@ -34,7 +35,7 @@ export default function AlertasPage() {
         { titulo: 'Quando', render: (a) => dataHora(a.criadoEm) },
         { titulo: 'Severidade', render: (a) => <Status valor={a.severidade} /> },
         { titulo: 'Tipo', render: (a) => <span className="text-xs">{rotulo(a.tipo)}</span> },
-        { titulo: 'Moto', render: (a) => a.moto ? <span className="font-mono text-xs">{a.moto.chassi}</span> : '—' },
+        { titulo: 'Moto', render: (a) => <MotoNome moto={a.moto} /> },
         { titulo: 'Mensagem', render: (a) => a.mensagem },
         { titulo: '', render: (a) => !a.resolvido && tem('alertas.resolver') && <Button size="sm" variant="outline" onClick={() => resolver.mutate(a.id)}>Resolver</Button> },
       ]} />

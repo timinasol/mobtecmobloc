@@ -54,7 +54,7 @@ export const pagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
       db.pagamento.findMany({
         where,
         orderBy: { vencimento: 'desc' },
-        include: { partes: { orderBy: { createdAt: 'asc' } }, locacao: { select: { id: true, cliente: { select: { id: true, nome: true } }, moto: { select: { chassi: true, modelo: true } } } }, reserva: { select: { id: true, cliente: { select: { id: true, nome: true } }, moto: { select: { chassi: true, modelo: true } } } } },
+        include: { partes: { orderBy: { createdAt: 'asc' } }, locacao: { select: { id: true, cliente: { select: { id: true, nome: true } }, moto: { select: { nome: true, cor: true, chassi: true, modelo: true } } } }, reserva: { select: { id: true, cliente: { select: { id: true, nome: true } }, moto: { select: { nome: true, cor: true, chassi: true, modelo: true } } } } },
         omit: { gatewayPayload: true },
         ...toSkipTake(q),
       }),
@@ -114,7 +114,7 @@ export const pagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
     const { db, tenantId } = requestContext(req);
     const linhas = await db.pagamento.findMany({
       where: { tenantId, ...(req.query.status ? { status: req.query.status } : {}) },
-      include: { locacao: { select: { cliente: { select: { nome: true, cpf: true } }, moto: { select: { chassi: true } } } }, reserva: { select: { cliente: { select: { nome: true, cpf: true } }, moto: { select: { chassi: true } } } } },
+      include: { locacao: { select: { cliente: { select: { nome: true, cpf: true } }, moto: { select: { nome: true, cor: true, chassi: true } } } }, reserva: { select: { cliente: { select: { nome: true, cpf: true } }, moto: { select: { nome: true, cor: true, chassi: true } } } } },
       orderBy: { vencimento: 'asc' },
       take: 50_000,
     });

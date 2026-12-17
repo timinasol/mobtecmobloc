@@ -29,6 +29,9 @@ export class MotoRepository {
         ? {
             OR: [
               { nome: { contains: q.busca, mode: 'insensitive' } },
+              { cor: { contains: q.busca, mode: 'insensitive' } },
+              { modelo: { contains: q.busca, mode: 'insensitive' } },
+              { marca: { contains: q.busca, mode: 'insensitive' } },
               { chassi: { contains: q.busca.toUpperCase() } },
               { imeiRastreador: { contains: q.busca } },
               { numeroMotor: { contains: q.busca.toUpperCase() } },

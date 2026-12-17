@@ -15,7 +15,7 @@ export const dashboardRoutes: FastifyPluginAsyncZod = async (app) => {
       db.pagamento.aggregate({ where: { tenantId, status: 'PAGO', pagoEm: { gte: inicioMes } }, _sum: { valorPagoCentavos: true, valorCentavos: true } }),
       db.pagamento.aggregate({ where: { tenantId, status: { in: ['ATRASADO', 'PENDENTE'] }, vencimento: { lt: agora } }, _sum: { valorCentavos: true }, _count: true }),
       db.pagamento.aggregate({ where: { tenantId, status: { in: ['PENDENTE', 'ATRASADO'] } }, _sum: { valorCentavos: true } }),
-      db.locacao.findMany({ where: { tenantId, status: 'ATIVA', dataFim: { gte: agora, lte: em3dias } }, select: { id: true, dataFim: true, cliente: { select: { nome: true } }, moto: { select: { chassi: true } } }, orderBy: { dataFim: 'asc' } }),
+      db.locacao.findMany({ where: { tenantId, status: 'ATIVA', dataFim: { gte: agora, lte: em3dias } }, select: { id: true, dataFim: true, cliente: { select: { nome: true } }, moto: { select: { nome: true, cor: true, chassi: true } } }, orderBy: { dataFim: 'asc' } }),
       db.moto.count({ where: { tenantId, bloqueada: true, deletedAt: null } }),
       db.chamadoSuporte.count({ where: { tenantId, status: { in: ['ABERTO', 'EM_ATENDIMENTO'] } } }),
       db.alerta.groupBy({ by: ['tipo'], where: { tenantId, resolvido: false }, _count: true }),

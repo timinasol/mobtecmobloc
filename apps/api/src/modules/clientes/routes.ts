@@ -225,7 +225,7 @@ export const clienteRoutes: FastifyPluginAsyncZod = async (app) => {
         ? { clienteProfile: { ...(q.statusKyc ? { statusKyc: q.statusKyc } : {}), ...(q.listaRestritiva !== undefined ? { listaRestritiva: q.listaRestritiva } : {}) } }
         : {}),
       ...(q.busca
-        ? { OR: [{ nome: { contains: q.busca, mode: 'insensitive' as const } }, { email: { contains: q.busca.toLowerCase() } }, { cpf: { contains: q.busca.replace(/\D/g, '') || q.busca } }] }
+        ? { OR: [{ nome: { contains: q.busca, mode: 'insensitive' as const } }, { email: { contains: q.busca.toLowerCase() } }, { cpf: { contains: q.busca.replace(/\D/g, '') || q.busca } }, ...(q.busca.replace(/\D/g, '').length >= 4 ? [{ telefone: { contains: q.busca.replace(/\D/g, '') } }] : [])] }
         : {}),
     };
     const [data, total] = await Promise.all([
@@ -254,7 +254,7 @@ export const clienteRoutes: FastifyPluginAsyncZod = async (app) => {
         createdAt: true,
         clienteProfile: { select: perfilSelect },
         documentos: { where: { deletedAt: null }, select: { id: true, tipo: true, mimeType: true, tamanhoBytes: true, createdAt: true, provaVida: true } },
-        locacoes: { orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, status: true, statusPagamento: true, dataInicio: true, dataFim: true, valorCentavos: true, moto: { select: { chassi: true, modelo: true, cor: true } } } },
+        locacoes: { orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, status: true, statusPagamento: true, dataInicio: true, dataFim: true, valorCentavos: true, moto: { select: { nome: true, chassi: true, modelo: true, cor: true } } } },
       },
     });
     if (!cliente) throw new NotFoundError('Cliente');

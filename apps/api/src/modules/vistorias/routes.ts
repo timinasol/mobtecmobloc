@@ -21,7 +21,7 @@ export const vistoriaRoutes: FastifyPluginAsyncZod = async (app) => {
     const { db, tenantId } = requestContext(req);
     const where = { tenantId, ...(req.query.motoId ? { motoId: req.query.motoId } : {}), ...(req.query.locacaoId ? { locacaoId: req.query.locacaoId } : {}), ...(req.query.tipo ? { tipo: req.query.tipo } : {}) };
     const [data, total] = await Promise.all([
-      db.vistoria.findMany({ where, include: { moto: { select: { chassi: true, modelo: true } }, vistoriador: { select: { nome: true } }, _count: { select: { avarias: true, fotos: true } } }, orderBy: { realizadaEm: 'desc' }, ...toSkipTake(req.query) }),
+      db.vistoria.findMany({ where, include: { moto: { select: { nome: true, cor: true, chassi: true, modelo: true } }, vistoriador: { select: { nome: true } }, _count: { select: { avarias: true, fotos: true } } }, orderBy: { realizadaEm: 'desc' }, ...toSkipTake(req.query) }),
       db.vistoria.count({ where }),
     ]);
     return { data, meta: buildMeta(req.query, total) };

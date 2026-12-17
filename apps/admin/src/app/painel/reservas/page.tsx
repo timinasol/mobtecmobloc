@@ -4,12 +4,12 @@ import { CalendarPlus } from 'lucide-react';
 import { CobrarDialog } from '@/components/cobrar';
 import { SeletorCliente } from '@/components/seletor-cliente';
 import { Button } from '@/components/ui/button';
+import { MotoNome, SeletorMoto } from '@/components/moto';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, PageHeader, Select, Textarea } from '@/components/ui/primitives';
 import { Tabela } from '@/components/ui/table';
 import { Status } from '@/components/status';
 import { post, useAcao, useGet } from '@/hooks/use-api';
-import type { Paginado } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { brl, dataHora } from '@/lib/utils';
 
@@ -38,7 +38,7 @@ export default function ReservasPage() {
       </Select>
       <Tabela carregando={isLoading} linhas={data} chave={(r) => r.id} colunas={[
         { titulo: 'Cliente', render: (r) => <>{r.cliente.nome}<br /><span className="text-xs text-muted">{r.cliente.telefone}</span></> },
-        { titulo: 'Moto', render: (r) => `${r.moto.modelo} · ${r.moto.cor}` },
+        { titulo: 'Moto', render: (r) => <MotoNome moto={r.moto} /> },
         { titulo: 'Pagamento', render: (r) => r.pagamentos[0] ? <><Status valor={r.pagamentos[0].status} /> {brl(r.pagamentos[0].valorCentavos)}</> : '—' },
         { titulo: 'Status', render: (r) => <Status valor={r.status} /> },
         { titulo: 'Expira', render: (r) => dataHora(r.expiraEm) },
@@ -59,7 +59,6 @@ export default function ReservasPage() {
 
 function NovaReserva({ aberto, onFechar, onCriada, podeCobrar }: { aberto: boolean; onFechar: () => void; onCriada: (pagamentoId: string) => void; podeCobrar: boolean }) {
   const [f, setF] = useState({ clienteId: '', motoId: '', planoId: '' });
-  const motos = useGet<Paginado<{ id: string; chassi: string; modelo: string; cor: string; nome: string | null }>>(aberto ? '/motos' : null, { status: 'DISPONIVEL', pageSize: 100 });
   const planos = useGet<Array<{ id: string; nome: string; valorCentavos: number; caucaoCentavos: number; duracaoDias: number; duracaoHoras: number | null }>>(aberto ? '/planos' : null);
   const fechar = () => { setF({ clienteId: '', motoId: '', planoId: '' }); onFechar(); };
   const criar = useAcao(() => post<{ id: string; pagamento: { id: string } }>('/reservas', f), {
@@ -71,12 +70,7 @@ function NovaReserva({ aberto, onFechar, onCriada, podeCobrar }: { aberto: boole
     <Dialog aberto={aberto} onFechar={fechar} titulo="Nova reserva" largura="max-w-2xl">
       <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); criar.mutate(undefined); }}>
         <SeletorCliente ativo={aberto} valor={f.clienteId} onChange={(clienteId) => setF({ ...f, clienteId })} />
-        <Field label="Moto disponível" obrigatorio dica="Só reserva moto com rastreador online.">
-          <Select value={f.motoId} onChange={(e) => setF({ ...f, motoId: e.target.value })} required className="h-11">
-            <option value="">Selecione</option>
-            {motos.data?.data.map((m) => <option key={m.id} value={m.id}>{m.nome ? `${m.nome} · ${m.cor}` : `${m.modelo} · ${m.cor}`} · {m.chassi}</option>)}
-          </Select>
-        </Field>
+        <SeletorMoto ativo={aberto} valor={f.motoId} onChange={(motoId) => setF({ ...f, motoId })} rotulo="Moto disponível (com rastreador online)" />
         <Field label="Plano" obrigatorio>
           <Select value={f.planoId} onChange={(e) => setF({ ...f, planoId: e.target.value })} required className="h-11">
             <option value="">Selecione</option>

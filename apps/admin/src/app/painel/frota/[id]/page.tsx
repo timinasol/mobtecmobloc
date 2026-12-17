@@ -36,7 +36,7 @@ export default function MotoDetalhe({ params }: { params: Promise<{ id: string }
     <>
       <PageHeader
         titulo={m.nome}
-        descricao={`Chassi ${m.chassi}`}
+        descricao={[m.cor || "Cor não cadastrada", m.modelo, `chassi ${m.chassi}`].filter(Boolean).join(" · ")}
         acoes={
           <>
             {tem('motos.gerenciar') && <Button variant="outline" onClick={() => setEditar(true)}><Pencil className="h-4 w-4" /> Editar</Button>}

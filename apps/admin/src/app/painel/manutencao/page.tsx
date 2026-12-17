@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { MotoNome } from '@/components/moto';
 import { Dialog } from '@/components/ui/dialog';
 import { Card, CardTitle, Field, Input, PageHeader, Select, Textarea } from '@/components/ui/primitives';
 import { Tabela } from '@/components/ui/table';
@@ -11,12 +12,12 @@ import { brl, data, reaisParaCentavos } from '@/lib/utils';
 import { mascaraMoeda } from '@mobloc/shared';
 import { rotulo } from '@/lib/rotulos';
 
-interface OS { id: string; tipo: string; status: string; descricao: string; oficina: string | null; custoCentavos: number; abertaEm: string; concluidaEm: string | null; moto: { chassi: string; modelo: string; hodometroKm: number } }
+interface OS { id: string; tipo: string; status: string; descricao: string; oficina: string | null; custoCentavos: number; abertaEm: string; concluidaEm: string | null; moto: { nome: string; cor: string; chassi: string; modelo: string; hodometroKm: number } }
 
 export default function ManutencaoPage() {
   const [status, setStatus] = useState('');
   const { data: r, isLoading } = useGet<{ data: OS[] }>('/manutencoes', { status, pageSize: 50 });
-  const { data: preventivas } = useGet<Array<{ id: string; moto: { chassi: string; modelo: string; hodometroKm: number }; proximaKm: number | null; proximaData: string | null }>>('/manutencoes/preventivas-pendentes');
+  const { data: preventivas } = useGet<Array<{ id: string; moto: { nome: string; cor: string; chassi: string; modelo: string; hodometroKm: number }; proximaKm: number | null; proximaData: string | null }>>('/manutencoes/preventivas-pendentes');
   const [nova, setNova] = useState(false);
   const [concluir, setConcluir] = useState<OS | null>(null);
   return (
@@ -31,7 +32,7 @@ export default function ManutencaoPage() {
       <Select className="mb-4 max-w-xs" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Todas</option>{['ABERTA', 'EM_ANDAMENTO', 'CONCLUIDA', 'CANCELADA'].map((s) => <option key={s}>{s}</option>)}</Select>
       <Tabela carregando={isLoading} linhas={r?.data} chave={(o) => o.id} colunas={[
         { titulo: 'Abertura', render: (o) => data(o.abertaEm) },
-        { titulo: 'Moto', render: (o) => <>{o.moto.modelo} <span className="font-mono text-xs text-muted">{o.moto.chassi}</span></> },
+        { titulo: 'Moto', render: (o) => <MotoNome moto={o.moto} /> },
         { titulo: 'Tipo', render: (o) => rotulo(o.tipo) },
         { titulo: 'Descrição', render: (o) => o.descricao },
         { titulo: 'Custo', render: (o) => brl(o.custoCentavos) },

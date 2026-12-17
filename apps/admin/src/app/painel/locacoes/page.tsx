@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { rotuloDuracaoPlano, type LocacaoResponse } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
+import { MotoNome, SeletorMoto } from '@/components/moto';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, PageHeader, Select, Textarea } from '@/components/ui/primitives';
 import { Paginacao, Tabela } from '@/components/ui/table';
@@ -36,7 +37,7 @@ export default function LocacoesPage() {
       </div>
       <Tabela carregando={isLoading} linhas={r?.data} chave={(l) => l.id} onClick={(l) => router.push(`/painel/locacoes/${l.id}`)} colunas={[
         { titulo: 'Cliente', render: (l) => l.cliente?.nome ?? '—' },
-        { titulo: 'Moto', render: (l) => <>{l.moto?.modelo} <span className="font-mono text-xs text-muted">{l.moto?.chassi}</span></> },
+        { titulo: 'Moto', render: (l) => <MotoNome moto={l.moto} /> },
         { titulo: 'Plano', render: (l) => <>{l.plano?.nome}{l.locacaoOrigemId && <span className="ml-1 text-xs text-brand-blue">renovação</span>}</> },
         { titulo: 'Período', render: (l) => `${data(l.dataInicio)} → ${data(l.dataFim)}` },
         { titulo: 'Valor', render: (l) => brl(l.valorCentavos) },
@@ -52,7 +53,6 @@ export default function LocacoesPage() {
 function NovaLocacao({ aberto, onFechar }: { aberto: boolean; onFechar: () => void }) {
   const router = useRouter();
   const [f, setF] = useState({ clienteId: '', motoId: '', planoId: '', metodoPagamento: 'PIX', observacoes: '' });
-  const motos = useGet<Paginado<{ id: string; chassi: string; modelo: string; cor: string }>>(aberto ? '/motos' : null, { status: 'DISPONIVEL', pageSize: 100 });
   const planos = useGet<Array<{ id: string; nome: string; valorCentavos: number; caucaoCentavos: number; duracaoDias: number; duracaoHoras: number | null }>>(aberto ? '/planos' : null);
   const criar = useAcao(() => post<{ id: string }>('/locacoes', { ...f, observacoes: f.observacoes || undefined }), {
     sucesso: 'Locação aberta — contrato gerado e moto reservada',
@@ -63,12 +63,7 @@ function NovaLocacao({ aberto, onFechar }: { aberto: boolean; onFechar: () => vo
     <Dialog aberto={aberto} onFechar={onFechar} titulo="Abrir locação" largura="max-w-2xl">
       <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); criar.mutate(undefined); }}>
         <SeletorCliente ativo={aberto} valor={f.clienteId} onChange={(clienteId) => setF({ ...f, clienteId })} />
-        <Field label="Moto disponível (com rastreador online)">
-          <Select value={f.motoId} onChange={(e) => setF({ ...f, motoId: e.target.value })} required>
-            <option value="">Selecione</option>
-            {motos.data?.data.map((m) => <option key={m.id} value={m.id}>{m.modelo} · {m.cor} · {m.chassi}</option>)}
-          </Select>
-        </Field>
+        <SeletorMoto ativo={aberto} valor={f.motoId} onChange={(motoId) => setF({ ...f, motoId })} rotulo="Moto disponível (com rastreador online)" />
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Plano">
             <Select value={f.planoId} onChange={(e) => setF({ ...f, planoId: e.target.value })} required>
@@ -84,7 +79,7 @@ function NovaLocacao({ aberto, onFechar }: { aberto: boolean; onFechar: () => vo
         </div>
         {plano && <p className="rounded-lg bg-bg p-3 text-sm">1º pagamento: <strong>{brl(plano.valorCentavos + plano.caucaoCentavos)}</strong> ({brl(plano.valorCentavos)} + caução {brl(plano.caucaoCentavos)}) · {rotuloDuracaoPlano(plano)}</p>}
         <Field label="Observações"><Textarea value={f.observacoes} onChange={(e) => setF({ ...f, observacoes: e.target.value })} /></Field>
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onFechar}>Cancelar</Button><Button loading={criar.isPending} disabled={!f.clienteId}>Abrir locação</Button></div>
+        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onFechar}>Cancelar</Button><Button loading={criar.isPending} disabled={!f.clienteId || !f.motoId || !f.planoId}>Abrir locação</Button></div>
       </form>
     </Dialog>
   );

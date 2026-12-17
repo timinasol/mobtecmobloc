@@ -14,7 +14,7 @@ export const sinistroRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.get('/', { preHandler: app.requirePermission('sinistros.ver'), schema: { tags, summary: 'Listar sinistros', security, querystring: z.object({ status: z.enum(['ABERTO', 'EM_ANALISE', 'ENCERRADO']).optional() }) } }, async (req) => {
     const { db, tenantId } = requestContext(req);
-    return db.sinistro.findMany({ where: { tenantId, ...(req.query.status ? { status: req.query.status } : {}) }, include: { moto: { select: { chassi: true, modelo: true } }, locacao: { select: { id: true, cliente: { select: { nome: true } } } } }, orderBy: { ocorridoEm: 'desc' }, take: 200 });
+    return db.sinistro.findMany({ where: { tenantId, ...(req.query.status ? { status: req.query.status } : {}) }, include: { moto: { select: { nome: true, cor: true, chassi: true, modelo: true } }, locacao: { select: { id: true, cliente: { select: { nome: true } } } } }, orderBy: { ocorridoEm: 'desc' }, take: 200 });
   });
 
   app.post('/', { preHandler: gerir, schema: { tags, summary: 'Registrar sinistro (B.O., anexos)', security, body: sinistroCreateSchema } }, async (req, reply) => {

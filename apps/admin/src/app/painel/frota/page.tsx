@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Plus, Satellite } from 'lucide-react';
 import type { MotoResponse } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
+import { MotoNome } from '@/components/moto';
 import { Dialog } from '@/components/ui/dialog';
 import { Input, PageHeader, Select } from '@/components/ui/primitives';
 import { MotoForm } from '@/components/moto-form';
@@ -38,7 +39,7 @@ export default function FrotaPage() {
         )}
       />
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
-        <Input placeholder="Buscar nome, chassi, identificador ou CPF/CNPJ" value={filtros.busca} onChange={(e) => setFiltros({ ...filtros, busca: e.target.value, page: 1 })} />
+        <Input placeholder="Buscar nome, cor, modelo, chassi ou identificador" value={filtros.busca} onChange={(e) => setFiltros({ ...filtros, busca: e.target.value, page: 1 })} />
         <Input placeholder="Modelo" value={filtros.modelo} onChange={(e) => setFiltros({ ...filtros, modelo: e.target.value, page: 1 })} />
         <Select value={filtros.status} onChange={(e) => setFiltros({ ...filtros, status: e.target.value, page: 1 })}>
           {STATUS.map((s) => <option key={s} value={s}>{s || 'Todos os status'}</option>)}
@@ -50,7 +51,7 @@ export default function FrotaPage() {
         chave={(m) => m.id}
         onClick={(m) => router.push(`/painel/frota/${m.id}`)}
         colunas={[
-          { titulo: 'Nome', render: (m) => <span className="font-medium">{m.nome}</span> },
+          { titulo: 'Moto', render: (m) => <MotoNome moto={m} /> },
           { titulo: 'Chassi', render: (m) => <span className="font-mono text-xs">{m.chassi}</span> },
           { titulo: 'Status', render: (m) => <span className="flex gap-1"><Status valor={m.status} />{m.bloqueada && m.status !== 'BLOQUEADA' && <Status valor="BLOQUEADA" />}</span> },
           { titulo: 'Bateria', render: (m) => <Bateria valor={m.bateriaAtual} /> },

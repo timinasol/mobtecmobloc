@@ -89,7 +89,7 @@ export const rastreamentoRoutes: FastifyPluginAsyncZod = async (app) => {
     const { db, tenantId } = requestContext(req);
     return db.comandoRastreador.findMany({
       where: { tenantId, ...(req.query.motoId ? { motoId: req.query.motoId } : {}), ...(req.query.status ? { status: req.query.status } : {}) },
-      include: { moto: { select: { chassi: true } }, usuario: { select: { nome: true } } },
+      include: { moto: { select: { nome: true, cor: true, chassi: true } }, usuario: { select: { nome: true } } },
       orderBy: { criadoEm: 'desc' },
       take: 300,
     });

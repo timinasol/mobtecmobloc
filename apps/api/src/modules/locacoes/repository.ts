@@ -9,7 +9,7 @@ export const STATUS_LOCACAO_ABERTA: StatusLocacao[] = ['PENDENTE_ASSINATURA', 'P
 const include = {
   pagamentos: { orderBy: { vencimento: 'asc' }, omit: { gatewayPayload: true }, include: { partes: { orderBy: { createdAt: 'asc' } } } },
   cliente: { select: { id: true, nome: true, cpf: true, telefone: true } },
-  moto: { select: { id: true, chassi: true, modelo: true, cor: true, bloqueada: true, status: true } },
+  moto: { select: { nome: true, id: true, chassi: true, modelo: true, cor: true, bloqueada: true, status: true } },
   plano: { select: { id: true, nome: true, tipo: true } },
   contratos: { select: { id: true, tipo: true, status: true, assinadoEm: true, provedorAssinatura: true, statusExterno: true } },
 } satisfies Prisma.LocacaoInclude;

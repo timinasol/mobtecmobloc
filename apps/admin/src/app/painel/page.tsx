@@ -15,7 +15,7 @@ interface Kpis {
   receitaMesCentavos: number;
   inadimplencia: { valorCentavos: number; faturas: number; percentual: number };
   aReceberCentavos: number;
-  locacoesVencendo3Dias: Array<{ id: string; dataFim: string; cliente: { nome: string }; moto: { chassi: string } }>;
+  locacoesVencendo3Dias: Array<{ id: string; dataFim: string; cliente: { nome: string }; moto: { nome: string; cor: string; chassi: string } }>;
   motosBloqueadas: number;
   chamadosAbertos: number;
   reservasAtivas: number;
@@ -69,7 +69,7 @@ export default function Dashboard() {
               {k.locacoesVencendo3Dias.map((l) => (
                 <li key={l.id} className="py-2">
                   <Link href={`/painel/locacoes/${l.id}`} className="font-medium hover:text-brand-blue">{l.cliente.nome}</Link>
-                  <p className="text-xs text-muted">{l.moto.chassi} · vence {data(l.dataFim)}</p>
+                  <p className="text-xs text-muted">{l.moto.nome || l.moto.chassi}{l.moto.cor ? ` · ${l.moto.cor}` : ""} · vence {data(l.dataFim)}</p>
                 </li>
               ))}
             </ul>

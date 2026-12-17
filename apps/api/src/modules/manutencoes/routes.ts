@@ -15,7 +15,7 @@ export const manutencaoRoutes: FastifyPluginAsyncZod = async (app) => {
     const { db, tenantId } = requestContext(req);
     const where = { tenantId, ...(req.query.status ? { status: req.query.status } : {}), ...(req.query.motoId ? { motoId: req.query.motoId } : {}) };
     const [data, total] = await Promise.all([
-      db.manutencao.findMany({ where, include: { moto: { select: { chassi: true, modelo: true, hodometroKm: true } } }, orderBy: { abertaEm: 'desc' }, ...toSkipTake(req.query) }),
+      db.manutencao.findMany({ where, include: { moto: { select: { nome: true, cor: true, chassi: true, modelo: true, hodometroKm: true } } }, orderBy: { abertaEm: 'desc' }, ...toSkipTake(req.query) }),
       db.manutencao.count({ where }),
     ]);
     return { data, meta: buildMeta(req.query, total) };
@@ -27,7 +27,7 @@ export const manutencaoRoutes: FastifyPluginAsyncZod = async (app) => {
       where: { tenantId, status: 'CONCLUIDA', OR: [{ proximaKm: { not: null } }, { proximaData: { not: null } }] },
       orderBy: { concluidaEm: 'desc' },
       distinct: ['motoId'],
-      include: { moto: { select: { id: true, chassi: true, modelo: true, hodometroKm: true } } },
+      include: { moto: { select: { nome: true, cor: true, id: true, chassi: true, modelo: true, hodometroKm: true } } },
     });
     const agora = new Date();
     return ultimas.filter((m) => (m.proximaKm !== null && m.moto.hodometroKm >= m.proximaKm) || (m.proximaData !== null && m.proximaData <= agora));

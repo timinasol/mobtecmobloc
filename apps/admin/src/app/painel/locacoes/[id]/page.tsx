@@ -4,8 +4,9 @@ import { use, useState } from 'react';
 import { FileText } from 'lucide-react';
 import { descreverParte, type LocacaoResponse } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
+import { SeletorMoto } from '@/components/moto';
 import { Dialog } from '@/components/ui/dialog';
-import { Card, CardTitle, Field, Info, PageHeader, Select, Textarea } from '@/components/ui/primitives';
+import { Card, CardTitle, Field, Info, PageHeader, Textarea } from '@/components/ui/primitives';
 import { Tabela } from '@/components/ui/table';
 import { Status } from '@/components/status';
 import { CobrarDialog } from '@/components/cobrar';
@@ -40,7 +41,7 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
     <>
       <PageHeader
         titulo={`Locação · ${l.cliente?.nome ?? ''}`}
-        descricao={`${l.moto?.modelo} · ${l.moto?.chassi}`}
+        descricao={[l.moto?.nome, l.moto?.cor, l.moto?.modelo].filter(Boolean).join(' · ')}
         acoes={(
           <>
             {tem('locacoes.renovar') && (l.status === 'ATIVA' || l.status === 'VENCIDA') && <Button variant="secondary" loading={renovar.isPending} onClick={() => renovar.mutate(undefined)}>Renovar</Button>}
@@ -143,11 +144,10 @@ function CancelarDialog({ id, aberto, onFechar }: { id: string; aberto: boolean;
 
 function TrocarMotoDialog({ id, aberto, onFechar }: { id: string; aberto: boolean; onFechar: () => void }) {
   const [f, setF] = useState({ novaMotoId: '', motivo: '' });
-  const motos = useGet<{ data: Array<{ id: string; chassi: string; modelo: string }> }>(aberto ? '/motos' : null, { status: 'DISPONIVEL', pageSize: 100 });
   const acao = useAcao(() => post(`/locacoes/${id}/trocar-moto`, f), { sucesso: 'Moto trocada; anterior foi para manutenção', onSucesso: onFechar });
   return (
     <Dialog aberto={aberto} onFechar={onFechar} titulo="Trocar moto">
-      <Field label="Nova moto"><Select value={f.novaMotoId} onChange={(e) => setF({ ...f, novaMotoId: e.target.value })}><option value="">Selecione</option>{motos.data?.data.map((m) => <option key={m.id} value={m.id}>{m.modelo} · {m.chassi}</option>)}</Select></Field>
+      <SeletorMoto ativo={aberto} valor={f.novaMotoId} onChange={(novaMotoId) => setF({ ...f, novaMotoId })} rotulo="Nova moto" />
       <Field label="Motivo" className="mt-3"><Textarea value={f.motivo} onChange={(e) => setF({ ...f, motivo: e.target.value })} /></Field>
       <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={onFechar}>Cancelar</Button><Button disabled={!f.novaMotoId || f.motivo.length < 3} loading={acao.isPending} onClick={() => acao.mutate(undefined)}>Trocar</Button></div>
     </Dialog>

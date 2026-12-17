@@ -15,7 +15,7 @@ export const alertaRoutes: FastifyPluginAsyncZod = async (app) => {
     const q = req.query;
     const where = { tenantId, ...(q.tipo ? { tipo: q.tipo } : {}), ...(q.motoId ? { motoId: q.motoId } : {}), ...(q.resolvido !== undefined ? { resolvido: q.resolvido } : {}) };
     const [data, total, porTipo] = await Promise.all([
-      db.alerta.findMany({ where, include: { moto: { select: { chassi: true, modelo: true, ultimaLat: true, ultimaLng: true } } }, orderBy: [{ resolvido: 'asc' }, { criadoEm: 'desc' }], ...toSkipTake(q) }),
+      db.alerta.findMany({ where, include: { moto: { select: { nome: true, cor: true, chassi: true, modelo: true, ultimaLat: true, ultimaLng: true } } }, orderBy: [{ resolvido: 'asc' }, { criadoEm: 'desc' }], ...toSkipTake(q) }),
       db.alerta.count({ where }),
       db.alerta.groupBy({ by: ['tipo'], where: { tenantId, resolvido: false }, _count: true }),
     ]);

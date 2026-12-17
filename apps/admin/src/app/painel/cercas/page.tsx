@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Trash2, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { MotoNome } from '@/components/moto';
 import { Card, CardTitle, Field, Input, PageHeader, Select } from '@/components/ui/primitives';
 import { Tabela } from '@/components/ui/table';
 import { Badge } from '@/components/ui/primitives';
@@ -11,7 +12,7 @@ import { dataHora } from '@/lib/utils';
 import { rotulo } from '@/lib/rotulos';
 
 type Cerca = CercaMapa & { acao: string; ativo: boolean };
-interface Evento { id: string; tipo: string; ocorridoEm: string; geofence: { nome: string }; moto: { chassi: string } }
+interface Evento { id: string; tipo: string; ocorridoEm: string; geofence: { nome: string }; moto: { nome: string; cor: string; chassi: string } }
 
 export default function CercasPage() {
   const { data: cercas } = useGet<Cerca[]>('/geofences');
@@ -61,7 +62,7 @@ export default function CercasPage() {
       <Tabela linhas={eventos} chave={(e) => e.id} vazio="Nenhum evento." colunas={[
         { titulo: 'Quando', render: (e) => dataHora(e.ocorridoEm) },
         { titulo: 'Cerca', render: (e) => e.geofence.nome },
-        { titulo: 'Moto', render: (e) => <span className="font-mono text-xs">{e.moto.chassi}</span> },
+        { titulo: 'Moto', render: (e) => <MotoNome moto={e.moto} /> },
         { titulo: 'Evento', render: (e) => e.tipo === 'SAIDA' ? '⬅️ Saída' : '➡️ Entrada' },
       ]} />
     </>

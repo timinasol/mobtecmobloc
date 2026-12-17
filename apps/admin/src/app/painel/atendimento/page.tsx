@@ -10,7 +10,7 @@ import { useRealtime } from '@/lib/realtime';
 import { cn, dataHora } from '@/lib/utils';
 import { rotulo } from '@/lib/rotulos';
 
-interface Chamado { id: string; categoria: string; descricao: string; status: string; slaAte: string; slaEstourado: boolean; resposta: string | null; createdAt: string; cliente: { id: string; nome: string; telefone: string | null }; moto: { chassi: string } | null; atendente: { nome: string } | null }
+interface Chamado { id: string; categoria: string; descricao: string; status: string; slaAte: string; slaEstourado: boolean; resposta: string | null; createdAt: string; cliente: { id: string; nome: string; telefone: string | null }; moto: { nome: string; cor: string; chassi: string } | null; atendente: { nome: string } | null }
 interface Conversa { cliente: { id: string; nome: string }; ultimaMensagem: { texto: string; criadaEm: string; deAtendente: boolean }; naoLidas: number }
 interface Msg { id: string; texto: string; deAtendente: boolean; criadaEm: string; autor?: { nome: string } }
 
@@ -99,7 +99,7 @@ function Chamados() {
           <>
             <CardTitle>{rotulo(sel.categoria)} · {sel.cliente.nome}</CardTitle>
             <p className="text-sm">{sel.descricao}</p>
-            <p className="mt-2 text-xs text-muted">{sel.cliente.telefone} · moto {sel.moto?.chassi ?? '—'}</p>
+            <p className="mt-2 text-xs text-muted">{sel.cliente.telefone} · moto {sel.moto ? [sel.moto.nome, sel.moto.cor].filter(Boolean).join(" · ") || sel.moto.chassi : "—"}</p>
             <textarea className="mt-4 min-h-24 w-full rounded-lg border border-border p-2 text-sm" placeholder="Resposta ao cliente" value={resposta} onChange={(e) => setResposta(e.target.value)} />
             <div className="mt-3 flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => atualizar.mutate({ status: 'EM_ATENDIMENTO', resposta: resposta || undefined })}>Assumir</Button>

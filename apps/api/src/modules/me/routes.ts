@@ -136,7 +136,7 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
       orderBy: { dataInicio: 'desc' },
       include: {
         plano: { select: { nome: true, tipo: true, duracaoDias: true, duracaoHoras: true, valorCentavos: true } },
-        moto: { select: { id: true, modelo: true, marca: true, cor: true, chassi: true, bateriaAtual: true, bloqueada: true, status: true, autonomiaKm: true, fotos: true, ultimaComunicacaoEm: true, pontoRetirada: { select: { nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } } },
+        moto: { select: { id: true, nome: true, modelo: true, marca: true, cor: true, chassi: true, bateriaAtual: true, bloqueada: true, status: true, autonomiaKm: true, fotos: true, ultimaComunicacaoEm: true, pontoRetirada: { select: { nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } } },
         renovacoes: { where: { status: { not: 'CANCELADA' } }, select: { id: true, dataInicio: true, dataFim: true, status: true, statusPagamento: true, pagamentos: { where: { status: { in: ['PENDENTE', 'ATRASADO'] } }, orderBy: { vencimento: 'asc' } }, contratos: { select: { id: true, tipo: true, status: true } } } },
         pagamentos: { where: { status: { in: ['PENDENTE', 'ATRASADO'] } }, orderBy: { vencimento: 'asc' } },
         contratos: { select: { id: true, tipo: true, status: true } },
@@ -147,7 +147,7 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
       const renovacao = await db.locacao.findFirst({
         where: { clienteId: userId, tenantId, deletedAt: null, status: { in: ['ATIVA', 'VENCIDA', 'PENDENTE_ASSINATURA'] } },
         orderBy: { dataInicio: 'desc' },
-        include: { plano: true, moto: { select: { id: true, modelo: true, marca: true, cor: true, chassi: true, bateriaAtual: true, bloqueada: true, status: true, autonomiaKm: true, fotos: true, ultimaComunicacaoEm: true, pontoRetirada: { select: { nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } } }, pagamentos: { where: { status: { in: ['PENDENTE', 'ATRASADO'] } } }, contratos: { select: { id: true, tipo: true, status: true } } },
+        include: { plano: true, moto: { select: { id: true, nome: true, modelo: true, marca: true, cor: true, chassi: true, bateriaAtual: true, bloqueada: true, status: true, autonomiaKm: true, fotos: true, ultimaComunicacaoEm: true, pontoRetirada: { select: { nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } } }, pagamentos: { where: { status: { in: ['PENDENTE', 'ATRASADO'] } } }, contratos: { select: { id: true, tipo: true, status: true } } },
       });
       if (!renovacao) {
         // Sem locação: mostra a reserva em andamento (moto separada, pagamento e onde retirar).
@@ -156,7 +156,7 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
           orderBy: { createdAt: 'desc' },
           select: {
             id: true, status: true, expiraEm: true, planoId: true, createdAt: true,
-            moto: { select: { modelo: true, marca: true, cor: true, bateriaAtual: true, autonomiaKm: true, pontoRetirada: { select: { nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } } },
+            moto: { select: { nome: true, modelo: true, marca: true, cor: true, bateriaAtual: true, autonomiaKm: true, pontoRetirada: { select: { nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } } },
             pagamentos: { where: { status: { in: ['PENDENTE', 'ATRASADO', 'PAGO'] } }, select: { id: true, status: true, valorCentavos: true, vencimento: true } },
           },
         });
@@ -193,7 +193,7 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.get('/locacoes', { preHandler: cliente, schema: { tags, summary: 'Histórico de locações', security } }, async (req) => {
     const { db, userId, tenantId } = requestContext(req);
-    return db.locacao.findMany({ where: { clienteId: userId, tenantId, deletedAt: null }, orderBy: { createdAt: 'desc' }, include: { plano: { select: { nome: true } }, moto: { select: { modelo: true, cor: true } } } });
+    return db.locacao.findMany({ where: { clienteId: userId, tenantId, deletedAt: null }, orderBy: { createdAt: 'desc' }, include: { plano: { select: { nome: true } }, moto: { select: { nome: true, modelo: true, cor: true } } } });
   });
 
   app.get('/vistorias', { preHandler: cliente, schema: { tags, summary: 'Minhas vistorias (entrega/devolução) com fotos e checklist', security } }, async (req) => {

@@ -7,15 +7,15 @@ import { Card, Carregando, Campo, Tela, Titulo, Vazio, s } from '@/components/ui
 import { useGet } from '@/lib/hooks';
 import { brl, cores } from '@/lib/theme';
 
-export interface MotoDisponivel { id: string; modelo: string; marca: string; cor: string; ano: number; autonomiaKm: number | null; potenciaW: number | null; bateriaAtual: number | null; valorDiariaRefCentavos: number | null; fotos: Array<{ url?: string }>; pontoRetirada: PontoRetirada | null }
+export interface MotoDisponivel { id: string; nome?: string; modelo: string; marca: string; cor: string; ano: number; autonomiaKm: number | null; potenciaW: number | null; bateriaAtual: number | null; valorDiariaRefCentavos: number | null; fotos: Array<{ url?: string }>; pontoRetirada: PontoRetirada | null }
 
 export default function Motos() {
   const [busca, setBusca] = useState('');
-  const { data, isLoading } = useGet<MotoDisponivel[]>('/me/motos-disponiveis', { modelo: busca || undefined });
+  const { data, isLoading } = useGet<MotoDisponivel[]>('/me/motos-disponiveis', { busca: busca || undefined });
   return (
     <Tela scroll={false}>
       <Titulo sub="Escolha, reserve ou alugue agora">Motos disponíveis</Titulo>
-      <Campo rotulo="Buscar modelo" value={busca} onChangeText={setBusca} placeholder="Ex.: Volt" />
+      <Campo rotulo="Buscar por nome, cor ou modelo" value={busca} onChangeText={setBusca} placeholder="Ex.: azul" />
       {isLoading ? <Carregando /> : (
         <FlatList
           data={data}
@@ -28,8 +28,8 @@ export default function Motos() {
                   {m.fotos[0]?.url ? <Image source={{ uri: m.fotos[0].url }} style={{ width: 84, height: 84 }} /> : <MotoIcone cor={m.cor} tamanho={72} />}
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={s.valor}>{m.marca} {m.modelo}</Text>
-                  <Text style={s.sub}>{m.cor} · {m.ano}{m.autonomiaKm ? ` · ${m.autonomiaKm} km` : ''}</Text>
+                  <Text style={s.valor}>{m.nome || `${m.marca} ${m.modelo}`}</Text>
+                  <Text style={s.sub}>{[m.cor, m.nome ? `${m.marca} ${m.modelo}` : null, m.ano].filter(Boolean).join(' · ')}{m.autonomiaKm ? ` · ${m.autonomiaKm} km` : ''}</Text>
                   <Text style={s.sub}>⚡ {m.bateriaAtual ?? '—'}% {m.pontoRetirada ? `· ${m.pontoRetirada.nome}` : ''}</Text>
                   {!!m.valorDiariaRefCentavos && <Text style={[s.valor, { color: cores.azul, marginTop: 4 }]}>a partir de {brl(m.valorDiariaRefCentavos)}/dia</Text>}
                 </View>

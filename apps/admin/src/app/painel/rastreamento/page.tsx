@@ -2,6 +2,7 @@
 import { useCallback, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
+import { MotoNome } from '@/components/moto';
 import { Card, CardTitle, Field, Input, PageHeader } from '@/components/ui/primitives';
 import { Tabela } from '@/components/ui/table';
 import { Bateria, Status } from '@/components/status';
@@ -13,7 +14,7 @@ import { dataHora } from '@/lib/utils';
 import { rotulo } from '@/lib/rotulos';
 
 type MotoFrota = PontoMoto & { ultimaComunicacaoEm: string | null; ignicao: boolean | null };
-interface Comando { id: string; tipo: string; origem: string; status: string; motivo: string; criadoEm: string; moto: { chassi: string }; usuario: { nome: string } | null }
+interface Comando { id: string; tipo: string; origem: string; status: string; motivo: string; criadoEm: string; moto: { nome: string; cor: string; chassi: string }; usuario: { nome: string } | null }
 
 export default function RastreamentoPage() {
   const { data: frota, refetch } = useGet<MotoFrota[]>('/rastreamento/frota');
@@ -72,7 +73,7 @@ export default function RastreamentoPage() {
       <CardTitle className="mt-6">Log de comandos</CardTitle>
       <Tabela linhas={comandos} chave={(c) => c.id} vazio="Nenhum comando." colunas={[
         { titulo: 'Quando', render: (c) => dataHora(c.criadoEm) },
-        { titulo: 'Moto', render: (c) => <span className="font-mono text-xs">{c.moto.chassi}</span> },
+        { titulo: 'Moto', render: (c) => <MotoNome moto={c.moto} /> },
         { titulo: 'Comando', render: (c) => rotulo(c.tipo) },
         { titulo: 'Origem', render: (c) => c.usuario?.nome ?? rotulo(c.origem) },
         { titulo: 'Status', render: (c) => <Status valor={c.status} /> },

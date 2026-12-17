@@ -74,7 +74,7 @@ export const locacaoResponseSchema = z.object({
   updatedAt: z.date(),
   pagamentos: z.array(pagamentoResponseSchema).optional(),
   cliente: z.object({ id: z.string(), nome: z.string(), cpf: z.string().nullable(), telefone: z.string().nullable() }).optional(),
-  moto: z.object({ id: z.string(), chassi: z.string(), modelo: z.string(), cor: z.string(), bloqueada: z.boolean(), status: z.string() }).optional(),
+  moto: z.object({ id: z.string(), nome: z.string(), chassi: z.string(), modelo: z.string(), cor: z.string(), bloqueada: z.boolean(), status: z.string() }).optional(),
   plano: z.object({ id: z.string(), nome: z.string(), tipo: z.string() }).optional(),
   contratos: z.array(z.object({ id: z.string(), tipo: z.string(), status: z.string(), assinadoEm: z.date().nullable(), provedorAssinatura: z.string().optional(), statusExterno: z.string().nullable().optional() })).optional(),
   pagamentosAEstornar: z.array(z.string()).optional(),

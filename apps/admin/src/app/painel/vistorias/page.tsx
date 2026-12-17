@@ -2,12 +2,13 @@
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { MotoNome } from '@/components/moto';
 import { PageHeader } from '@/components/ui/primitives';
 import { Tabela } from '@/components/ui/table';
 import { useGet } from '@/hooks/use-api';
 import { dataHora } from '@/lib/utils';
 
-interface Vistoria { id: string; tipo: string; locacaoId: string; chassiConferido: string; realizadaEm: string; bateriaPercentual: number | null; hodometroKm: number | null; moto: { chassi: string; modelo: string }; vistoriador: { nome: string }; _count: { avarias: number; fotos: number } }
+interface Vistoria { id: string; tipo: string; locacaoId: string; chassiConferido: string; realizadaEm: string; bateriaPercentual: number | null; hodometroKm: number | null; moto: { nome: string; cor: string; chassi: string; modelo: string }; vistoriador: { nome: string }; _count: { avarias: number; fotos: number } }
 
 export default function VistoriasPage() {
   const { data, isLoading } = useGet<{ data: Vistoria[] }>('/vistorias', { pageSize: 50 });
@@ -17,7 +18,7 @@ export default function VistoriasPage() {
       <Tabela carregando={isLoading} linhas={data?.data} chave={(v) => v.id} colunas={[
         { titulo: 'Data', render: (v) => dataHora(v.realizadaEm) },
         { titulo: 'Tipo', render: (v) => v.tipo === 'ENTREGA' ? '📦 Entrega' : '↩️ Devolução' },
-        { titulo: 'Moto', render: (v) => <>{v.moto.modelo} <span className="font-mono text-xs text-muted">{v.moto.chassi}</span></> },
+        { titulo: 'Moto', render: (v) => <MotoNome moto={v.moto} chassi /> },
         { titulo: 'Bateria / km', render: (v) => `${v.bateriaPercentual ?? '—'}% · ${v.hodometroKm ?? '—'} km` },
         { titulo: 'Fotos', render: (v) => v._count.fotos },
         { titulo: 'Avarias', render: (v) => v._count.avarias ? <span className="text-danger">{v._count.avarias}</span> : 0 },
