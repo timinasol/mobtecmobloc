@@ -5,6 +5,7 @@
 #   ./deploy/mobloc.sh admin         cria a empresa e o administrador (1ª vez)
 #   ./deploy/mobloc.sh status|logs [serviço]|restart [serviço]|down
 #   ./deploy/mobloc.sh backup        dump do banco + arquivos em ./backups
+#   ./deploy/mobloc.sh limpar-testes backup + apaga locações canceladas e dados de teste (pede confirmação)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -f .env.prod ] || { echo "Falta o .env.prod (rode ./deploy/install.sh)"; exit 1; }
@@ -52,5 +53,13 @@ case "${1:-}" in
     dc run --rm --no-deps -u 0 -v "$PWD/backups:/backups" --entrypoint sh api -c "tar czf /backups/arquivos-$ts.tgz -C /data storage"
     find backups -type f -mtime +14 -delete
     echo "Backup em backups/ (db-$ts.dump, arquivos-$ts.tgz)" ;;
-  *) sed -n '2,8p' "$0"; exit 1 ;;
+  limpar-testes)
+    "$0" backup
+    echo; echo "Prévia (nada foi apagado ainda):"
+    dc exec -T postgres psql -q -U mobloc -d mobloc -v apagar=0 < scripts/limpar-testes.sql
+    echo; read -rp "Digite APAGAR para remover os dados acima (outra coisa cancela): " OK
+    [ "$OK" = "APAGAR" ] || { echo "Cancelado. Nada foi apagado."; exit 0; }
+    dc exec -T postgres psql -q -U mobloc -d mobloc -v apagar=1 < scripts/limpar-testes.sql >/dev/null
+    echo "Limpeza concluída. O backup de antes está em backups/." ;;
+  *) sed -n '2,9p' "$0"; exit 1 ;;
 esac
