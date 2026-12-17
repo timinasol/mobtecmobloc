@@ -10,10 +10,11 @@ import { useAuth } from '@/lib/auth';
 import { cn, dataHora } from '@/lib/utils';
 import { Integracoes } from './integracoes';
 import { Permissoes } from './permissoes';
+import { Atividade } from './atividade';
 import { rotulo } from '@/lib/rotulos';
 
 interface Config { empresa: { nome: string; cnpj: string; slug: string }; parametros: Record<string, number | boolean | number[]>; integracoes: Record<string, string> }
-type Aba = 'Parâmetros' | 'Integrações' | 'Usuários' | 'Permissões' | 'Contratos' | 'Auditoria';
+type Aba = 'Parâmetros' | 'Integrações' | 'Usuários' | 'Atividade' | 'Permissões' | 'Contratos' | 'Auditoria';
 
 export default function ConfiguracoesPage() {
   const { tem, pode } = useAuth();
@@ -21,12 +22,15 @@ export default function ConfiguracoesPage() {
     ['Parâmetros', tem('configuracoes.ver')],
     ['Integrações', pode('ADMIN')],
     ['Usuários', tem('usuarios.gerenciar')],
+    ['Atividade', tem('auditoria.ver', 'usuarios.gerenciar')],
     ['Permissões', pode('ADMIN')],
     ['Contratos', tem('contratos.templates')],
     ['Auditoria', tem('auditoria.ver')],
   ] as Array<[Aba, boolean]>).filter(([, ok]) => ok).map(([a]) => a);
   const [escolhida, setAba] = useState<Aba | null>(null);
   const aba = escolhida && abas.includes(escolhida) ? escolhida : abas[0];
+  const [pessoa, setPessoa] = useState('');
+  const verAtividade = (id: string) => { setPessoa(id); setAba('Atividade'); };
   return (
     <>
       <PageHeader titulo="Configurações" />
@@ -36,7 +40,8 @@ export default function ConfiguracoesPage() {
       {aba === 'Parâmetros' && <Parametros />}
       {aba === 'Integrações' && <Integracoes />}
       {aba === 'Permissões' && <Permissoes />}
-      {aba === 'Usuários' && <Usuarios />}
+      {aba === 'Usuários' && <Usuarios onAtividade={verAtividade} />}
+      {aba === 'Atividade' && <Atividade usuarioId={pessoa} onUsuario={setPessoa} />}
       {aba === 'Contratos' && <Templates />}
       {aba === 'Auditoria' && <Auditoria />}
     </>
@@ -100,7 +105,7 @@ const VALOR_INTEGRACAO: Record<string, string> = { mock: 'Simulado', log: 'Simul
 const SIMULADO = new Set(['mock', 'log', 'memory']);
 
 interface Usuario { id: string; nome: string; email: string; role: string; ativo: boolean; createdAt: string }
-function Usuarios() {
+function Usuarios({ onAtividade }: { onAtividade: (id: string) => void }) {
   const { data, isLoading } = useGet<{ data: Usuario[] }>('/usuarios', { pageSize: 100 });
   const [novo, setNovo] = useState(false);
   const alternar = useAcao((u: Usuario) => patch(`/usuarios/${u.id}`, { ativo: !u.ativo }), { sucesso: 'Usuário atualizado' });
@@ -113,7 +118,7 @@ function Usuarios() {
         { titulo: 'E-mail', render: (u) => u.email },
         { titulo: 'Perfil', render: (u) => <Select className="h-8 w-40" value={u.role} onChange={(e) => trocarPerfil.mutate({ id: u.id, role: e.target.value })}>{['ADMIN', 'FINANCEIRO', 'OPERACAO', 'ATENDIMENTO', 'VISTORIADOR'].map((r) => <option key={r} value={r}>{rotulo(r)}</option>)}{u.role === 'SUPER_ADMIN' && <option>SUPER_ADMIN</option>}</Select> },
         { titulo: 'Situação', render: (u) => <Badge tom={u.ativo ? 'verde' : 'neutro'}>{u.ativo ? 'ativo' : 'inativo'}</Badge> },
-        { titulo: '', render: (u) => <Button size="sm" variant="ghost" onClick={() => alternar.mutate(u)}>{u.ativo ? 'Desativar' : 'Ativar'}</Button> },
+        { titulo: '', render: (u) => <div className="flex justify-end gap-1"><Button size="sm" variant="ghost" onClick={() => onAtividade(u.id)}>Ver atividade</Button><Button size="sm" variant="ghost" onClick={() => alternar.mutate(u)}>{u.ativo ? 'Desativar' : 'Ativar'}</Button></div> },
       ]} />
       <NovoUsuario aberto={novo} onFechar={() => setNovo(false)} />
     </>

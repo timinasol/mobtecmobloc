@@ -1,9 +1,10 @@
 'use client';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Sidebar } from '@/components/layout/sidebar';
+import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useRealtime } from '@/lib/realtime';
 
@@ -13,6 +14,11 @@ export default function PainelLayout({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!carregando && !usuario) router.replace('/login');
   }, [carregando, usuario, router]);
+  // Log de acesso: cada tela aberta fica registrada para o usuário (Configurações → Atividade).
+  const tela = usePathname();
+  useEffect(() => {
+    if (usuario && tela) void api('/auth/tela', { body: { tela } }).catch(() => undefined);
+  }, [usuario, tela]);
   // Alertas críticos chegam em tempo real em qualquer tela.
   useRealtime<{ mensagem: string; severidade: string }>('alerta', (a) => {
     if (a.severidade === 'CRITICO') toast.error(a.mensagem, { duration: 10_000 });

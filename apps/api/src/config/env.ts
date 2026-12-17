@@ -20,6 +20,8 @@ export const envSchema = z
 
     JWT_SECRET: z.string().min(16, 'JWT_SECRET deve ter ao menos 16 caracteres'),
     JWT_EXPIRES_IN: z.string().default('12h'),
+    /** Validade da sessão com "manter conectado" marcado no login. */
+    JWT_LEMBRAR_EXPIRES_IN: z.string().default('30d'),
 
     TRACKER_PROVIDER: z.enum(['traccar', 'mock']).default('mock'),
     TRACCAR_BASE_URL: z.preprocess(emptyToUndefined, z.string().url().optional()),

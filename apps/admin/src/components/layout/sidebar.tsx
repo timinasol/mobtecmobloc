@@ -49,7 +49,7 @@ function Navegacao({ aoNavegar }: { aoNavegar?: () => void }) {
       <div className="border-t border-border p-4 text-sm">
         <p className="font-medium">{usuario?.nome}</p>
         <p className="text-xs text-muted">{usuario?.role}</p>
-        <button onClick={sair} className="mt-3 flex min-h-11 items-center gap-2 text-xs text-muted hover:text-danger lg:min-h-0"><LogOut className="h-3.5 w-3.5" /> Sair</button>
+        <button onClick={() => void sair()} className="mt-3 flex min-h-11 items-center gap-2 text-xs text-muted hover:text-danger lg:min-h-0"><LogOut className="h-3.5 w-3.5" /> Sair</button>
       </div>
     </>
   );

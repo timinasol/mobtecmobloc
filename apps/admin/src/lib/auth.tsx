@@ -15,8 +15,8 @@ export interface UsuarioLogado {
 interface AuthCtx {
   usuario: UsuarioLogado | null;
   carregando: boolean;
-  entrar: (login: string, senha: string) => Promise<void>;
-  sair: () => void;
+  entrar: (login: string, senha: string, manterConectado?: boolean) => Promise<void>;
+  sair: () => Promise<void>;
   /** Checa o perfil (use para o que não é configurável, ex.: editar permissões = só ADMIN). */
   pode: (...roles: Role[]) => boolean;
   /** Tem ao menos uma das permissões (matriz da empresa). ADMIN/SUPER_ADMIN sempre. */
@@ -32,16 +32,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [carregando, setCarregando] = useState(true);
 
   useEffect(() => {
-    const salvo = window.localStorage.getItem(USER_KEY);
+    const salvo = window.localStorage.getItem(USER_KEY) ?? window.sessionStorage.getItem(USER_KEY);
     if (salvo && tokenStore.get()) setUsuario(JSON.parse(salvo) as UsuarioLogado);
     setCarregando(false);
   }, []);
 
-  const entrar = useCallback(async (login: string, senha: string) => {
-    const r = await api<{ token: string; user: UsuarioLogado }>('/auth/login', { body: { login, senha } });
+  const entrar = useCallback(async (login: string, senha: string, manterConectado = false) => {
+    const r = await api<{ token: string; user: UsuarioLogado }>('/auth/login', { body: { login, senha, manterConectado } });
     if (r.user.role === 'CLIENTE') throw new Error('Este painel é exclusivo da equipe Mobloc. Use o app.');
-    tokenStore.set(r.token);
-    window.localStorage.setItem(USER_KEY, JSON.stringify(r.user));
+    tokenStore.set(r.token, manterConectado);
+    window.localStorage.removeItem(USER_KEY);
+    window.sessionStorage.removeItem(USER_KEY);
+    (manterConectado ? window.localStorage : window.sessionStorage).setItem(USER_KEY, JSON.stringify(r.user));
     setUsuario(r.user);
   }, []);
 
@@ -55,10 +57,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refetchOnWindowFocus: true,
   });
 
-  const sair = useCallback(() => {
+  const sair = useCallback(async () => {
+    // Registra a saída no log de acesso; se a API não responder, sai do mesmo jeito.
+    await api('/auth/sair', { method: 'POST' }).catch(() => undefined);
     qc.clear();
     tokenStore.clear();
     window.localStorage.removeItem(USER_KEY);
+    window.sessionStorage.removeItem(USER_KEY);
     setUsuario(null);
     window.location.href = '/login';
   }, []);

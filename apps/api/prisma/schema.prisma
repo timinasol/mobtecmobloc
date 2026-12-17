@@ -260,6 +260,7 @@ model Tenant {
   logsRastreamento   LogRastreamento[]
   comandosRastreador ComandoRastreador[]
   auditLogs          AuditLog[]
+  atividades         AtividadeUsuario[]
   clientes           ClienteProfile[]
   documentos         Documento[]
   cartoes            CartaoSalvo[]
@@ -301,6 +302,7 @@ model User {
   vistoriasRealizadas Vistoria[]           @relation("VistoriaVistoriador")
   comandos            ComandoRastreador[]
   auditLogs           AuditLog[]
+  atividades          AtividadeUsuario[]
   clienteProfile      ClienteProfile?      @relation("ProfileUser")
   documentos          Documento[]
   cartoes             CartaoSalvo[]
@@ -639,6 +641,33 @@ model AuditLog {
   @@index([tenantId, entidade, entidadeId])
   @@index([tenantId, criadoEm])
   @@map("audit_logs")
+}
+
+enum TipoAtividade {
+  LOGIN
+  LOGIN_FALHOU
+  LOGOUT
+  TELA
+}
+
+/// Log de acesso do usuário: entradas, saídas, senha errada e telas abertas (as ações ficam no AuditLog).
+model AtividadeUsuario {
+  id          String        @id @default(cuid())
+  tenantId    String
+  usuarioId   String
+  tipo        TipoAtividade
+  /// Rota da tela (TELA) ou detalhe (ex.: "manter conectado")
+  descricao   String?
+  ip          String?
+  dispositivo String?
+  criadoEm    DateTime      @default(now())
+
+  tenant  Tenant @relation(fields: [tenantId], references: [id])
+  usuario User   @relation(fields: [usuarioId], references: [id])
+
+  @@index([tenantId, usuarioId, criadoEm])
+  @@index([tenantId, criadoEm])
+  @@map("atividades_usuario")
 }
 
 // ─── Fase 2: clientes, KYC, cartões, eventos do gateway ───

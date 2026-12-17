@@ -7,6 +7,8 @@ export const loginBodySchema = z.object({
   senha: z.string().min(6),
   /** Opcional: quando o mesmo e-mail existe em mais de um tenant. */
   tenantId: z.string().optional(),
+  /** Mantém a sessão por mais tempo (JWT_LEMBRAR_EXPIRES_IN, padrão 30 dias) — o painel guarda o acesso. */
+  manterConectado: z.boolean().optional(),
 });
 export type LoginBody = z.infer<typeof loginBodySchema>;
 
@@ -29,4 +31,9 @@ export interface JwtPayload {
   tenantId: string;
   role: Role;
   nome: string;
+  /** Sessão longa ("manter conectado"). */
+  lembrar?: boolean;
 }
+
+/** Tela aberta no painel (log de acesso). */
+export const registrarTelaSchema = z.object({ tela: z.string().trim().min(1).max(200) });

@@ -45,6 +45,7 @@ export async function closeTestContext(ctx: TestContext) {
 }
 
 const TABELAS = [
+  'atividades_usuario',
   'integracoes',
   'eventos_gateway',
   'notificacoes',

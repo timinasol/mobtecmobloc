@@ -57,7 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const entrar = useCallback(
     async (login: string, senha: string) => {
-      const r = await api<{ token: string; user: Usuario }>('/auth/login', { body: { login, senha } });
+      const r = await api<{ token: string; user: Usuario }>('/auth/login', { body: { login, senha, manterConectado: true } });
       if (r.user.role !== 'CLIENTE') throw new Error('Este app é exclusivo para locatários. A equipe usa o painel web.');
       await aplicarSessao(r.token, r.user);
     },

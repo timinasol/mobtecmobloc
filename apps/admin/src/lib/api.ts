@@ -13,10 +13,20 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * "Manter conectado" guarda o acesso no localStorage (sobrevive a fechar o navegador);
+ * sem ele, fica no sessionStorage e some ao fechar a janela.
+ */
 export const tokenStore = {
-  get: () => (typeof window === 'undefined' ? null : window.localStorage.getItem(TOKEN_KEY)),
-  set: (t: string) => window.localStorage.setItem(TOKEN_KEY, t),
-  clear: () => window.localStorage.removeItem(TOKEN_KEY),
+  get: () => (typeof window === 'undefined' ? null : window.localStorage.getItem(TOKEN_KEY) ?? window.sessionStorage.getItem(TOKEN_KEY)),
+  set: (t: string, lembrar = true) => {
+    tokenStore.clear();
+    (lembrar ? window.localStorage : window.sessionStorage).setItem(TOKEN_KEY, t);
+  },
+  clear: () => {
+    window.localStorage.removeItem(TOKEN_KEY);
+    window.sessionStorage.removeItem(TOKEN_KEY);
+  },
 };
 
 type Query = Record<string, string | number | boolean | undefined | null>;

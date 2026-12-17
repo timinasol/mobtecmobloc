@@ -53,6 +53,28 @@ export const adminRoutes: FastifyPluginAsyncZod = async (app) => {
     return { data, meta: buildMeta(q, total) };
   });
 
+  // Log do usuário: acessos (login, senha errada, saída, telas) + ações auditadas, numa linha do tempo só.
+  app.get('/atividades', { preHandler: app.requirePermission(['auditoria.ver', 'usuarios.gerenciar']), schema: { tags: ['Auditoria'], summary: 'Log de atividade da equipe: acessos e ações, do mais novo ao mais antigo (cursor `antes`)', security, querystring: z.object({ usuarioId: z.string().optional(), tipo: z.enum(['ACESSOS', 'TELAS', 'ACOES']).optional(), antes: z.coerce.date().optional(), limite: z.coerce.number().int().min(10).max(100).default(50) }) } }, async (req) => {
+    const { db, tenantId } = requestContext(req);
+    const q = req.query;
+    const base = { tenantId, ...(q.usuarioId ? { usuarioId: q.usuarioId } : {}), ...(q.antes ? { criadoEm: { lt: q.antes } } : {}) };
+    const usuario = { select: { id: true, nome: true, role: true } } as const;
+    const [acessos, acoes] = await Promise.all([
+      q.tipo === 'ACOES' ? [] : db.atividadeUsuario.findMany({ where: { ...base, ...(q.tipo === 'TELAS' ? { tipo: 'TELA' as const } : q.tipo === 'ACESSOS' ? { tipo: { not: 'TELA' as const } } : {}) }, include: { usuario }, orderBy: { criadoEm: 'desc' }, take: q.limite }),
+      q.tipo && q.tipo !== 'ACOES' ? [] : db.auditLog.findMany({ where: { ...base, usuarioId: q.usuarioId ?? { not: null } }, include: { usuario }, orderBy: { criadoEm: 'desc' }, take: q.limite }),
+    ]);
+    const itens = [
+      ...acessos.map((a) => ({ id: a.id, origem: 'ACESSO' as const, tipo: a.tipo as string, descricao: a.descricao, entidade: null, entidadeId: null, ip: a.ip, dispositivo: a.dispositivo, criadoEm: a.criadoEm, usuario: a.usuario })),
+      ...acoes.map((a) => ({ id: a.id, origem: 'ACAO' as const, tipo: a.acao, descricao: null, entidade: a.entidade, entidadeId: a.entidadeId, ip: a.ip, dispositivo: null, criadoEm: a.criadoEm, usuario: a.usuario })),
+    ]
+      .sort((x, y) => y.criadoEm.getTime() - x.criadoEm.getTime())
+      .slice(0, q.limite);
+    const cheio = acessos.length === q.limite || acoes.length === q.limite;
+    // Na primeira página, a equipe para o filtro por pessoa (quem só tem auditoria.ver não lista usuários).
+    const equipe = q.antes ? undefined : await db.user.findMany({ where: { role: { not: 'CLIENTE' }, deletedAt: null }, select: { id: true, nome: true, role: true, ativo: true }, orderBy: { nome: 'asc' } });
+    return { data: itens, proximo: cheio && itens.length ? itens[itens.length - 1]!.criadoEm : null, equipe };
+  });
+
   // ─── SaaS: tenants (somente SUPER_ADMIN) ───
   const superAdmin = app.requireRole(Role.SUPER_ADMIN);
   app.get('/tenants', { preHandler: superAdmin, schema: { tags: ['SaaS'], summary: 'Listar empresas (tenants)', security } }, async () =>

@@ -9,6 +9,7 @@ import {
   recuperarSenhaSchema,
   redefinirSenhaSchema,
   trocarSenhaSchema,
+  registrarTelaSchema,
   normalizarCpf,
 } from '@mobloc/shared';
 import { ConflictError, NotFoundError, UnauthorizedError, ValidationError } from '@/lib/errors';
@@ -20,16 +21,41 @@ import { fingerprintSenha as fingerprint, gerarTokenSenha, linkDefinirSenha } fr
 
 
 export const authRoutes: FastifyPluginAsyncZod = async (app) => {
-  const service = new AuthService(new AuthRepository(app.prisma), (p) => app.jwt.sign(p));
+  const repo = new AuthRepository(app.prisma);
+  const service = new AuthService(repo, (p, lembrar) => (lembrar ? app.jwt.sign(p, { expiresIn: app.env.JWT_LEMBRAR_EXPIRES_IN }) : app.jwt.sign(p)));
+  const acesso = (req: { ip: string; headers: Record<string, string | string[] | undefined> }) => ({ ip: req.ip, dispositivo: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined });
+  const eu = (req: { user: { sub: string; tenantId: string } }) => ({ id: req.user.sub, tenantId: req.user.tenantId });
   const tags = ['Auth'];
 
   app.post(
     '/login',
     {
       config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
-      schema: { tags, summary: 'Login por e-mail ou CPF + senha', body: loginBodySchema, response: { 200: loginResponseSchema, 400: errorResponseSchema, 401: errorResponseSchema } },
+      schema: { tags, summary: 'Login por e-mail ou CPF + senha (manterConectado = sessão longa); registra o acesso e a senha errada', body: loginBodySchema, response: { 200: loginResponseSchema, 400: errorResponseSchema, 401: errorResponseSchema } },
     },
-    async (req) => service.login(req.body),
+    async (req) => service.login(req.body, acesso(req)),
+  );
+
+  app.post(
+    '/sair',
+    { preHandler: app.authenticate, schema: { tags, summary: 'Registra a saída (logout) no log de acesso', security, response: { 204: z.null() } } },
+    async (req, reply) => {
+      await repo.registrarAtividade(eu(req), 'LOGOUT', acesso(req));
+      return reply.status(204).send(null);
+    },
+  );
+
+  app.post(
+    '/tela',
+    {
+      preHandler: app.authenticate,
+      config: { rateLimit: { max: 120, timeWindow: '1 minute' } },
+      schema: { tags, summary: 'Registra a tela aberta no painel (log de acesso)', security, body: registrarTelaSchema, response: { 204: z.null() } },
+    },
+    async (req, reply) => {
+      await repo.registrarAtividade(eu(req), 'TELA', acesso(req), req.body.tela);
+      return reply.status(204).send(null);
+    },
   );
 
   app.post(

@@ -23,6 +23,17 @@ export default fp(
       sign: { expiresIn: app.env.JWT_EXPIRES_IN },
     });
 
+    const ativos = new Map<string, { ativo: boolean; ate: number }>();
+    const usuarioAtivo = async (id: string) => {
+      const c = ativos.get(id);
+      if (c && c.ate > Date.now()) return c.ativo;
+      const u = await app.prisma.user.findUnique({ where: { id }, select: { ativo: true, deletedAt: true } });
+      const ativo = !!u && u.ativo && !u.deletedAt;
+      if (ativos.size > 5000) ativos.clear();
+      ativos.set(id, { ativo, ate: Date.now() + 60_000 });
+      return ativo;
+    };
+
     const authenticate = async (req: FastifyRequest) => {
       try {
         await req.jwtVerify();
@@ -31,6 +42,8 @@ export default fp(
       }
       // Token de redefinição/primeiro acesso só serve para definir a senha, nunca como sessão.
       if ((req.user as { proposito?: string }).proposito) throw new UnauthorizedError('Token ausente, inválido ou expirado');
+      // Sessão longa ("manter conectado"): usuário desativado ou removido perde o acesso em até 1 min.
+      if ((req.user as { lembrar?: boolean }).lembrar && !(await usuarioAtivo(req.user.sub))) throw new UnauthorizedError('Sessão encerrada', 'USER_INACTIVE');
     };
 
     const permissoes = new PermissoesService(app.prisma);

@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import type { JwtPayload, LoginBody, Role } from '@mobloc/shared';
 import { UnauthorizedError, ValidationError } from '@/lib/errors';
-import type { AuthRepository } from './repository';
+import type { AuthRepository, ContextoAcesso } from './repository';
 
 export function normalizarCpf(cpf: string): string {
   return cpf.replace(/\D/g, '');
@@ -15,10 +15,10 @@ const HASH_FALSO = '$2b$10$CwTycUXWue0Thq9StjUM0uJ8.vY3uC9cG8eF1oQyQdQ6a7m0Z5bWm
 export class AuthService {
   constructor(
     private readonly repo: AuthRepository,
-    private readonly sign: (payload: JwtPayload) => string,
+    private readonly sign: (payload: JwtPayload, lembrar: boolean) => string,
   ) {}
 
-  async login(input: LoginBody) {
+  async login(input: LoginBody, ctx: ContextoAcesso = {}) {
     const login = input.login.trim();
     const filtro = login.includes('@') ? { email: login.toLowerCase() } : { cpf: normalizarCpf(login) };
     const users = await this.repo.findUsersByLogin(filtro, input.tenantId);
@@ -28,12 +28,21 @@ export class AuthService {
     }
     const user = users[0];
     const ok = await bcrypt.compare(input.senha, user?.senhaHash ?? HASH_FALSO);
-    if (!user || !ok) throw new UnauthorizedError('Login ou senha inválidos', 'INVALID_CREDENTIALS');
-    if (!user.ativo) throw new UnauthorizedError('Usuário inativo', 'USER_INACTIVE');
+    if (!user) throw new UnauthorizedError('Login ou senha inválidos', 'INVALID_CREDENTIALS');
+    if (!ok) {
+      await this.repo.registrarAtividade(user, 'LOGIN_FALHOU', ctx, 'Senha incorreta');
+      throw new UnauthorizedError('Login ou senha inválidos', 'INVALID_CREDENTIALS');
+    }
+    if (!user.ativo) {
+      await this.repo.registrarAtividade(user, 'LOGIN_FALHOU', ctx, 'Usuário inativo');
+      throw new UnauthorizedError('Usuário inativo', 'USER_INACTIVE');
+    }
 
-    const payload: JwtPayload = { sub: user.id, tenantId: user.tenantId, role: user.role as Role, nome: user.nome };
+    const lembrar = input.manterConectado === true;
+    const payload: JwtPayload = { sub: user.id, tenantId: user.tenantId, role: user.role as Role, nome: user.nome, ...(lembrar ? { lembrar: true } : {}) };
+    await this.repo.registrarAtividade(user, 'LOGIN', ctx, lembrar ? 'Manter conectado' : undefined);
     return {
-      token: this.sign(payload),
+      token: this.sign(payload, lembrar),
       user: { id: user.id, nome: user.nome, email: user.email, role: user.role as Role, tenantId: user.tenantId },
     };
   }
