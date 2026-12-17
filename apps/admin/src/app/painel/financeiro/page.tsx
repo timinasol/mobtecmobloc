@@ -60,14 +60,16 @@ export default function FinanceiroPage() {
   const [receber, setReceber] = useState<CobrancaReceber | null>(null);
   const [estorno, setEstorno] = useState<Pag | null>(null);
   const conciliar = useAcao(() => post<{ verificados: number; confirmados: number }>('/pagamentos/conciliar'), { sucesso: 'Conciliação concluída' });
-  const podeReceber = tem('pagamentos.gerenciar');
+  const podeReceber = tem('pagamentos.receber');
+  const podeEstornar = tem('pagamentos.estornar');
+  const podeExportar = tem('pagamentos.exportar');
   const podeCobrar = tem('pagamentos.cobrar');
   const res = r?.resumo;
   const abrirReceber = (p: Pag) => setReceber({ id: p.id, valorCentavos: p.valorCentavos, descricao: p.descricao, cliente: pessoa(p)?.cliente.nome });
 
   return (
     <>
-      <PageHeader titulo="Financeiro" descricao="Receba no balcão, veja o que vence hoje e quem está atrasado" acoes={podeReceber && (
+      <PageHeader titulo="Financeiro" descricao="Receba no balcão, veja o que vence hoje e quem está atrasado" acoes={podeExportar && (
         <>
           <Button variant="outline" loading={conciliar.isPending} onClick={() => conciliar.mutate(undefined)}><RefreshCw className="h-4 w-4" /> Conciliar gateway</Button>
           <Button variant="outline" onClick={() => baixar('/pagamentos/exportar', 'recebiveis.csv', { status: 'status' in filtro ? filtro.status : undefined })}><Download className="h-4 w-4" /> Exportar CSV</Button>
@@ -122,7 +124,7 @@ export default function FinanceiroPage() {
           <div className="flex flex-wrap justify-end gap-1">
             {podeReceber && ['PENDENTE', 'ATRASADO'].includes(p.status) && <Button size="sm" onClick={() => abrirReceber(p)}>Receber</Button>}
             {podeCobrar && ['PENDENTE', 'ATRASADO'].includes(p.status) && <Button size="sm" variant="outline" onClick={() => setCobrar(p.id)}>Enviar PIX</Button>}
-            {podeReceber && ['PAGO', 'PENDENTE', 'ATRASADO'].includes(p.status) && <Button size="sm" variant="ghost" onClick={() => setEstorno(p)}>{p.status === 'PAGO' ? 'Estornar' : 'Cancelar'}</Button>}
+            {podeEstornar && ['PAGO', 'PENDENTE', 'ATRASADO'].includes(p.status) && <Button size="sm" variant="ghost" onClick={() => setEstorno(p)}>{p.status === 'PAGO' ? 'Estornar' : 'Cancelar'}</Button>}
           </div>
         ) },
       ]} />

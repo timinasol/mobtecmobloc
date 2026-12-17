@@ -43,11 +43,11 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
         descricao={`${l.moto?.modelo} · ${l.moto?.chassi}`}
         acoes={(
           <>
-            {tem('locacoes.operar') && (l.status === 'ATIVA' || l.status === 'VENCIDA') && <Button variant="secondary" loading={renovar.isPending} onClick={() => renovar.mutate(undefined)}>Renovar</Button>}
+            {tem('locacoes.renovar') && (l.status === 'ATIVA' || l.status === 'VENCIDA') && <Button variant="secondary" loading={renovar.isPending} onClick={() => renovar.mutate(undefined)}>Renovar</Button>}
             {tem('locacoes.trocar_moto') && (l.status === 'ATIVA' || l.status === 'VENCIDA') && <Button variant="outline" onClick={() => setTrocar(true)}>Trocar moto</Button>}
             {tem('vistorias.realizar') && (l.status === 'ATIVA' || l.status === 'VENCIDA' || l.status === 'PENDENTE_VISTORIA') && <Link href={`/painel/vistorias/nova?locacao=${id}`}><Button variant="outline">Registrar vistoria</Button></Link>}
             {tem('motos.bloquear') && l.status === 'AGUARDANDO_CHECKIN' && <Button onClick={() => setLiberar(true)}>Liberar moto (check-in manual)</Button>}
-            {tem('locacoes.operar') && (l.status === 'PENDENTE_ASSINATURA' || l.status === 'PENDENTE_VISTORIA' || l.status === 'PENDENTE_PAGAMENTO' || l.status === 'AGUARDANDO_CHECKIN') && <Button variant="danger" onClick={() => setCancelar(true)}>Cancelar</Button>}
+            {tem('locacoes.cancelar') && (l.status === 'PENDENTE_ASSINATURA' || l.status === 'PENDENTE_VISTORIA' || l.status === 'PENDENTE_PAGAMENTO' || l.status === 'AGUARDANDO_CHECKIN') && <Button variant="danger" onClick={() => setCancelar(true)}>Cancelar</Button>}
           </>
         )}
       />
@@ -109,7 +109,7 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
         { titulo: 'Pago em', render: (p) => dataHora(p.pagoEm) },
         { titulo: '', render: (p) => (p.status === 'PENDENTE' || p.status === 'ATRASADO') ? (
           <div className="flex flex-wrap justify-end gap-1">
-            {tem('pagamentos.gerenciar') && <Button size="sm" onClick={() => setReceber({ id: p.id, valorCentavos: p.valorCentavos, descricao: p.descricao, cliente: l.cliente?.nome })}>Receber</Button>}
+            {tem('pagamentos.receber') && <Button size="sm" onClick={() => setReceber({ id: p.id, valorCentavos: p.valorCentavos, descricao: p.descricao, cliente: l.cliente?.nome })}>Receber</Button>}
             {tem('pagamentos.cobrar') && <Button size="sm" variant="outline" onClick={() => setCobrar(p.id)}>Enviar PIX</Button>}
           </div>
         ) : null },

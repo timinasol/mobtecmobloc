@@ -39,7 +39,7 @@ export const rastreamentoRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.get(
     '/devolucoes',
-    { preHandler: interno, schema: { tags, summary: 'Rastreio de devolução: locações vencidas ou terminando (próximas 24 h) com distância, rumo e chegada estimada ao ponto', security } },
+    { preHandler: app.requirePermission('devolucoes.ver'), schema: { tags, summary: 'Rastreio de devolução: locações vencidas ou terminando (próximas 24 h) com distância, rumo e chegada estimada ao ponto', security } },
     async (req) => {
       const { db, tenantId } = requestContext(req);
       const agora = new Date();

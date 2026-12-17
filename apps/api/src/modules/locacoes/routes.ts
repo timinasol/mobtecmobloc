@@ -89,7 +89,7 @@ export const locacaoRoutes: FastifyPluginAsyncZod = async (app) => {
   app.post(
     '/:id/renovar',
     {
-      preHandler: operar,
+      preHandler: app.requirePermission('locacoes.renovar'),
       schema: {
         tags: ['Locações'],
         summary: 'Renovar locação',
@@ -108,7 +108,7 @@ export const locacaoRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.post(
     '/:id/cancelar',
-    { preHandler: operar, schema: { tags: ['Locações'], summary: 'Cancelar locação não iniciada (libera moto, cancela cobranças)', security, params: idParamSchema, body: encerrarLocacaoSchema } },
+    { preHandler: app.requirePermission('locacoes.cancelar'), schema: { tags: ['Locações'], summary: 'Cancelar locação não iniciada (libera moto, cancela cobranças)', security, params: idParamSchema, body: encerrarLocacaoSchema } },
     async (req) => {
       const { ctx, service } = svc(req);
       return service.cancelar(req.params.id, req.body.motivo, ctx.audit);

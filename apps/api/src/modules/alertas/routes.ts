@@ -22,7 +22,7 @@ export const alertaRoutes: FastifyPluginAsyncZod = async (app) => {
     return { data, meta: buildMeta(q, total), abertosPorTipo: Object.fromEntries(porTipo.map((t) => [t.tipo, t._count])) };
   });
 
-  app.post('/:id/resolver', { preHandler: interno, schema: { tags, summary: 'Marcar alerta como resolvido', security, params: idParamSchema, body: z.object({ observacao: z.string().max(500).optional() }) } }, async (req) => {
+  app.post('/:id/resolver', { preHandler: app.requirePermission('alertas.resolver'), schema: { tags, summary: 'Marcar alerta como resolvido', security, params: idParamSchema, body: z.object({ observacao: z.string().max(500).optional() }) } }, async (req) => {
     const { db, tenantId, userId } = requestContext(req);
     const r = await db.alerta.updateMany({ where: { id: req.params.id, tenantId, resolvido: false }, data: { resolvido: true, resolvidoPorId: userId, resolvidoEm: new Date() } });
     if (!r.count) throw new NotFoundError('Alerta aberto');

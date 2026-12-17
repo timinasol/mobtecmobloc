@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   CATALOGO_PERMISSOES,
+  gravarMatrizPermissoes,
   lerMatrizPermissoes,
+  TELAS_PERMISSOES,
   PERMISSOES_PADRAO,
   permissoesDoPerfil,
   permissoesUpdateSchema,
@@ -45,6 +47,21 @@ describe('permissões por perfil', () => {
     expect(permissoesUpdateSchema.safeParse({ perfis: { OPERACAO: null } }).success).toBe(true);
     expect(permissoesUpdateSchema.safeParse({ perfis: { OPERACAO: ['inventada'] } }).success).toBe(false);
     expect(permissoesUpdateSchema.safeParse({ perfis: {} }).success).toBe(false);
+  });
+
+  it('permissão nova herda de onde veio numa matriz salva antes dela, e respeita o que o ADMIN salvou depois', () => {
+    // Salvo antes (sem _conhecidas): quem lançava cobranças passa a receber, estornar e exportar; quem operava, renovar/cancelar.
+    const antiga = lerMatrizPermissoes({ FINANCEIRO: ['pagamentos.ver', 'pagamentos.gerenciar'], OPERACAO: ['locacoes.ver', 'locacoes.operar', 'rastreamento.ver'] });
+    expect(antiga.FINANCEIRO).toEqual(expect.arrayContaining(['pagamentos.receber', 'pagamentos.estornar', 'pagamentos.exportar']));
+    expect(antiga.OPERACAO).toEqual(expect.arrayContaining(['locacoes.renovar', 'locacoes.cancelar', 'devolucoes.ver']));
+    expect(antiga.OPERACAO).not.toContain('pagamentos.receber');
+    // Salvo depois (com _conhecidas): o que foi desmarcado continua desmarcado.
+    const nova = lerMatrizPermissoes(gravarMatrizPermissoes({ FINANCEIRO: ['pagamentos.ver', 'pagamentos.gerenciar'] }));
+    expect(nova.FINANCEIRO).toEqual(['pagamentos.ver', 'pagamentos.gerenciar']);
+  });
+
+  it('toda ação pertence a uma tela que tem a permissão de abrir', () => {
+    for (const tela of TELAS_PERMISSOES) expect(CATALOGO_PERMISSOES.some((p) => p.grupo === tela && p.tipo === 'tela'), tela).toBe(true);
   });
 
   it('chaves do catálogo são únicas', () => {

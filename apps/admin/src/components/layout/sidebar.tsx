@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 export const MENU: Array<{ href: string; rotulo: string; icone: typeof Gauge; permissoes: Permissao[] }> = [
   { href: '/painel', rotulo: 'Dashboard', icone: Gauge, permissoes: ['dashboard.ver'] },
   { href: '/painel/rastreamento', rotulo: 'Rastreamento', icone: Map, permissoes: ['rastreamento.ver'] },
-  { href: '/painel/devolucoes', rotulo: 'Devoluções', icone: Undo2, permissoes: ['rastreamento.ver'] },
+  { href: '/painel/devolucoes', rotulo: 'Devoluções', icone: Undo2, permissoes: ['devolucoes.ver'] },
   { href: '/painel/frota', rotulo: 'Frota', icone: Bike, permissoes: ['motos.ver'] },
   { href: '/painel/locacoes', rotulo: 'Locações', icone: FileClock, permissoes: ['locacoes.ver'] },
   { href: '/painel/reservas', rotulo: 'Reservas', icone: CalendarRange, permissoes: ['reservas.ver'] },

@@ -3,6 +3,8 @@ import { z } from 'zod';
 import {
   CATALOGO_PERMISSOES,
   lerMatrizPermissoes,
+  gravarMatrizPermissoes,
+  TODAS_PERMISSOES,
   PERFIS_CONFIGURAVEIS,
   PERMISSOES_PADRAO,
   permissoesDoPerfil,
@@ -16,7 +18,7 @@ import { registrarAuditoria } from '@/modules/audit/audit.service';
 const tags = ['Permissões'];
 
 const matrizResponse = z.object({
-  catalogo: z.array(z.object({ chave: z.string(), grupo: z.string(), rotulo: z.string() })),
+  catalogo: z.array(z.object({ chave: z.string(), grupo: z.string(), tipo: z.enum(['tela', 'acao']), rotulo: z.string() })),
   perfis: z.array(
     z.object({
       perfil: z.string(),
@@ -49,7 +51,7 @@ export const permissaoRoutes: FastifyPluginAsyncZod = async (app) => {
   const montar = (salvo: unknown) => {
     const matriz = lerMatrizPermissoes(salvo);
     return {
-      catalogo: CATALOGO_PERMISSOES.map(({ chave, grupo, rotulo }) => ({ chave, grupo, rotulo })),
+      catalogo: CATALOGO_PERMISSOES.map(({ chave, grupo, tipo, rotulo }) => ({ chave, grupo, tipo, rotulo })),
       perfis: PERFIS_CONFIGURAVEIS.map((perfil) => ({
         perfil,
         permissoes: permissoesDoPerfil(perfil, matriz),
@@ -92,10 +94,10 @@ export const permissaoRoutes: FastifyPluginAsyncZod = async (app) => {
       for (const [perfil, lista] of Object.entries(req.body.perfis) as Array<[keyof typeof depois, string[] | null | undefined]>) {
         if (lista === undefined) continue;
         if (lista === null) delete depois[perfil];
-        else depois[perfil] = lerMatrizPermissoes({ [perfil]: lista })[perfil];
+        else depois[perfil] = lerMatrizPermissoes({ [perfil]: lista, _conhecidas: TODAS_PERMISSOES })[perfil];
       }
       await ctx.db.$transaction(async (tx) => {
-        await tx.tenant.update({ where: { id: ctx.tenantId }, data: { permissoes: depois } });
+        await tx.tenant.update({ where: { id: ctx.tenantId }, data: { permissoes: gravarMatrizPermissoes(depois) } });
         await registrarAuditoria(tx, ctx.audit, { acao: 'PERMISSOES_ALTERADAS', entidade: 'Tenant', entidadeId: ctx.tenantId, antes, depois });
       });
       app.permissoes.invalidar(ctx.tenantId);

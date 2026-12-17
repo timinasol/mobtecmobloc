@@ -97,20 +97,20 @@ export const pagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
     return service.cobrar(ctx.tenantId, req.params.id, req.body, { userId: ctx.userId, role: ctx.role }, ctx.audit);
   });
 
-  app.post('/:id/baixa-manual', { preHandler: financeiro, schema: { tags, summary: 'Receber no balcão: dinheiro (com troco), PIX e cartão na maquininha (crédito/débito, parcelas), uma ou várias formas — auditado', security, params: idParamSchema, body: baixaManualSchema, response: { 200: pagamentoResponseSchema, ...erros } } }, async (req) => {
+  app.post('/:id/baixa-manual', { preHandler: app.requirePermission('pagamentos.receber'), schema: { tags, summary: 'Receber no balcão: dinheiro (com troco), PIX e cartão na maquininha (crédito/débito, parcelas), uma ou várias formas — auditado', security, params: idParamSchema, body: baixaManualSchema, response: { 200: pagamentoResponseSchema, ...erros } } }, async (req) => {
     const ctx = requestContext(req);
     await service.baixaManual(ctx.tenantId, req.params.id, req.body, ctx.userId);
     return ctx.db.pagamento.findFirstOrThrow({ where: { id: req.params.id, tenantId: ctx.tenantId }, include: { partes: { orderBy: { createdAt: 'asc' } } }, omit: { gatewayPayload: true } });
   });
 
-  app.post('/:id/estorno', { preHandler: financeiro, schema: { tags, summary: 'Estornar (pago) ou cancelar (pendente) — auditado', security, params: idParamSchema, body: estornoSchema, response: { 200: pagamentoResponseSchema, ...erros, 502: erros[400] } } }, async (req) => {
+  app.post('/:id/estorno', { preHandler: app.requirePermission('pagamentos.estornar'), schema: { tags, summary: 'Estornar (pago) ou cancelar (pendente) — auditado', security, params: idParamSchema, body: estornoSchema, response: { 200: pagamentoResponseSchema, ...erros, 502: erros[400] } } }, async (req) => {
     const ctx = requestContext(req);
     return service.estornar(ctx.tenantId, req.params.id, req.body, ctx.audit);
   });
 
-  app.post('/conciliar', { preHandler: financeiro, schema: { tags, summary: 'Conciliar pendentes consultando o gateway', security } }, async (req) => service.conciliar(req.user.tenantId));
+  app.post('/conciliar', { preHandler: app.requirePermission('pagamentos.exportar'), schema: { tags, summary: 'Conciliar pendentes consultando o gateway', security } }, async (req) => service.conciliar(req.user.tenantId));
 
-  app.get('/exportar', { preHandler: financeiro, schema: { tags, summary: 'Exportar recebíveis (CSV para ERP)', security, querystring: pagamentoListQuerySchema.omit({ page: true, pageSize: true }) } }, async (req, reply) => {
+  app.get('/exportar', { preHandler: app.requirePermission('pagamentos.exportar'), schema: { tags, summary: 'Exportar recebíveis (CSV para ERP)', security, querystring: pagamentoListQuerySchema.omit({ page: true, pageSize: true }) } }, async (req, reply) => {
     const { db, tenantId } = requestContext(req);
     const linhas = await db.pagamento.findMany({
       where: { tenantId, ...(req.query.status ? { status: req.query.status } : {}) },

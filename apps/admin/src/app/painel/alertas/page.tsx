@@ -5,6 +5,7 @@ import { Badge, PageHeader, Select } from '@/components/ui/primitives';
 import { Paginacao, Tabela } from '@/components/ui/table';
 import { Status } from '@/components/status';
 import { post, useAcao, useGet } from '@/hooks/use-api';
+import { useAuth } from '@/lib/auth';
 import { useRealtime } from '@/lib/realtime';
 import { dataHora } from '@/lib/utils';
 import { rotulo } from '@/lib/rotulos';
@@ -14,6 +15,7 @@ interface Lista { data: Alerta[]; meta: { page: number; pageSize: number; total:
 const TIPOS = ['SAIDA_CERCA', 'ENTRADA_AREA_PROIBIDA', 'BATERIA_BAIXA', 'RASTREADOR_OFFLINE', 'MOVIMENTO_SEM_LOCACAO', 'MOVIMENTO_COM_BLOQUEIO', 'BLOQUEIO_PENDENTE', 'INADIMPLENCIA', 'VIOLACAO', 'LOCACAO_VENCIDA', 'DEVOLUCAO_NO_PONTO'];
 
 export default function AlertasPage() {
+  const { tem } = useAuth();
   const [f, setF] = useState({ tipo: '', resolvido: 'false', page: 1 });
   const { data, isLoading, refetch } = useGet<Lista>('/alertas', f);
   useRealtime('alerta', useCallback(() => void refetch(), [refetch]));
@@ -34,7 +36,7 @@ export default function AlertasPage() {
         { titulo: 'Tipo', render: (a) => <span className="text-xs">{rotulo(a.tipo)}</span> },
         { titulo: 'Moto', render: (a) => a.moto ? <span className="font-mono text-xs">{a.moto.chassi}</span> : '—' },
         { titulo: 'Mensagem', render: (a) => a.mensagem },
-        { titulo: '', render: (a) => !a.resolvido && <Button size="sm" variant="outline" onClick={() => resolver.mutate(a.id)}>Resolver</Button> },
+        { titulo: '', render: (a) => !a.resolvido && tem('alertas.resolver') && <Button size="sm" variant="outline" onClick={() => resolver.mutate(a.id)}>Resolver</Button> },
       ]} />
       <Paginacao meta={data?.meta} onPage={(page) => setF({ ...f, page })} />
     </>
