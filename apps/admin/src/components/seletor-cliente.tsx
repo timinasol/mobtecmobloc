@@ -31,10 +31,10 @@ export function SeletorCliente({ valor, onChange, ativo }: { valor: string; onCh
   return (
     <fieldset className="grid gap-2">
       <legend className="mb-1 text-sm font-medium">Cliente <span className="text-danger" aria-hidden>*</span></legend>
-      <label htmlFor={`${id}-busca`} className="sr-only">Buscar cliente por nome, e-mail ou CPF</label>
+      <label htmlFor={`${id}-busca`} className="sr-only">Buscar cliente por nome, CPF, telefone ou e-mail</label>
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
-        <Input id={`${id}-busca`} type="search" placeholder="Buscar por nome, e-mail ou CPF" value={busca} onChange={(e) => setBusca(e.target.value)} className="h-11 pl-9" />
+        <Input id={`${id}-busca`} type="search" placeholder="Buscar por nome, CPF, telefone ou e-mail" value={busca} onChange={(e) => setBusca(e.target.value)} className="h-11 pl-9" />
       </div>
       <div role="radiogroup" aria-label="Clientes encontrados" className="divide-y divide-border rounded-lg border border-border bg-white">
         {r.isLoading && <p className="p-3 text-sm text-muted">Buscando clientes…</p>}

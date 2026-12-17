@@ -66,6 +66,15 @@ export default function FinanceiroPage() {
   const podeCobrar = tem('pagamentos.cobrar');
   const res = r?.resumo;
   const abrirReceber = (p: Pag) => setReceber({ id: p.id, valorCentavos: p.valorCentavos, descricao: p.descricao, cliente: pessoa(p)?.cliente.nome });
+  const vazio = aba === 'abertos' ? 'Nada a receber agora.' : aba === 'atrasados' ? 'Ninguém atrasado.' : 'Nenhum pagamento encontrado.';
+  const aberta = (p: Pag) => ['PENDENTE', 'ATRASADO'].includes(p.status);
+  const acoes = (p: Pag) => (
+    <>
+      {podeReceber && aberta(p) && <Button size="sm" onClick={() => abrirReceber(p)}>Receber</Button>}
+      {podeCobrar && aberta(p) && <Button size="sm" variant="outline" onClick={() => setCobrar(p.id)}>Enviar PIX</Button>}
+      {podeEstornar && (aberta(p) || p.status === 'PAGO') && <Button size="sm" variant="ghost" onClick={() => setEstorno(p)}>{p.status === 'PAGO' ? 'Estornar' : 'Cancelar'}</Button>}
+    </>
+  );
 
   return (
     <>
@@ -76,7 +85,7 @@ export default function FinanceiroPage() {
         </>
       )} />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Kpi titulo="Vence hoje" valor={brl(res?.venceHoje.valor)} detalhe={`${res?.venceHoje.quantidade ?? 0} fatura(s)`} tom="amarelo" />
         <Kpi titulo="Atrasado" valor={brl(res?.atrasado.valor)} detalhe={`${res?.atrasado.quantidade ?? 0} fatura(s)`} tom="vermelho" />
         <Kpi titulo="Recebido hoje" valor={brl(res?.recebidoHoje.valor)} detalhe={`${res?.recebidoHoje.quantidade ?? 0} pagamento(s)`} tom="verde" />
@@ -104,7 +113,8 @@ export default function FinanceiroPage() {
         </Field>
       </div>
 
-      <Tabela carregando={isLoading} linhas={r?.data} chave={(p) => p.id} vazio={aba === 'abertos' ? 'Nada a receber agora.' : aba === 'atrasados' ? 'Ninguém atrasado.' : 'Nenhum pagamento encontrado.'} colunas={[
+      <div className="hidden sm:block">
+      <Tabela carregando={isLoading} linhas={r?.data} chave={(p) => p.id} vazio={vazio} colunas={[
         { titulo: 'Cliente', render: (p) => (
           <div className="min-w-0">
             <div className="font-medium">{pessoa(p)?.cliente.nome ?? '—'}</div>
@@ -120,14 +130,36 @@ export default function FinanceiroPage() {
         { titulo: 'Como pagou', render: (p) => (
           <span className="text-xs">{formaPaga(p)}{p.pagoEm && <span className="block text-muted">{dataHora(p.pagoEm)}</span>}</span>
         ) },
-        { titulo: '', render: (p) => (
-          <div className="flex flex-wrap justify-end gap-1">
-            {podeReceber && ['PENDENTE', 'ATRASADO'].includes(p.status) && <Button size="sm" onClick={() => abrirReceber(p)}>Receber</Button>}
-            {podeCobrar && ['PENDENTE', 'ATRASADO'].includes(p.status) && <Button size="sm" variant="outline" onClick={() => setCobrar(p.id)}>Enviar PIX</Button>}
-            {podeEstornar && ['PAGO', 'PENDENTE', 'ATRASADO'].includes(p.status) && <Button size="sm" variant="ghost" onClick={() => setEstorno(p)}>{p.status === 'PAGO' ? 'Estornar' : 'Cancelar'}</Button>}
-          </div>
-        ) },
+        { titulo: '', render: (p) => <div className="flex flex-wrap justify-end gap-1">{acoes(p)}</div> },
       ]} />
+      </div>
+
+      {/* Celular: cada fatura num cartão, com o Receber à mão. */}
+      <div className="grid gap-3 sm:hidden">
+        {isLoading && <p className="rounded-xl border border-border bg-white p-4 text-sm text-muted">Carregando faturas…</p>}
+        {!isLoading && !r?.data.length && <p className="rounded-xl border border-border bg-white p-4 text-sm text-muted">{vazio}</p>}
+        {r?.data.map((p) => {
+          const atraso = ['PENDENTE', 'ATRASADO'].includes(p.status) ? diasAtraso(p.vencimento) : 0;
+          return (
+            <div key={p.id} className="rounded-xl border border-border bg-white p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{pessoa(p)?.cliente.nome ?? '—'}</p>
+                  <p className="truncate text-xs text-muted">{rotulo(p.tipo)}{p.descricao ? ` · ${p.descricao}` : ''}</p>
+                </div>
+                <p className="shrink-0 text-lg font-semibold">{brl(p.status === 'PAGO' ? (p.valorPagoCentavos ?? p.valorCentavos) : p.valorCentavos)}</p>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
+                <Status valor={p.status} />
+                <span>vence {data(p.vencimento)}</span>
+                {atraso > 0 && <span className="font-medium text-danger">{atraso} dia(s) de atraso</span>}
+                {p.status === 'PAGO' && <span>{formaPaga(p)}</span>}
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2 [&>button]:min-h-11 [&>button:first-child]:flex-1">{acoes(p)}</div>
+            </div>
+          );
+        })}
+      </div>
       <Paginacao meta={r?.meta} onPage={setPage} />
       <CobrarDialog pagamentoId={cobrar} onFechar={() => setCobrar(null)} />
       <ReceberDialog cobranca={receber} onFechar={() => setReceber(null)} />

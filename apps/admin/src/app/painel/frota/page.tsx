@@ -30,7 +30,7 @@ export default function FrotaPage() {
     <>
       <PageHeader
         titulo="Frota"
-        descricao="Motos identificadas pelo chassi (VIN)"
+        descricao="Ache a moto pelo nome e pela cor; o chassi (VIN) fica como identificação"
         acoes={tem('motos.gerenciar') && (
           <>
             <Button variant="outline" onClick={() => setImportar(true)}><Satellite className="h-4 w-4" aria-hidden /> Importar do Traccar</Button>

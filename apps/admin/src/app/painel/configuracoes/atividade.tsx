@@ -30,7 +30,7 @@ function nomeTela(rota: string) {
   if (!item) return rota;
   const resto = rota.slice(item.href.length).split('/').filter(Boolean);
   if (!resto.length) return item.rotulo;
-  return `${item.rotulo} · ${resto[0] === 'novo' || resto[0] === 'nova' ? 'novo cadastro' : 'detalhe'}`;
+  return `${item.rotulo} · ${resto[0] === 'novo' || resto[0] === 'nova' ? resto[0] : 'detalhe'}`;
 }
 
 /** Navegador e sistema, legíveis (sem a string inteira do user-agent). */
