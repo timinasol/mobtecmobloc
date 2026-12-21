@@ -3,6 +3,7 @@ import { buildApp } from '@/app';
 import { BloqueioService } from '@/modules/rastreamento/bloqueio.service';
 import { TarefasAgendadas } from '@/jobs/tarefas';
 import { iniciarAgendador } from '@/jobs/scheduler';
+import { criarMaquininhaService } from '@/modules/maquininha/routes';
 
 async function main() {
   const env = loadEnv();
@@ -24,7 +25,7 @@ async function main() {
   // Jobs só depois de a API estar no ar: Redis fora não pode impedir a API de subir.
   if (env.JOBS_IN_PROCESS) {
     const bloqueio = new BloqueioService(app.prisma, (tenantId) => app.integracoes.tracker(tenantId), app.log, { blockMaxSpeedKmh: env.BLOCK_MAX_SPEED_KMH, notifier: app.notifier, events: app.events });
-    const tarefas = new TarefasAgendadas({ prisma: app.prisma, notifier: app.notifier, bloqueio, events: app.events, log: app.log });
+    const tarefas = new TarefasAgendadas({ prisma: app.prisma, notifier: app.notifier, bloqueio, events: app.events, log: app.log, maquininha: criarMaquininhaService(app) });
     try {
       const ag = await iniciarAgendador(env.REDIS_URL, tarefas, app.log);
       fecharJobs = ag.fechar;

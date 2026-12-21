@@ -29,6 +29,7 @@ const catalogoSchema = z.array(
     descricao: z.string(),
     funcional: z.boolean(),
     testavel: z.boolean(),
+    oculto: z.boolean().optional(),
     campos: z.array(
       z.object({
         chave: z.string(),

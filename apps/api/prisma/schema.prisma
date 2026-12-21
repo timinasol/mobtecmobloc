@@ -81,6 +81,22 @@ enum TipoCartao {
   DEBITO
 }
 
+/// Cobrança enviada para a maquininha (Cielo Smart) no balcão
+enum StatusCobrancaMaquininha {
+  AGUARDANDO
+  PAGA
+  CANCELADA
+  EXPIRADA
+  ERRO
+}
+
+/// Forma pedida à maquininha; sem forma, o cliente escolhe no terminal
+enum FormaMaquininha {
+  CREDITO
+  DEBITO
+  PIX
+}
+
 enum TipoVistoria {
   ENTREGA
   DEVOLUCAO
@@ -256,6 +272,7 @@ model Tenant {
   locacoes           Locacao[]
   pagamentos         Pagamento[]
   pagamentoPartes    PagamentoParte[]
+  cobrancasMaquininha CobrancaMaquininha[]
   vistorias          Vistoria[]
   logsRastreamento   LogRastreamento[]
   comandosRastreador ComandoRastreador[]
@@ -491,6 +508,7 @@ model Pagamento {
   reserva Reserva?         @relation(fields: [reservaId], references: [id])
   avarias Avaria[]
   partes  PagamentoParte[]
+  cobrancasMaquininha CobrancaMaquininha[]
 
   @@index([tenantId, status, vencimento])
   @@index([locacaoId])
@@ -521,6 +539,48 @@ model PagamentoParte {
   @@index([pagamentoId])
   @@index([tenantId, createdAt])
   @@map("pagamento_partes")
+}
+
+/// Pedido enviado para a maquininha da empresa (Cielo Smart, integração remota "Order Manager").
+/// O cliente paga no terminal; o webhook/consulta confirma e, fechando o valor, a baixa é automática.
+model CobrancaMaquininha {
+  id                String                   @id @default(cuid())
+  tenantId          String
+  pagamentoId       String
+  provedor          String                   @default("cielo")
+  /// Id do pedido no provedor (Cielo: UUID do Order Manager)
+  pedidoId          String?                  @unique
+  /// Número lógico da maquininha alvo (vazio = todas do estabelecimento)
+  terminal          String?
+  forma             FormaMaquininha?
+  parcelas          Int                      @default(1)
+  valorCentavos     Int
+  status            StatusCobrancaMaquininha @default(AGUARDANDO)
+  /// Preenchidos quando a maquininha confirma
+  formaPaga         FormaMaquininha?
+  parcelasPagas     Int?
+  valorPagoCentavos Int?
+  bandeira          String?
+  cartaoFinal       String?
+  autorizacao       String?
+  nsu               String?
+  terminalPago      String?
+  pagaEm            DateTime?
+  /// Quando entrou numa baixa automática (evita baixa dobrada entre webhook, consulta e job)
+  baixadaEm         DateTime?
+  erro              String?
+  resposta          Json?
+  criadoPorId       String?
+  sincronizadoEm    DateTime?
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id])
+  pagamento Pagamento @relation(fields: [pagamentoId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status])
+  @@index([pagamentoId])
+  @@map("cobrancas_maquininha")
 }
 
 // ─── Vistoria (sempre vinculada ao chassi) ────────────────

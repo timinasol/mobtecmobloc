@@ -1,9 +1,10 @@
 import type { FastifyBaseLogger } from 'fastify';
-import type { ProvedorId } from '@mobloc/shared';
+import { lerTerminaisMaquininha, type ParcelamentoCielo, type ProvedorId, type TerminalMaquininha } from '@mobloc/shared';
 import type { Env } from '@/config/env';
 import { TraccarTrackerService, TrackerService, type CommandResult, type TrackerDevice, type VehicleTelemetry } from '@/integrations/tracker';
 import { PagarmeGateway, type PaymentGateway } from '@/integrations/payment';
 import { ClicksignProvider, type SignatureProvider } from '@/integrations/signature';
+import { CieloSmartClient } from '@/integrations/maquininha/cielo.client';
 import { EvolutionClient, realTransports, type NotificationTransports } from '@/integrations/notification';
 import type { IntegracaoSalva, IntegracoesService } from './service';
 
@@ -14,6 +15,13 @@ export interface PadroesIntegracao {
   payment: PaymentGateway;
   signature: SignatureProvider | null;
   transports: NotificationTransports;
+}
+
+export interface MaquininhaDaEmpresa {
+  client: CieloSmartClient;
+  sandbox: boolean;
+  terminais: TerminalMaquininha[];
+  parcelamento: ParcelamentoCielo;
 }
 
 export interface AssinaturaDaEmpresa {
@@ -83,7 +91,29 @@ export class IntegracoesRuntime {
     });
   }
 
+  criarCielo(v: Record<string, string>) {
+    return new CieloSmartClient({
+      ambiente: v.ambiente === 'sandbox' ? 'sandbox' : 'producao',
+      clientId: v.clientId!,
+      accessToken: v.accessToken!,
+      merchantId: v.merchantId!,
+      fetchImpl: this.fetchImpl,
+    });
+  }
+
   // ─── Por empresa ───
+
+  /** Maquininha Cielo Smart da empresa (só pelo painel; sem .env). `null` = não configurada. */
+  async maquininha(tenantId: string): Promise<MaquininhaDaEmpresa | null> {
+    const i = await this.service.ativa(tenantId, 'cielo');
+    if (!i) return null;
+    return {
+      client: this.memo(tenantId, i, () => this.criarCielo(i.valores)),
+      sandbox: i.valores.ambiente === 'sandbox',
+      terminais: lerTerminaisMaquininha(i.valores.terminais),
+      parcelamento: i.valores.parcelamento === 'adm' ? 'adm' : 'loja',
+    };
+  }
 
   async tracker(tenantId: string): Promise<TrackerService> {
     const i = await this.service.ativa(tenantId, 'traccar');

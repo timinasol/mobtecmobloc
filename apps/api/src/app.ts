@@ -24,6 +24,7 @@ import metricsPlugin from '@/plugins/metrics';
 import { authRoutes } from '@/modules/auth/routes';
 import { permissaoRoutes } from '@/modules/permissoes/routes';
 import { integracaoRoutes } from '@/modules/integracoes/routes';
+import { maquininhaRoutes, webhookMaquininhaRoutes } from '@/modules/maquininha/routes';
 import { usuarioRoutes } from '@/modules/usuarios/routes';
 import { clienteRoutes } from '@/modules/clientes/routes';
 import { meRoutes } from '@/modules/me/routes';
@@ -148,6 +149,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       await v1.register(motoRoutes, { prefix: '/motos' });
       await v1.register(locacaoRoutes, { prefix: '/locacoes' });
       await v1.register(pagamentoRoutes, { prefix: '/pagamentos' });
+      await v1.register(maquininhaRoutes, { prefix: '/maquininha' });
       await v1.register(contratoRoutes, { prefix: '/contratos' });
       await v1.register(reservaRoutes, { prefix: '/reservas' });
       await v1.register(vistoriaRoutes, { prefix: '/vistorias' });
@@ -166,6 +168,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       await v1.register(integracaoRoutes, { prefix: '/admin/integracoes' });
       await v1.register(webhookRoutes, { prefix: '/webhooks' });
       await v1.register(webhookPagamentoRoutes, { prefix: '/webhooks' });
+      await v1.register(webhookMaquininhaRoutes, { prefix: '/webhooks' });
       await v1.register(webhookAssinaturaRoutes, { prefix: '/webhooks' });
       await v1.register(checkinRoutes);
     },

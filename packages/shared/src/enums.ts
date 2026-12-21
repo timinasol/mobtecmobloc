@@ -68,6 +68,12 @@ export type MetodoPagamento = (typeof MetodoPagamento)[keyof typeof MetodoPagame
 export const TipoCartao = { CREDITO: 'CREDITO', DEBITO: 'DEBITO' } as const;
 export type TipoCartao = (typeof TipoCartao)[keyof typeof TipoCartao];
 
+export const StatusCobrancaMaquininha = { AGUARDANDO: 'AGUARDANDO', PAGA: 'PAGA', CANCELADA: 'CANCELADA', EXPIRADA: 'EXPIRADA', ERRO: 'ERRO' } as const;
+export type StatusCobrancaMaquininha = (typeof StatusCobrancaMaquininha)[keyof typeof StatusCobrancaMaquininha];
+
+export const FormaMaquininha = { CREDITO: 'CREDITO', DEBITO: 'DEBITO', PIX: 'PIX' } as const;
+export type FormaMaquininha = (typeof FormaMaquininha)[keyof typeof FormaMaquininha];
+
 export const TipoVistoria = { ENTREGA: 'ENTREGA', DEVOLUCAO: 'DEVOLUCAO' } as const;
 export type TipoVistoria = (typeof TipoVistoria)[keyof typeof TipoVistoria];
 

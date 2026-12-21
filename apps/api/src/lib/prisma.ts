@@ -37,6 +37,7 @@ const TENANT_MODELS = new Set<string>([
   'AuditLog',
   'PagamentoParte',
   'AtividadeUsuario',
+  'CobrancaMaquininha',
 ]);
 
 const WHERE_OPERATIONS = new Set([

@@ -276,7 +276,7 @@ export class PagamentoService {
    * Recebimento no balcão: uma ou várias formas (dinheiro com troco, PIX, cartão na maquininha com
    * crédito/débito e parcelas). A soma tem de fechar com o valor devido; diferença (desconto) só com observação.
    */
-  async baixaManual(tenantId: string, pagamentoId: string, input: BaixaManualInput, usuarioId: string) {
+  async baixaManual(tenantId: string, pagamentoId: string, input: BaixaManualInput, usuarioId: string | null) {
     const p = await this.carregar(tenantId, pagamentoId);
     if (p.status === 'PAGO') throw new ConflictError('Este pagamento já foi recebido', 'PAGAMENTO_JA_PAGO');
     if (p.status === 'ESTORNADO' || p.status === 'CANCELADO') throw new ConflictError(`Pagamento está ${p.status.toLowerCase()}`, 'PAGAMENTO_NAO_RECEBIVEL');

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { validarTerminaisMaquininha } from './maquininha';
 
 /**
  * Catálogo de integrações configuráveis pelo ADMIN da empresa (Configurações → Integrações).
@@ -31,6 +32,8 @@ export interface ProvedorIntegracao {
   descricao: string;
   funcional: boolean;
   testavel: boolean;
+  /** Fora da tela de Integrações enquanto não estiver configurado (substituído por outro provedor). */
+  oculto?: boolean;
   campos: readonly CampoIntegracao[];
 }
 
@@ -67,12 +70,43 @@ export const CATALOGO_INTEGRACOES = [
     ],
   },
   {
+    id: 'cielo',
+    nome: 'Maquininha Cielo Smart',
+    categoria: 'Pagamentos',
+    descricao: 'Cobrança do balcão enviada direto para a maquininha: o cliente paga e a baixa sai sozinha.',
+    funcional: true,
+    testavel: true,
+    campos: [
+      { chave: 'clientId', rotulo: 'Client-ID', tipo: 'texto', obrigatorio: true, dica: 'Portal de Desenvolvedores Cielo → Minhas credenciais.' },
+      { chave: 'accessToken', rotulo: 'Access token', tipo: 'segredo', obrigatorio: true },
+      { chave: 'merchantId', rotulo: 'Merchant ID', tipo: 'texto', obrigatorio: true, dica: 'Em produção, pedido à Cielo (integracaosmart@cielo.com.br) com o número do estabelecimento (EC).' },
+      { chave: 'ambiente', rotulo: 'Ambiente', tipo: 'selecao', opcoes: AMBIENTE, padrao: 'producao' },
+      {
+        chave: 'terminais',
+        rotulo: 'Maquininhas',
+        tipo: 'texto',
+        dica: 'Nome e número lógico de cada uma: Balcão=1234567-8; Loja 2=7654321-0. Em branco, o pedido aparece em todas as maquininhas do estabelecimento.',
+      },
+      {
+        chave: 'parcelamento',
+        rotulo: 'Parcelado no crédito',
+        tipo: 'selecao',
+        opcoes: [
+          { valor: 'loja', rotulo: 'Sem juros para o cliente (loja)' },
+          { valor: 'adm', rotulo: 'Com juros para o cliente (administradora)' },
+        ],
+        padrao: 'loja',
+      },
+    ],
+  },
+  {
     id: 'pagarme',
     nome: 'Pagar.me',
     categoria: 'Pagamentos',
-    descricao: 'PIX e cartão das locações, com baixa automática pelo webhook.',
+    descricao: 'PIX e cartão online no app, com baixa automática pelo webhook.',
     funcional: true,
     testavel: true,
+    oculto: true,
     campos: [
       { chave: 'secretKey', rotulo: 'Chave secreta (sk_...)', tipo: 'segredo', obrigatorio: true },
       { chave: 'publicKey', rotulo: 'Chave pública (pk_...)', tipo: 'texto', dica: 'Usada para tokenizar cartão no app.' },
@@ -236,6 +270,10 @@ export function validarValoresIntegracao(id: ProvedorId, valores: Record<string,
     if (valores.provedor === 'evolution' && valores.instancia?.trim() && !/^[\w-]{1,40}$/.test(valores.instancia.trim())) {
       erros.instancia = 'Use só letras, números, - e _';
     }
+  }
+  if (id === 'cielo') {
+    const erro = validarTerminaisMaquininha(valores.terminais);
+    if (erro) erros.terminais = erro;
   }
   if (id === 'email' && valores.smtpUrl?.trim() && !/^smtps?:\/\//i.test(valores.smtpUrl.trim())) {
     erros.smtpUrl = 'Use o formato smtp:// ou smtps://usuario:senha@servidor:porta';

@@ -1,11 +1,15 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Banknote, CreditCard, Plus, QrCode, Trash2 } from 'lucide-react';
-import { BANDEIRAS_CARTAO, descreverParte, mascaraMoeda, MAX_PARCELAS, type FormaBalcao, type ParteRecebimento } from '@mobloc/shared';
+import { BANDEIRAS_CARTAO, descreverParte, mascaraMoeda, MAX_PARCELAS, parteDaMaquininha, type FormaBalcao, type ParteRecebimento } from '@mobloc/shared';
+import { toast } from 'sonner';
+import { CobrarNaMaquininha, type CobrancaMaquininhaApi, type ConfigMaquininha } from '@/components/maquininha';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Select, Textarea } from '@/components/ui/primitives';
-import { post, useAcao } from '@/hooks/use-api';
+import { post, useAcao, useGet } from '@/hooks/use-api';
+import { api } from '@/lib/api';
 import { brl, cn, reaisParaCentavos } from '@/lib/utils';
 
 /** O que a tela precisa saber da cobrança para receber no balcão. */
@@ -24,6 +28,10 @@ interface ParteForm {
   bandeira: string;
   autorizacao: string;
   entregue: string;
+  /** Cobrança mandada para a maquininha Cielo (esperando ou paga). */
+  cobrancaId: string | null;
+  /** Paga na maquininha: os dados vieram da Cielo e não se editam. */
+  travada: boolean;
 }
 
 const FORMAS: Array<{ id: FormaBalcao; nome: string; icone: typeof Banknote }> = [
@@ -35,8 +43,20 @@ const FORMAS: Array<{ id: FormaBalcao; nome: string; icone: typeof Banknote }> =
 const centavosParaTexto = (c: number) => (c > 0 ? mascaraMoeda(String(c)) : '');
 const valorDe = (t: string) => (t ? reaisParaCentavos(t) : 0);
 const novaParte = (valorCentavos: number, metodo: FormaBalcao = 'DINHEIRO'): ParteForm => ({
-  metodo, valor: centavosParaTexto(valorCentavos), tipoCartao: 'CREDITO', parcelas: '1', bandeira: '', autorizacao: '', entregue: '',
+  metodo, valor: centavosParaTexto(valorCentavos), tipoCartao: 'CREDITO', parcelas: '1', bandeira: '', autorizacao: '', entregue: '', cobrancaId: null, travada: false,
 });
+
+/** Parte já paga na maquininha, com o que a Cielo devolveu. */
+function parteDaCielo(c: CobrancaMaquininhaApi): ParteForm {
+  const a = parteDaMaquininha(c);
+  return {
+    ...novaParte(a.valorCentavos, a.metodo as FormaBalcao),
+    ...(a.metodo === 'CARTAO' ? { tipoCartao: a.tipoCartao ?? 'CREDITO', parcelas: String(a.parcelas ?? 1), bandeira: a.bandeira ?? '' } : {}),
+    autorizacao: a.autorizacao ?? '',
+    cobrancaId: c.id,
+    travada: true,
+  };
+}
 
 function paraApi(p: ParteForm): ParteRecebimento {
   const valorCentavos = valorDe(p.valor);
@@ -47,6 +67,7 @@ function paraApi(p: ParteForm): ParteRecebimento {
     };
   }
   if (p.metodo === 'DINHEIRO' && valorDe(p.entregue) > 0) return { metodo: 'DINHEIRO', valorCentavos, valorRecebidoCentavos: valorDe(p.entregue) };
+  if (p.metodo === 'PIX' && p.autorizacao.trim()) return { metodo: 'PIX', valorCentavos, autorizacao: p.autorizacao.trim() };
   return { metodo: p.metodo, valorCentavos };
 }
 
@@ -56,9 +77,12 @@ function paraApi(p: ParteForm): ParteRecebimento {
  */
 export function ReceberDialog({ cobranca, onFechar }: { cobranca: CobrancaReceber | null; onFechar: () => void }) {
   const devido = cobranca?.valorCentavos ?? 0;
+  const qc = useQueryClient();
   const [partes, setPartes] = useState<ParteForm[]>([]);
   const [observacao, setObservacao] = useState('');
   const [conferindo, setConferindo] = useState(false);
+  const config = useGet<ConfigMaquininha>(cobranca ? '/maquininha/config' : null).data;
+  const maquininha = config?.ativa ? config : null;
 
   useEffect(() => {
     if (!cobranca) return;
@@ -67,23 +91,51 @@ export function ReceberDialog({ cobranca, onFechar }: { cobranca: CobrancaRecebe
     setConferindo(false);
   }, [cobranca]);
 
+  // Reabrindo: o que já foi pago (ou está esperando) na maquininha volta para a tela.
+  useEffect(() => {
+    if (!cobranca || !maquininha) return;
+    let vivo = true;
+    void api<CobrancaMaquininhaApi[]>('/maquininha/cobrancas', { query: { pagamentoId: cobranca.id } })
+      .then((lista) => {
+        if (!vivo) return;
+        const abertas = lista.filter((c) => (c.status === 'PAGA' && !c.baixadaEm) || c.status === 'AGUARDANDO');
+        if (!abertas.length) return;
+        const vindas = abertas.map((c) => (c.status === 'PAGA' ? parteDaCielo(c) : { ...novaParte(c.valorCentavos, c.forma === 'PIX' ? 'PIX' : 'CARTAO'), cobrancaId: c.id }));
+        const resto = cobranca.valorCentavos - abertas.reduce((s, c) => s + (c.valorPagoCentavos ?? c.valorCentavos), 0);
+        setPartes(resto > 0 ? [...vindas, novaParte(resto)] : vindas);
+      })
+      .catch(() => undefined);
+    return () => { vivo = false; };
+  }, [cobranca, maquininha]);
+
   const conta = useMemo(() => {
     const total = partes.reduce((s, p) => s + valorDe(p.valor), 0);
     const troco = partes.reduce((s, p) => s + (p.metodo === 'DINHEIRO' && valorDe(p.entregue) > valorDe(p.valor) ? valorDe(p.entregue) - valorDe(p.valor) : 0), 0);
     const faltaEntregue = partes.some((p) => p.metodo === 'DINHEIRO' && valorDe(p.entregue) > 0 && valorDe(p.entregue) < valorDe(p.valor));
     const parteVazia = partes.some((p) => valorDe(p.valor) <= 0);
-    return { total, troco, diferenca: total - devido, faltaEntregue, parteVazia };
+    const esperandoMaquininha = partes.some((p) => p.cobrancaId && !p.travada);
+    return { total, troco, diferenca: total - devido, faltaEntregue, parteVazia, esperandoMaquininha };
   }, [partes, devido]);
 
   const precisaObservacao = conta.diferenca !== 0;
-  const podeConferir = !conta.parteVazia && !conta.faltaEntregue && (!precisaObservacao || observacao.trim().length >= 3);
+  const podeConferir = !conta.parteVazia && !conta.faltaEntregue && !conta.esperandoMaquininha && (!precisaObservacao || observacao.trim().length >= 3);
 
   const receber = useAcao(
     () => post(`/pagamentos/${cobranca!.id}/baixa-manual`, { partes: partes.map(paraApi), ...(observacao.trim() ? { observacao: observacao.trim() } : {}) }),
     { sucesso: 'Pagamento recebido. Se a moto estava bloqueada por atraso, ela é liberada sozinha.', onSucesso: onFechar },
   );
 
-  const mudar = (i: number, m: Partial<ParteForm>) => setPartes(partes.map((p, j) => (j === i ? { ...p, ...m } : p)));
+  const mudar = (i: number, m: Partial<ParteForm>) => setPartes((atual) => atual.map((p, j) => (j === i ? { ...p, ...m } : p)));
+  const pagaNaMaquininha = (i: number, c: CobrancaMaquininhaApi) => {
+    if (c.pagamentoStatus === 'PAGO') {
+      // A maquininha fechou o valor todo: a API já deu a baixa sozinha.
+      toast.success('Pago na maquininha. Pagamento confirmado.');
+      void qc.invalidateQueries();
+      onFechar();
+      return;
+    }
+    setPartes((atual) => atual.map((p, j) => (j === i ? parteDaCielo(c) : p)));
+  };
   const adicionar = () => {
     const resto = Math.max(devido - conta.total, 0);
     setPartes([...partes, novaParte(resto, partes.some((p) => p.metodo === 'CARTAO') ? 'PIX' : 'CARTAO')]);
@@ -104,7 +156,7 @@ export function ReceberDialog({ cobranca, onFechar }: { cobranca: CobrancaRecebe
                 <div className="flex flex-wrap items-end gap-3">
                   <div className="flex gap-1" role="radiogroup" aria-label="Forma de pagamento">
                     {FORMAS.map((f) => (
-                      <button key={f.id} type="button" role="radio" aria-checked={p.metodo === f.id} onClick={() => mudar(i, { metodo: f.id })}
+                      <button key={f.id} type="button" role="radio" aria-checked={p.metodo === f.id} disabled={!!p.cobrancaId} onClick={() => mudar(i, { metodo: f.id })}
                         className={cn('flex h-11 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors duration-150',
                           p.metodo === f.id ? 'border-brand-blue bg-brand-blue text-white' : 'border-border bg-white hover:bg-bg')}>
                         <f.icone className="h-4 w-4" aria-hidden /> {f.nome}
@@ -112,15 +164,15 @@ export function ReceberDialog({ cobranca, onFechar }: { cobranca: CobrancaRecebe
                     ))}
                   </div>
                   <Field label="Valor" className="w-36">
-                    <Input inputMode="numeric" placeholder="0,00" value={p.valor} onChange={(e) => mudar(i, { valor: mascaraMoeda(e.target.value) })} />
+                    <Input inputMode="numeric" placeholder="0,00" value={p.valor} readOnly={!!p.cobrancaId} onChange={(e) => mudar(i, { valor: mascaraMoeda(e.target.value) })} />
                   </Field>
-                  {partes.length > 1 && (
+                  {partes.length > 1 && !p.cobrancaId && (
                     <Button variant="ghost" size="icon" aria-label={`Remover forma ${i + 1}`} onClick={() => setPartes(partes.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></Button>
                   )}
                 </div>
 
                 {p.metodo === 'CARTAO' && (
-                  <div className="mt-3 grid gap-3 sm:grid-cols-4">
+                  <fieldset disabled={!!p.cobrancaId} className="mt-3 grid gap-3 sm:grid-cols-4">
                     <div className="flex flex-col gap-1 text-sm">
                       <span className="font-medium">Tipo</span>
                       <div className="flex gap-1" role="radiogroup" aria-label="Crédito ou débito">
@@ -148,7 +200,22 @@ export function ReceberDialog({ cobranca, onFechar }: { cobranca: CobrancaRecebe
                     <Field label="Autorização / NSU" dica="Do comprovante da maquininha">
                       <Input value={p.autorizacao} maxLength={40} onChange={(e) => mudar(i, { autorizacao: e.target.value })} />
                     </Field>
-                  </div>
+                  </fieldset>
+                )}
+
+                {maquininha && cobranca && (p.metodo === 'CARTAO' || p.metodo === 'PIX') && (
+                  <CobrarNaMaquininha
+                    pagamentoId={cobranca.id}
+                    config={maquininha}
+                    forma={p.metodo === 'PIX' ? 'PIX' : p.tipoCartao}
+                    parcelas={Number(p.parcelas) || 1}
+                    valorCentavos={valorDe(p.valor)}
+                    cobrancaId={p.cobrancaId}
+                    pagaAntes={p.travada}
+                    onEnviada={(id) => mudar(i, { cobrancaId: id })}
+                    onPaga={(c) => pagaNaMaquininha(i, c)}
+                    onSolta={() => mudar(i, { cobrancaId: null, travada: false })}
+                  />
                 )}
 
                 {p.metodo === 'DINHEIRO' && (

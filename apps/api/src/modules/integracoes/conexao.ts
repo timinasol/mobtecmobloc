@@ -3,6 +3,7 @@ import { PaymentGatewayError } from '@/integrations/payment';
 import { TrackerDeviceNotFoundError } from '@/integrations/tracker';
 import { SignatureProviderError } from '@/integrations/signature';
 import { verificarSmtp } from '@/integrations/notification';
+import { CieloError } from '@/integrations/maquininha/cielo.client';
 import type { IntegracoesRuntime } from './runtime';
 
 export interface ResultadoTeste {
@@ -44,6 +45,18 @@ export async function testarConexao(rt: IntegracoesRuntime, provedor: ProvedorId
         const s = err instanceof PaymentGatewayError ? err.status : undefined;
         if (s === 404) return { ok: true, mensagem: 'Conectado à Pagar.me.' };
         if (falhaAuth(s)) return { ok: false, mensagem: 'A Pagar.me recusou a chave secreta.' };
+        return { ok: false, mensagem: (err as Error).message };
+      }
+    }
+    case 'cielo': {
+      try {
+        // Consulta de pedido (GET /orders/{id}) com um id que não existe: 404 = credenciais aceitas.
+        await rt.criarCielo(v).consultarPedido('00000000-0000-0000-0000-000000000000');
+        return { ok: true, mensagem: 'Conectado à Cielo.' };
+      } catch (err) {
+        const s = err instanceof CieloError ? err.status : undefined;
+        if (s === 404) return { ok: true, mensagem: 'Conectado à Cielo.' };
+        if (falhaAuth(s)) return { ok: false, mensagem: 'A Cielo recusou as credenciais: confira Client-ID, Access token, Merchant ID e o ambiente (produção ou sandbox).' };
         return { ok: false, mensagem: (err as Error).message };
       }
     }

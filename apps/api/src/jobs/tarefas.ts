@@ -14,6 +14,8 @@ export interface TarefasDeps {
   bloqueio: BloqueioService;
   events: EventBus;
   log: FastifyBaseLogger;
+  /** Maquininha (Cielo Smart): consulta cobranças esperando, refaz baixas e expira pedidos parados. */
+  maquininha?: { sincronizarPendentes(agora?: Date): Promise<unknown> };
 }
 
 /**
@@ -321,6 +323,11 @@ export class TarefasAgendadas {
   }
 
   /** Chamados com SLA estourado → notifica a equipe de atendimento. */
+  async sincronizarMaquininhas(agora = new Date()) {
+    if (!this.d.maquininha) return { ignorado: true };
+    return this.d.maquininha.sincronizarPendentes(agora);
+  }
+
   async verificarSlaChamados(agora = new Date()) {
     const atrasados = await this.d.prisma.chamadoSuporte.findMany({ where: { status: { in: ['ABERTO', 'EM_ATENDIMENTO'] }, slaAte: { lt: agora } }, select: { id: true, tenantId: true, categoria: true } });
     for (const c of atrasados) {

@@ -86,7 +86,35 @@ Depois, no painel → Frota → moto → **Telemetria ao vivo** e **Bloquear** (
 
 ---
 
-## 2. Pagamentos — Pagar.me (API Core v5)
+## 2. Maquininha no balcão — Cielo Smart (Order Manager)
+
+**Arquivos:** `apps/api/src/integrations/maquininha/cielo.client.ts`, `apps/api/src/modules/maquininha/` (service, rotas, webhook), `packages/shared/src/maquininha.ts`, painel `apps/admin/src/components/maquininha.tsx` (dentro do **Receber**).
+Documentação: https://docs.cielo.com.br/cielo-smart (integração remota / Order Manager).
+
+### Como funciona
+1. No **Receber** (Financeiro ou locação), em uma forma **Cartão** ou **PIX**, a equipe toca **Cobrar na maquininha** (escolhe a maquininha se houver mais de uma, ou deixa o cliente escolher a forma).
+2. A API cria o pedido `POST /orders` já `ENTERED` (com `payment_code`/`installments` e, se escolhido, `terminal_number`). O pedido aparece no app **Pedidos** da maquininha.
+3. Na maquininha: **Pedidos → pedido → Pagar valor total**. O painel consulta a cada 3 s; a notificação da Cielo (`POST /api/v1/webhooks/cielo`) e a rotina `maquininha:sincronizar` (1 min) fazem a mesma consulta. A API **nunca confia no corpo da notificação**: sempre lê o pedido com as credenciais (`GET /orders/{id}`).
+4. Pago o valor todo na maquininha → **baixa automática** (formas, bandeira, parcelas e NSU vindos da Cielo; libera a moto bloqueada por atraso). Pagamento dividido (ex.: parte em dinheiro) → a parte da maquininha fica preenchida e travada no Receber e a equipe confirma.
+5. **Tirar da maquininha** exclui o pedido (`DELETE /orders/{id}`). Pedido parado há mais de 1 hora expira. Pago não se cancela pelo sistema: o estorno é na própria maquininha.
+
+### Passo a passo
+1. **Portal de Desenvolvedores Cielo** → *Minhas credenciais*: crie o **Client-ID** e o **Access Token**.
+2. **Merchant ID de produção**: peça por e-mail a **integracaosmart@cielo.com.br** com o número do estabelecimento (**EC**, 16 dígitos), a razão social, o e-mail usado no portal e a **URL de notificação**: `https://apimobloc.mobtec.com.br/api/v1/webhooks/cielo` (HTTPS, TLS 1.2 — o painel mostra essa URL no formulário).
+3. Número lógico de cada maquininha (ex.: `1234567-8`): na própria maquininha (menu de informações/ajuda) ou com a Cielo. Envio para uma maquininha específica só nos modelos **L400, L300 V4 e N950U** com Order Service ≥ 2.3.1; nos outros, deixe em branco e o pedido vai para todas as da loja.
+4. Painel → **Configurações → Integrações → Maquininha Cielo Smart**: Client-ID, Access Token, Merchant ID, ambiente (**Sandbox** para testar), maquininhas (`Balcão=1234567-8; Loja 2=7654321-0`) e quem paga o parcelamento (loja ou administradora). **Testar conexão** → **Ativar** → **Salvar**.
+5. No sandbox não existe maquininha física: o Receber mostra **Simular pagamento (teste)**.
+6. PIX na maquininha: habilite no site da Cielo, se ainda não tiver.
+
+### Pontos a confirmar (`TODO(cielo)`)
+| Onde | O que confirmar |
+|---|---|
+| `lerPedidoCielo()` | Nomes reais de `primary_product_name` (CREDITO/DEBITO/PIX) e `number_of_quotas` nas transações de produção |
+| Webhook | A Cielo não documenta assinatura: a URL só dispara a consulta autenticada |
+
+## 2b. Pagamentos online no app — Pagar.me (API Core v5)
+
+> No painel o cartão Pagar.me fica escondido enquanto não estiver configurado (o balcão usa a Cielo). O código segue pronto para PIX/cartão online no app.
 
 **Arquivos:** `apps/api/src/integrations/payment/pagarme.gateway.ts` (servidor) e `apps/mobile/src/lib/pagarme.ts` (tokenização no app).
 
@@ -140,7 +168,13 @@ Use os cartões de teste da Pagar.me; para PIX em sandbox, simule o pagamento pe
    - `refusal`/`cancel`/`deadline` → contrato cancelado (motivo salvo) e equipe avisada para reenviar.
 4. Cancelar a locação cancela o envelope na Clicksign.
 
-### Passo a passo
+### Passo a passo (pelo painel — recomendado)
+1. Clicksign → **Configurações → API**: gere o **access token** (comece pelo **sandbox**).
+2. Clicksign → **Configurações → Webhooks** → novo: URL `https://apimobloc.mobtec.com.br/api/v1/webhooks/assinaturas` (o painel mostra essa URL no formulário), eventos `sign`, `auto_close`, `close`, `document_closed`, `refusal`, `cancel`, `deadline`. Copie o **segredo HMAC**.
+3. Painel → **Configurações → Integrações → Clicksign**: token, segredo do webhook, ambiente e o canal do token (e-mail/WhatsApp/SMS). **Testar conexão** → **Ativar** → **Salvar**.
+4. Faça uma locação de teste e assine pelo link recebido.
+
+### Passo a passo (pelo `.env`, alternativa)
 1. Clicksign → **Configurações → API**: gere o **access token** (comece pelo **sandbox**).
 2. No `.env` da API:
    ```env

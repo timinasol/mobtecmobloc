@@ -11,6 +11,7 @@ export const AGENDA = {
   'reservas:expirar': '*/5 * * * *',
   'rastreadores:offline': '*/10 * * * *',
   'chamados:sla': '*/15 * * * *',
+  'maquininha:sincronizar': '* * * * *',
 } as const;
 export type NomeTarefa = keyof typeof AGENDA;
 
@@ -62,6 +63,7 @@ export async function iniciarAgendador(
     'reservas:expirar': () => tarefas.expirarReservas(),
     'rastreadores:offline': () => tarefas.verificarRastreadoresOffline(),
     'chamados:sla': () => tarefas.verificarSlaChamados(),
+    'maquininha:sincronizar': () => tarefas.sincronizarMaquininhas(),
   };
   const worker = new Worker(
     FILA,

@@ -8,9 +8,16 @@ import { Badge, Card, Field, Input, Select } from '@/components/ui/primitives';
 import { del, post, put, useAcao, useGet } from '@/hooks/use-api';
 import { cn, dataHora } from '@/lib/utils';
 import { WhatsappConexao } from './whatsapp-conexao';
+import { API_URL } from '@/lib/api';
+
+/** Endereço que a equipe cadastra no provedor para receber as notificações. */
+const WEBHOOKS: Record<string, { rotulo: string; caminho: string } | undefined> = {
+  cielo: { rotulo: 'URL de notificação (mande para a Cielo no pedido do Merchant ID)', caminho: 'cielo' },
+  clicksign: { rotulo: 'URL do webhook (cadastre na Clicksign em Configurações → Webhooks)', caminho: 'assinaturas' },
+};
 
 interface Campo { chave: string; rotulo: string; tipo: string; obrigatorio?: boolean; dica?: string; padrao?: string; opcoes?: Array<{ valor: string; rotulo: string }> }
-interface Provedor { id: ProvedorId; nome: string; categoria: string; descricao: string; funcional: boolean; testavel: boolean; campos: Campo[] }
+interface Provedor { id: ProvedorId; nome: string; categoria: string; descricao: string; funcional: boolean; testavel: boolean; oculto?: boolean; campos: Campo[] }
 interface Resposta { catalogo: Provedor[]; integracoes: IntegracaoVisao[] }
 
 function status(p: Provedor, i?: IntegracaoVisao) {
@@ -39,7 +46,8 @@ export function Integracoes() {
       </Card>
 
       {CATEGORIAS_INTEGRACAO.map((cat) => {
-        const itens = data.catalogo.filter((p) => p.categoria === cat);
+        // Provedor substituído (ex.: Pagar.me → maquininha Cielo) só aparece se já tiver algo salvo ou no .env.
+        const itens = data.catalogo.filter((p) => p.categoria === cat && (!p.oculto || (visao(p.id)?.origem ?? 'nenhuma') !== 'nenhuma' || !!visao(p.id)?.atualizadoEm));
         if (!itens.length) return null;
         return (
           <section key={cat} aria-labelledby={`cat-${cat}`}>
@@ -155,6 +163,13 @@ function FormIntegracao({ provedor: p, visao, onFechar }: { provedor: Provedor; 
       )}
       {visao?.origem === 'env' && !salvo && (
         <p className="rounded-lg bg-brand-blue/10 px-3 py-2 text-sm text-brand-navy">Hoje esta integração funciona pela configuração do servidor. Salvando aqui, a da empresa passa a valer no lugar.</p>
+      )}
+
+      {WEBHOOKS[p.id] && (
+        <div className="rounded-lg border border-border bg-bg px-3 py-2 text-sm">
+          <p className="font-medium">{WEBHOOKS[p.id]!.rotulo}</p>
+          <code className="mt-1 block break-all text-brand-navy">{new URL(`/api/v1/webhooks/${WEBHOOKS[p.id]!.caminho}`, API_URL).toString()}</code>
+        </div>
       )}
 
       <div className="grid gap-4">
