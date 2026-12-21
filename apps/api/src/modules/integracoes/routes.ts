@@ -6,6 +6,7 @@ import { erros, security } from '@/lib/route-schemas';
 import { BusinessRuleError, ExternalServiceError, NotFoundError, ValidationError } from '@/lib/errors';
 import { EvolutionError, type EvolutionClient } from '@/integrations/notification';
 import { registrarAuditoria } from '@/modules/audit/audit.service';
+import { whatsappService } from '@/modules/whatsapp/routes';
 import { testarConexao } from './conexao';
 
 const tags = ['Integrações'];
@@ -77,6 +78,7 @@ export const integracaoRoutes: FastifyPluginAsyncZod = async (app) => {
 
   // ─── WhatsApp pela Evolution API: conectar o número por QR Code e mandar uma mensagem de teste ───
   const estadoSchema = z.enum(['conectado', 'conectando', 'desconectado', 'sem_instancia']);
+  const wpp = whatsappService(app);
   async function evolutionDaEmpresa(tenantId: string): Promise<EvolutionClient> {
     const salva = (await service.doTenant(tenantId)).get('whatsapp');
     if (!salva) throw new BusinessRuleError('Salve a integração do WhatsApp antes de conectar o número.', 'WHATSAPP_NAO_CONFIGURADO');
@@ -96,10 +98,21 @@ export const integracaoRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.get(
     '/whatsapp/conexao',
-    { preHandler: admin, schema: { tags, summary: 'Estado do número de WhatsApp na Evolution API', security, response: { 200: z.object({ estado: estadoSchema }), ...erros, 502: erros[400] } } },
+    {
+      preHandler: admin,
+      schema: {
+        tags,
+        summary: 'Estado real do número de WhatsApp na Evolution API (conexão viva), número conectado e mensagens em tempo real',
+        security,
+        response: { 200: z.object({ estado: estadoSchema, numero: z.string().nullable(), nome: z.string().nullable(), tempoReal: z.boolean() }), ...erros, 502: erros[400] },
+      },
+    },
     async (req) => {
-      const evo = await evolutionDaEmpresa(requestContext(req).tenantId);
-      return { estado: await naEvolution(() => evo.estado()) };
+      const { tenantId } = requestContext(req);
+      const evo = await evolutionDaEmpresa(tenantId);
+      const info = await naEvolution(() => evo.info());
+      const tempoReal = info.estado === 'conectado' && (await service.ativa(tenantId, 'whatsapp')) ? await wpp.garantirWebhook(tenantId, evo) : false;
+      return { ...info, tempoReal };
     },
   );
 
@@ -118,6 +131,7 @@ export const integracaoRoutes: FastifyPluginAsyncZod = async (app) => {
       const ctx = requestContext(req);
       const evo = await evolutionDaEmpresa(ctx.tenantId);
       const r = await naEvolution(() => evo.conectar());
+      if (await service.ativa(ctx.tenantId, 'whatsapp')) await wpp.garantirWebhook(ctx.tenantId, evo, true);
       await registrarAuditoria(ctx.db, ctx.audit, { acao: 'WHATSAPP_CONEXAO_INICIADA', entidade: 'Integracao', entidadeId: 'whatsapp', depois: { estado: r.estado } });
       return r;
     },

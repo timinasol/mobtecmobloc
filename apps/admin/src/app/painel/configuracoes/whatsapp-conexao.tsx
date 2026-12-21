@@ -1,10 +1,12 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { CheckCircle2, LogOut, MessageCircle, QrCode, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge, Field, Input } from '@/components/ui/primitives';
 import { post, useAcao, useGet } from '@/hooks/use-api';
+import { useRealtime } from '@/lib/realtime';
+import { telefoneLegivel } from '@/lib/utils';
 
 type Estado = 'conectado' | 'conectando' | 'desconectado' | 'sem_instancia';
 interface Qr { estado: Estado; qrCodigo: string | null; qrImagem: string | null; codigoPareamento: string | null }
@@ -26,8 +28,11 @@ export function WhatsappConexao() {
   const [expirou, setExpirou] = useState(false);
   const inicio = useRef(0);
   const aguardando = !!qr && !expirou;
-  const conexao = useGet<{ estado: Estado }>('/admin/integracoes/whatsapp/conexao', undefined, { refetchInterval: aguardando ? 3000 : undefined });
+  // Fora da leitura do QR, confere a cada 30 s: a conexão pode cair no celular (aparelho removido, sem internet).
+  const conexao = useGet<{ estado: Estado; numero: string | null; nome: string | null; tempoReal: boolean }>('/admin/integracoes/whatsapp/conexao', undefined, { refetchInterval: aguardando ? 3000 : 30_000 });
   const estado = conexao.data?.estado;
+  const { refetch } = conexao;
+  useRealtime('whatsapp:conexao', useCallback(() => void refetch(), [refetch]));
 
   const conectar = useAcao(() => post<Qr>('/admin/integracoes/whatsapp/conectar'), { invalidar: [CHAVE], onSucesso: setQr });
   const [confirmarSaida, setConfirmarSaida] = useState(false);
@@ -73,7 +78,17 @@ export function WhatsappConexao() {
 
       {estado === 'conectado' ? (
         <>
-          <p className="flex items-center gap-2 text-sm text-success"><CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden /> Os avisos aos clientes já saem por este número.</p>
+          <div className="space-y-1 text-sm">
+            <p className="flex items-center gap-2 text-success"><CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden /> Os avisos aos clientes já saem por este número.</p>
+            {conexao.data?.numero && (
+              <p>
+                Conectado como <strong>{telefoneLegivel(conexao.data.numero)}</strong>{conexao.data.nome ? ` (${conexao.data.nome})` : ''}. Confira no celular em <strong>Dispositivos conectados</strong>.
+              </p>
+            )}
+            <p className="text-muted">
+              {conexao.data?.tempoReal ? 'Mensagens em tempo real ligadas: veja e responda em Atendimento → WhatsApp.' : 'Mensagens em tempo real desligadas: falta WHATSAPP_WEBHOOK_BASE_URL na API (vem na atualização da VPS).'}
+            </p>
+          </div>
           <form
             className="flex flex-col gap-2 sm:flex-row sm:items-start"
             onSubmit={(e) => {

@@ -21,8 +21,8 @@ export interface TestContext {
   enviados: Array<{ canal: string; destino: string; titulo: string }>;
 }
 
-export async function createTestContext(opts: { signature?: SignatureProvider | null; integracoesFetch?: typeof fetch; appUpdatesFetch?: typeof fetch } = {}): Promise<TestContext> {
-  const env = loadEnv();
+export async function createTestContext(opts: { signature?: SignatureProvider | null; integracoesFetch?: typeof fetch; appUpdatesFetch?: typeof fetch; env?: Partial<ReturnType<typeof loadEnv>> } = {}): Promise<TestContext> {
+  const env = { ...loadEnv(), ...opts.env };
   const prisma = createPrismaClient(env.DATABASE_URL, []);
   const tracker = new MockTrackerService();
   const payment = new MockPaymentGateway();
@@ -45,6 +45,7 @@ export async function closeTestContext(ctx: TestContext) {
 }
 
 const TABELAS = [
+  'mensagens_whatsapp',
   'cobrancas_maquininha',
   'atividades_usuario',
   'integracoes',

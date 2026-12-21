@@ -9,21 +9,26 @@ import { patch, post, useAcao, useGet } from '@/hooks/use-api';
 import { useRealtime } from '@/lib/realtime';
 import { cn, dataHora } from '@/lib/utils';
 import { rotulo } from '@/lib/rotulos';
+import { WhatsappConversas } from './whatsapp';
 
 interface Chamado { id: string; categoria: string; descricao: string; status: string; slaAte: string; slaEstourado: boolean; resposta: string | null; createdAt: string; cliente: { id: string; nome: string; telefone: string | null }; moto: { nome: string; cor: string; chassi: string } | null; atendente: { nome: string } | null }
 interface Conversa { cliente: { id: string; nome: string }; ultimaMensagem: { texto: string; criadaEm: string; deAtendente: boolean }; naoLidas: number }
 interface Msg { id: string; texto: string; deAtendente: boolean; criadaEm: string; autor?: { nome: string } }
 
 export default function AtendimentoPage() {
-  const [aba, setAba] = useState<'chat' | 'chamados'>('chat');
+  const [aba, setAba] = useState<'chat' | 'whatsapp' | 'chamados'>('chat');
   return (
     <>
-      <PageHeader titulo="Atendimento" descricao="Chat em tempo real e chamados de suporte técnico com SLA" acoes={
-        <div className="flex rounded-lg border border-border bg-white p-1">
-          {(['chat', 'chamados'] as const).map((a) => <button key={a} onClick={() => setAba(a)} className={cn('rounded-md px-4 py-1.5 text-sm', aba === a && 'bg-brand-blue text-white')}>{a === 'chat' ? 'Chat' : 'Chamados'}</button>)}
+      <PageHeader titulo="Atendimento" descricao="Chat do app, WhatsApp da empresa e chamados de suporte, em tempo real" acoes={
+        <div className="flex rounded-lg border border-border bg-white p-1" role="tablist" aria-label="Canal de atendimento">
+          {(['chat', 'whatsapp', 'chamados'] as const).map((a) => (
+            <button key={a} type="button" role="tab" aria-selected={aba === a} onClick={() => setAba(a)} className={cn('min-h-11 rounded-md px-4 text-sm transition-colors duration-150', aba === a ? 'bg-brand-blue text-white' : 'hover:bg-bg')}>
+              {a === 'chat' ? 'Chat do app' : a === 'whatsapp' ? 'WhatsApp' : 'Chamados'}
+            </button>
+          ))}
         </div>
       } />
-      {aba === 'chat' ? <Chat /> : <Chamados />}
+      {aba === 'chat' ? <Chat /> : aba === 'whatsapp' ? <WhatsappConversas /> : <Chamados />}
     </>
   );
 }
@@ -39,7 +44,9 @@ function Chat() {
     void conversas.refetch();
     if (m.clienteId === clienteId) void msgs.refetch();
   }, [clienteId, conversas, msgs]));
-  useEffect(() => fim.current?.scrollIntoView({ behavior: 'smooth' }), [msgs.data]);
+  useEffect(() => {
+    fim.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [msgs.data]);
   const enviar = useAcao(() => post(`/atendimento/conversas/${clienteId}/mensagens`, { texto }), { onSucesso: () => setTexto(''), invalidar: [[`/atendimento/conversas/${clienteId}/mensagens`]] });
 
   return (

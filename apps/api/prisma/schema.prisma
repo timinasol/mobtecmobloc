@@ -266,36 +266,37 @@ model Tenant {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  users              User[]
-  motos              Moto[]
-  planos             Plano[]
-  locacoes           Locacao[]
-  pagamentos         Pagamento[]
-  pagamentoPartes    PagamentoParte[]
+  users               User[]
+  motos               Moto[]
+  planos              Plano[]
+  locacoes            Locacao[]
+  pagamentos          Pagamento[]
+  pagamentoPartes     PagamentoParte[]
   cobrancasMaquininha CobrancaMaquininha[]
-  vistorias          Vistoria[]
-  logsRastreamento   LogRastreamento[]
-  comandosRastreador ComandoRastreador[]
-  auditLogs          AuditLog[]
-  atividades         AtividadeUsuario[]
-  clientes           ClienteProfile[]
-  documentos         Documento[]
-  cartoes            CartaoSalvo[]
-  reservas           Reserva[]
-  contratoTemplates  ContratoTemplate[]
-  contratos          Contrato[]
-  avarias            Avaria[]
-  geofences          Geofence[]
-  eventosGeofence    EventoGeofence[]
-  alertas            Alerta[]
-  manutencoes        Manutencao[]
-  sinistros          Sinistro[]
-  chamados           ChamadoSuporte[]
-  mensagens          MensagemChat[]
-  notificacoes       Notificacao[]
-  pontos             PontoRetirada[]
-  eventosGateway     EventoGateway[]
-  integracoes        Integracao[]
+  mensagensWhatsapp   MensagemWhatsapp[]
+  vistorias           Vistoria[]
+  logsRastreamento    LogRastreamento[]
+  comandosRastreador  ComandoRastreador[]
+  auditLogs           AuditLog[]
+  atividades          AtividadeUsuario[]
+  clientes            ClienteProfile[]
+  documentos          Documento[]
+  cartoes             CartaoSalvo[]
+  reservas            Reserva[]
+  contratoTemplates   ContratoTemplate[]
+  contratos           Contrato[]
+  avarias             Avaria[]
+  geofences           Geofence[]
+  eventosGeofence     EventoGeofence[]
+  alertas             Alerta[]
+  manutencoes         Manutencao[]
+  sinistros           Sinistro[]
+  chamados            ChamadoSuporte[]
+  mensagens           MensagemChat[]
+  notificacoes        Notificacao[]
+  pontos              PontoRetirada[]
+  eventosGateway      EventoGateway[]
+  integracoes         Integracao[]
 
   @@map("tenants")
 }
@@ -332,6 +333,8 @@ model User {
   notificacoes        Notificacao[]
   /// Token Expo para push (app do cliente)
   expoPushToken       String?
+  mensagensWhatsapp   MensagemWhatsapp[]   @relation("WhatsappCliente")
+  whatsappEnviadas    MensagemWhatsapp[]   @relation("WhatsappAutor")
 
   @@unique([tenantId, email])
   @@unique([tenantId, cpf])
@@ -503,11 +506,11 @@ model Pagamento {
   createdAt            DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
 
-  tenant  Tenant           @relation(fields: [tenantId], references: [id])
-  locacao Locacao?         @relation(fields: [locacaoId], references: [id])
-  reserva Reserva?         @relation(fields: [reservaId], references: [id])
-  avarias Avaria[]
-  partes  PagamentoParte[]
+  tenant              Tenant               @relation(fields: [tenantId], references: [id])
+  locacao             Locacao?             @relation(fields: [locacaoId], references: [id])
+  reserva             Reserva?             @relation(fields: [reservaId], references: [id])
+  avarias             Avaria[]
+  partes              PagamentoParte[]
   cobrancasMaquininha CobrancaMaquininha[]
 
   @@index([tenantId, status, vencimento])
@@ -1187,4 +1190,32 @@ model Integracao {
 
   @@unique([tenantId, provedor])
   @@map("integracoes")
+}
+
+/// Mensagens do WhatsApp da empresa (Evolution), recebidas e enviadas, para a equipe acompanhar em tempo real.
+model MensagemWhatsapp {
+  id        String    @id @default(cuid())
+  tenantId  String
+  /// id da mensagem no WhatsApp (key.id) — evita duplicar quando o webhook repete.
+  waId      String
+  /// Só dígitos, como o WhatsApp devolve (ex.: 5534988887777).
+  telefone  String
+  nome      String?
+  deMim     Boolean
+  texto     String
+  tipo      String    @default("texto")
+  clienteId String?
+  autorId   String?
+  enviadaEm DateTime
+  lidaEm    DateTime?
+  createdAt DateTime  @default(now())
+
+  tenant  Tenant @relation(fields: [tenantId], references: [id])
+  cliente User?  @relation("WhatsappCliente", fields: [clienteId], references: [id], onDelete: SetNull)
+  autor   User?  @relation("WhatsappAutor", fields: [autorId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, waId])
+  @@index([tenantId, telefone, enviadaEm])
+  @@index([tenantId, enviadaEm])
+  @@map("mensagens_whatsapp")
 }

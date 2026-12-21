@@ -8,7 +8,8 @@ import { ROLES_INTERNOS } from '@mobloc/shared';
  * (`io(url, { auth: { token } })`).
  *
  * Salas: `tenant:<id>:interno` (painel) e `usuario:<id>` (app do cliente / atendente).
- * Eventos emitidos: moto:posicao, moto:atualizada, alerta, chat:mensagem, chamado:atualizado, notificacao.
+ * Eventos emitidos: moto:posicao, moto:atualizada, alerta, chat:mensagem, chamado:atualizado, notificacao,
+ * whatsapp:mensagem, whatsapp:conexao.
  * Eventos recebidos: chat:enviar { texto, clienteId? }, chat:digitando { clienteId? }.
  */
 export default fp(
@@ -66,6 +67,8 @@ export default fp(
         io.to(`usuario:${e.clienteId}`).emit('chat:mensagem', e.mensagem);
       }),
       app.events.on('chamado.atualizado', (e) => io.to(`usuario:${e.clienteId}`).emit('chamado:atualizado', e)),
+      app.events.on('whatsapp.mensagem', (e) => io.to(`tenant:${e.tenantId}:interno`).emit('whatsapp:mensagem', { telefone: e.telefone, ...e.mensagem })),
+      app.events.on('whatsapp.conexao', (e) => io.to(`tenant:${e.tenantId}:interno`).emit('whatsapp:conexao', { estado: e.estado })),
       app.events.on('notificacao.criada', (e) => io.to(`usuario:${e.userId}`).emit('notificacao', e)),
       app.events.on('pagamento.confirmado', (e) => {
         io.to(`tenant:${e.tenantId}:interno`).emit('pagamento:confirmado', e);

@@ -61,6 +61,8 @@ services:
       STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
       STORAGE_LOCAL_DIR: /data/storage
       JOBS_IN_PROCESS: "false"
+      # A Evolution (serviço whatsapp) avisa mensagens e conexão aqui, pela rede interna.
+      WHATSAPP_WEBHOOK_BASE_URL: http://api:3333
     volumes: [storage:/data/storage]
     expose: ["3333"]
     depends_on:

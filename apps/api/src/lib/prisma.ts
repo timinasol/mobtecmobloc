@@ -38,6 +38,7 @@ const TENANT_MODELS = new Set<string>([
   'PagamentoParte',
   'AtividadeUsuario',
   'CobrancaMaquininha',
+  'MensagemWhatsapp',
 ]);
 
 const WHERE_OPERATIONS = new Set([

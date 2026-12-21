@@ -211,6 +211,10 @@ Sem `real`, as notificações ficam registradas no banco (histórico no app) e n
 
 **E-mail do domínio:** em Integrações → E-mail (SMTP), use `smtps://usuario%40dominio:senha@smtp.provedor:465` (o `@` do usuário vira `%40`; caracteres especiais da senha também precisam ser codificados) e o remetente `Mobloc <nao-responda@dominio>`. "Testar conexão" faz o login no servidor sem enviar e-mail.
 
+**WhatsApp — mensagens em tempo real:** com o número conectado, a API manda a Evolution avisar cada mensagem (recebida, enviada pelo sistema ou digitada no celular da empresa) e cada queda de conexão para `http://api:3333/api/v1/webhooks/whatsapp/<empresa>` (variável `WHATSAPP_WEBHOOK_BASE_URL`, já no `docker-compose.prod.yml`). A equipe vê e responde em **Atendimento → WhatsApp**. Grupos, status e reações ficam de fora; fotos, áudios e documentos aparecem como rótulo ("📷 Foto: legenda") — o arquivo continua só no celular.
+
+**"O painel diz conectado mas o celular não":** o painel lê a conexão viva da Evolution (`connectionState`) e mostra o número conectado; se ele não aparecer em *Dispositivos conectados* no celular, use **Desconectar número** e conecte de novo pelo QR Code.
+
 **WhatsApp (Evolution):** a Evolution fica só na rede interna do Docker (sem porta pública) e guarda a sessão no banco `evolution` do mesmo Postgres. Use um número dedicado da empresa e evite disparos em massa: é uma conexão não oficial (WhatsApp Web) e números que abusam podem ser bloqueados.
 
 ---

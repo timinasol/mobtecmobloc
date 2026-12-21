@@ -12,6 +12,8 @@ export interface DomainEvents {
   'chat.mensagem': { tenantId: string; clienteId: string; mensagem: { id: string; texto: string; deAtendente: boolean; autorId: string; criadaEm: Date; anexoKey: string | null } };
   'chamado.atualizado': { tenantId: string; chamadoId: string; clienteId: string; status: string };
   'pagamento.confirmado': { tenantId: string; pagamentoId: string; locacaoId: string | null; clienteId: string | null };
+  'whatsapp.mensagem': { tenantId: string; telefone: string; mensagem: { id: string; texto: string; deMim: boolean; nome: string | null; tipo: string; enviadaEm: Date; clienteId: string | null } };
+  'whatsapp.conexao': { tenantId: string; estado: 'conectado' | 'conectando' | 'desconectado' };
   'notificacao.criada': { tenantId: string; userId: string; notificacaoId: string; titulo: string };
 }
 

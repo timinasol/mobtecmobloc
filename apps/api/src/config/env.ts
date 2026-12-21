@@ -82,6 +82,11 @@ export const envSchema = z
     WHATSAPP_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
     /** Chave da Evolution API instalada pelo deploy (a mesma do serviço `whatsapp`); usada quando o painel deixa a chave em branco. */
     EVOLUTION_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+    /**
+     * Endereço da API visto pela Evolution, para ela avisar mensagens e conexão em tempo real
+     * (no deploy: http://api:3333). Sem ele, o painel não recebe as mensagens do WhatsApp.
+     */
+    WHATSAPP_WEBHOOK_BASE_URL: z.preprocess(emptyToUndefined, z.string().url().optional()),
 
     // ─── Jobs / App ───
     /** Roda os workers BullMQ dentro do processo da API (em produção prefira `pnpm worker`). */

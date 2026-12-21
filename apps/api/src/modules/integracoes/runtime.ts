@@ -163,6 +163,12 @@ export class IntegracoesRuntime {
     return new EvolutionClient({ baseUrl: v.apiUrl, apiKey: this.tokenWhatsapp(v) ?? '', instancia: v.instancia || 'mobloc', fetchImpl: this.fetchImpl });
   }
 
+  /** Evolution da empresa, só com a integração do WhatsApp ativa (null se outro provedor ou desativada). */
+  async evolutionDaEmpresa(tenantId: string): Promise<EvolutionClient | null> {
+    const w = await this.service.ativa(tenantId, 'whatsapp');
+    return w ? this.evolution(w.valores) : null;
+  }
+
   /** Transportes de notificação: WhatsApp e e-mail da empresa, quando configurados; push e o resto do padrão. */
   async transports(tenantId: string): Promise<NotificationTransports> {
     const [wpp, email] = await Promise.all([this.service.ativa(tenantId, 'whatsapp'), this.service.ativa(tenantId, 'email')]);
