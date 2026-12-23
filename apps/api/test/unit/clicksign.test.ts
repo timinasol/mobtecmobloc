@@ -50,12 +50,46 @@ describe('ClicksignProvider (API v3)', () => {
     // Authorization sem "Bearer", JSON:API
     expect(calls[0]!.headers.Authorization).toBe('tok-uuid');
     expect(calls[0]!.headers['Content-Type']).toBe('application/vnd.api+json');
-    expect(calls[1]!.body).toMatchObject({ data: { type: 'documents', attributes: { filename: 'contrato-1.pdf', metadata: JSON.stringify({ contratoId: 'contrato-1' }) } } });
+    expect(calls[1]!.body).toMatchObject({ data: { type: 'documents', attributes: { filename: 'contrato-1.pdf', metadata: { contratoId: 'contrato-1' } } } });
     expect((calls[1]!.body as { data: { attributes: { content_base64: string } } }).data.attributes.content_base64).toMatch(/^data:application\/pdf;base64,/);
     expect(calls[2]!.body).toMatchObject({ data: { attributes: { name: 'Maria', documentation: '529.982.247-25', birthday: '1995-04-10', phone_number: '34991112222', has_documentation: true } } });
     expect(calls[3]!.body).toMatchObject({ data: { attributes: { action: 'agree', role: 'sign' }, relationships: { document: { data: { id: 'doc-1' } }, signer: { data: { id: 'sig-1' } } } } });
     expect(calls[4]!.body).toMatchObject({ data: { attributes: { action: 'provide_evidence', auth: 'whatsapp' } } });
     expect(calls[5]!.body).toMatchObject({ data: { id: 'env-1', attributes: { status: 'running' } } });
+  });
+
+  it('telefone com 55 vira DDD + número; sem celular válido o link vai por e-mail', async () => {
+    const { p, calls } = provider((url, method) => {
+      if (url.endsWith('/envelopes') && method === 'POST') return { status: 201, body: jsonapi('envelopes', 'env-2') };
+      if (url.endsWith('/documents')) return { status: 201, body: jsonapi('documents', 'doc-2') };
+      if (url.endsWith('/signers')) return { status: 201, body: jsonapi('signers', 'sig-2') };
+      if (method === 'PATCH') return { status: 200, body: jsonapi('envelopes', 'env-2', { status: 'running' }) };
+      return { status: 201, body: jsonapi('x', 'x') };
+    });
+    const base = { referencia: 'c', nome: 'Contrato', pdf: Buffer.from('%PDF'), nomeArquivo: 'c.pdf', autenticacao: 'whatsapp' as const, prazo: new Date('2026-12-30T00:00:00Z') };
+    await p.enviarEnvelope({ ...base, signatario: { nome: 'Ana Souza', email: 'a@x.com', telefone: '5534991112222' } });
+    expect(calls[2]!.body).toMatchObject({ data: { attributes: { phone_number: '34991112222', communicate_events: { signature_request: 'whatsapp' } } } });
+    calls.length = 0;
+    await p.enviarEnvelope({ ...base, signatario: { nome: 'Ana Souza', email: 'a@x.com', telefone: '123' } });
+    const signer = calls[2]!.body as { data: { attributes: Record<string, unknown> } };
+    expect(signer.data.attributes.phone_number).toBeUndefined();
+    expect(signer.data.attributes.communicate_events).toMatchObject({ signature_request: 'email' });
+    expect(calls[4]!.body).toMatchObject({ data: { attributes: { action: 'provide_evidence', auth: 'email' } } });
+    expect(calls[6]!.body).toEqual({ data: { type: 'notifications', attributes: { message: null } } });
+  });
+
+  it('cancela pelo documento (o envelope só aceita draft/running) e exclui rascunho sem documento', async () => {
+    const { p, calls } = provider(() => ({ status: 200, body: jsonapi('documents', 'doc-1', { status: 'canceled' }) }));
+    await p.cancelar('env-1', 'doc-1');
+    expect(calls[0]).toMatchObject({ method: 'PATCH', url: 'https://sandbox.clicksign.com/api/v3/envelopes/env-1/documents/doc-1', body: { data: { id: 'doc-1', type: 'documents', attributes: { status: 'canceled' } } } });
+    await p.cancelar('env-9', null);
+    expect(calls[1]).toMatchObject({ method: 'DELETE', url: 'https://sandbox.clicksign.com/api/v3/envelopes/env-9' });
+  });
+
+  it('testa a conexão listando um envelope', async () => {
+    const { p, calls } = provider(() => ({ status: 200, body: { data: [], meta: { record_count: 0 } } }));
+    await p.testarConexao();
+    expect(calls[0]).toMatchObject({ method: 'GET', url: 'https://sandbox.clicksign.com/api/v3/envelopes?page[size]=1' });
   });
 
   it('traduz erros JSON:API e não repete criação', async () => {
@@ -79,6 +113,11 @@ describe('ClicksignProvider (API v3)', () => {
     expect(p.validarWebhook(raw, { 'content-hmac': `sha256=${hmac}` })).toBe(true);
     expect(p.validarWebhook(raw + ' ', { 'content-hmac': `sha256=${hmac}` })).toBe(false);
     expect(p.validarWebhook(raw, {})).toBe(false);
+  });
+
+  it('aceita a metadata como objeto (formato da API v3)', () => {
+    const body = { event: { name: 'auto_close', data: {} }, document: { key: 'doc-7', status: 'closed', metadata: { contratoId: 'c-7' } } };
+    expect(normalizarWebhookClicksign(body, JSON.stringify(body))).toMatchObject({ status: 'ASSINADO', documentoId: 'doc-7', referencia: 'c-7' });
   });
 
   it('normaliza eventos e localiza o contrato pela metadata', () => {

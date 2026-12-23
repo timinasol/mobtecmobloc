@@ -62,12 +62,11 @@ export async function testarConexao(rt: IntegracoesRuntime, provedor: ProvedorId
     }
     case 'clicksign': {
       try {
-        // TODO(clicksign): trocar por um endpoint de leitura dedicado se a Clicksign oferecer; hoje usa a leitura de documento com ids inexistentes.
-        await rt.criarClicksign(v).baixarAssinado('00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000');
-        return { ok: true, mensagem: 'Conectado à Clicksign.' };
+        // GET /envelopes?page[size]=1: leitura simples, não cria nada na conta.
+        await rt.criarClicksign(v).testarConexao();
+        return { ok: true, mensagem: v.ambiente === 'sandbox' ? 'Conectado à Clicksign (sandbox).' : 'Conectado à Clicksign.' };
       } catch (err) {
         const s = err instanceof SignatureProviderError ? err.status : undefined;
-        if (s === 404) return { ok: true, mensagem: 'Conectado à Clicksign.' };
         if (falhaAuth(s)) return { ok: false, mensagem: 'A Clicksign recusou o access token. Confira também o ambiente (produção ou sandbox).' };
         return { ok: false, mensagem: (err as Error).message };
       }

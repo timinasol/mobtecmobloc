@@ -27,7 +27,10 @@ interface JsonApi<T> {
  * Adapter Clicksign — API v3 (envelopes). Referência: https://developers.clicksign.com
  * Autenticação: header `Authorization` com o access token, SEM prefixo "Bearer".
  * Corpo/resposta em JSON:API (`application/vnd.api+json`).
- * Pontos a confirmar na sua conta: `TODO(clicksign)`.
+ * Conferido na documentação da API v3 (developers.clicksign.com, dez/2026): criação de envelope, documento,
+ * signatário e requisitos; ativação (PATCH status running) e notificação (POST /notifications) separadas;
+ * cancelamento pelo documento (PATCH status canceled; o envelope só aceita draft/running); link do PDF
+ * assinado em `data.links.files.signed` (vale 5 minutos); webhook com `Content-Hmac: sha256=<hex>`.
  */
 export class ClicksignProvider extends SignatureProvider {
   readonly provider = 'clicksign';
@@ -74,8 +77,7 @@ export class ClicksignProvider extends SignatureProvider {
   }
 
   async enviarEnvelope(input: EnviarEnvelopeInput): Promise<EnvelopeEnviado> {
-    // 1. Envelope
-    // TODO(clicksign): confirmar atributos opcionais do envelope (locale, auto_close, remind_interval, deadline_at) na sua conta.
+    // 1. Envelope (remind_interval aceita 1, 2, 3, 7 ou 14 dias)
     const envelope = await this.request<JsonApi<{ status: string }>>('POST', 'envelopes', {
       data: {
         type: 'envelopes',
@@ -91,7 +93,8 @@ export class ClicksignProvider extends SignatureProvider {
         attributes: {
           filename: input.nomeArquivo,
           content_base64: `data:application/pdf;base64,${input.pdf.toString('base64')}`,
-          metadata: JSON.stringify({ contratoId: input.referencia }),
+          // Objeto (não string): volta no `document.metadata` dos webhooks.
+          metadata: { contratoId: input.referencia },
         },
       },
     });
@@ -100,20 +103,23 @@ export class ClicksignProvider extends SignatureProvider {
     // 3. Signatário
     const s = input.signatario;
     const cpf = s.cpf?.replace(/\D/g, '');
+    const telefone = telefoneClicksign(s.telefone);
+    // Sem celular válido, o link vai por e-mail (a Clicksign exige 10 ou 11 dígitos para WhatsApp/SMS).
+    const canal = input.autenticacao !== 'email' && telefone ? input.autenticacao : 'email';
     const signatario = await this.request<JsonApi<{ name: string }>>('POST', `envelopes/${envelopeId}/signers`, {
       data: {
         type: 'signers',
         attributes: {
           name: s.nome,
           email: s.email,
-          ...(s.telefone ? { phone_number: s.telefone.replace(/\D/g, '') } : {}),
+          ...(telefone ? { phone_number: telefone } : {}),
           ...(s.dataNascimento ? { birthday: s.dataNascimento.toISOString().slice(0, 10) } : {}),
           has_documentation: !!cpf,
           ...(cpf ? { documentation: `${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${cpf.slice(9)}` } : {}),
           location_required_enabled: true,
           refusable: true,
           communicate_events: {
-            signature_request: input.autenticacao === 'whatsapp' ? 'whatsapp' : 'email',
+            signature_request: canal,
             signature_reminder: 'email',
             document_signed: 'email',
           },
@@ -128,7 +134,7 @@ export class ClicksignProvider extends SignatureProvider {
       signer: { data: { type: 'signers', id: signatarioId } },
     };
     await this.request('POST', `envelopes/${envelopeId}/requirements`, { data: { type: 'requirements', attributes: { action: 'agree', role: 'sign' }, relationships: rel } });
-    await this.request('POST', `envelopes/${envelopeId}/requirements`, { data: { type: 'requirements', attributes: { action: 'provide_evidence', auth: input.autenticacao }, relationships: rel } });
+    await this.request('POST', `envelopes/${envelopeId}/requirements`, { data: { type: 'requirements', attributes: { action: 'provide_evidence', auth: canal }, relationships: rel } });
 
     // 5. Ativa e 6. notifica
     const ativo = await this.request<JsonApi<{ status: string }>>('PATCH', `envelopes/${envelopeId}`, {
@@ -139,12 +145,16 @@ export class ClicksignProvider extends SignatureProvider {
   }
 
   async reenviarNotificacao(envelopeId: string): Promise<void> {
-    await this.request('POST', `envelopes/${envelopeId}/notifications`, { data: { type: 'notifications', attributes: {} } });
+    await this.request('POST', `envelopes/${envelopeId}/notifications`, { data: { type: 'notifications', attributes: { message: null } } });
+  }
+
+  /** Teste de conexão: lista 1 envelope (somente leitura). */
+  async testarConexao(): Promise<void> {
+    await this.request('GET', 'envelopes?page[size]=1');
   }
 
   async baixarAssinado(envelopeId: string, documentoId: string): Promise<Buffer> {
-    // TODO(clicksign): confirmar o campo do link do arquivo assinado em GET /envelopes/{id}/documents/{id}
-    // (esperado em data.links.files.signed; o download vem de clicksign-content-*.s3.amazonaws.com).
+    // `data.links.files.signed` existe depois da finalização; o link vale 5 minutos, então baixa na hora.
     const doc = await this.request<{ data: { links?: { files?: { signed?: string; original?: string } } } }>('GET', `envelopes/${envelopeId}/documents/${documentoId}`);
     const url = doc.data.links?.files?.signed;
     if (!url) throw new SignatureProviderError('Documento assinado ainda não disponível na Clicksign');
@@ -153,13 +163,18 @@ export class ClicksignProvider extends SignatureProvider {
     return Buffer.from(await res.arrayBuffer());
   }
 
-  async cancelar(envelopeId: string): Promise<void> {
-    // TODO(clicksign): confirmar se o cancelamento é via PATCH status "canceled" ou DELETE do envelope em rascunho.
-    await this.request('PATCH', `envelopes/${envelopeId}`, { data: { id: envelopeId, type: 'envelopes', attributes: { status: 'canceled' } } });
+  async cancelar(envelopeId: string, documentoId: string | null): Promise<void> {
+    // API v3: o envelope só aceita draft/running; o cancelamento é feito no documento.
+    if (documentoId) {
+      await this.request('PATCH', `envelopes/${envelopeId}/documents/${documentoId}`, { data: { id: documentoId, type: 'documents', attributes: { status: 'canceled' } } });
+      return;
+    }
+    // Sem documento o envelope ainda é rascunho: pode ser excluído.
+    await this.request('DELETE', `envelopes/${envelopeId}`);
   }
 
   validarWebhook(rawBody: string, headers: Record<string, string | string[] | undefined>): boolean {
-    // TODO(clicksign): confirmar o header do HMAC (esperado `Content-Hmac: sha256=<hex>` = HMAC-SHA256 do corpo bruto com o segredo do webhook).
+    // `Content-Hmac: sha256=<hex>` = HMAC-SHA256 do corpo bruto com o segredo do webhook.
     if (!this.cfg.webhookSecret) return false;
     const recebido = String(headers['content-hmac'] ?? '').replace(/^sha256=/, '');
     const esperado = createHmac('sha256', this.cfg.webhookSecret).update(rawBody).digest('hex');
@@ -171,6 +186,13 @@ export class ClicksignProvider extends SignatureProvider {
   normalizarWebhook(body: unknown, rawBody: string): EventoAssinatura | null {
     return normalizarWebhookClicksign(body, rawBody);
   }
+}
+
+/** Celular no formato da Clicksign: DDD + número (10 ou 11 dígitos), sem o 55. */
+export function telefoneClicksign(telefone?: string | null): string | null {
+  let d = (telefone ?? '').replace(/\D/g, '');
+  if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2);
+  return d.length === 10 || d.length === 11 ? d : null;
 }
 
 function mensagemErro(body: unknown): string | undefined {
@@ -194,7 +216,7 @@ const STATUS_POR_EVENTO: Record<string, StatusAssinaturaExterna> = {
 /**
  * Webhook Clicksign: `{ event: { name, data, occurred_at }, document: {...} | [...] }`.
  * O contrato é localizado pelo id do documento (`document.key`), pelo envelope ou pela `metadata.contratoId`.
- * TODO(clicksign): confirmar com um webhook real da API v3 os campos do documento/envelope no payload.
+ * Exemplo oficial do campo `document`: `{ key, status, metadata: {...}, downloads, signers, events }`.
  */
 export function normalizarWebhookClicksign(body: unknown, rawBody: string): EventoAssinatura | null {
   if (!body || typeof body !== 'object') return null;

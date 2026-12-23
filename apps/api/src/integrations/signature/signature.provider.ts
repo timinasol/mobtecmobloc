@@ -53,8 +53,8 @@ export abstract class SignatureProvider {
   abstract reenviarNotificacao(envelopeId: string): Promise<void>;
   /** Baixa o PDF final assinado (com a trilha de evidências do provedor). */
   abstract baixarAssinado(envelopeId: string, documentoId: string): Promise<Buffer>;
-  /** Cancela o envelope (ex.: locação cancelada). */
-  abstract cancelar(envelopeId: string): Promise<void>;
+  /** Cancela a assinatura (ex.: locação cancelada). */
+  abstract cancelar(envelopeId: string, documentoId: string | null): Promise<void>;
   /** Valida a autenticidade do webhook (HMAC sobre o corpo bruto). */
   abstract validarWebhook(rawBody: string, headers: Record<string, string | string[] | undefined>): boolean;
   /** Converte o webhook no evento interno; `null` = evento irrelevante. */
