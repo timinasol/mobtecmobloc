@@ -13,6 +13,7 @@ export * from './cpf';
 export * from './cobranca';
 export * from './vistoria';
 export * from './contrato';
+export * from './contrato-importar';
 export * from './schemas/fase2';
 export * from './schemas/fase3';
 export * from './schemas/fase6';

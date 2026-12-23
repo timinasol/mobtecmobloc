@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Role } from '@mobloc/shared';
-import { auth, closeTestContext, createTestContext, criarMoto, resetDb, seedBase, type TestContext } from '../helpers/app';
+import { auth, closeTestContext, createTestContext, criarMoto, multipart, PNG_BUF, resetDb, seedBase, type TestContext } from '../helpers/app';
 
 /** Link de Pagamento Cielo falso: token, criação do link, pagamentos e exclusão. */
 const CRED = { clientId: 'link-client', clientSecret: 'link-secret' };
@@ -158,7 +158,16 @@ describe('pagamento no app', () => {
     expect(copiaECola).toContain('40131901000137');
     expect(copiaECola).toContain(`54${String((pagamento.valorCentavos / 100).toFixed(2).length).padStart(2, '0')}${(pagamento.valorCentavos / 100).toFixed(2)}`);
 
-    const comp = `${base.tenant.id}/comprovantes/2026-12/abc.png`;
+    // O comprovante sobe pelo mesmo caminho do app ("Anexar comprovante").
+    const mp = multipart(PNG_BUF, 'image/png', 'comprovante.png');
+    const up = await ctx.app.inject({ method: 'POST', url: '/api/v1/uploads?pasta=comprovantes', headers: { ...auth(base.clienteToken), ...mp.headers }, payload: mp.payload });
+    expect(up.statusCode, up.body).toBe(201);
+    const comp = (up.json() as { storageKey: string }).storageKey;
+    expect(comp).toContain(`${base.tenant.id}/comprovantes/`);
+    // Fora dessas pastas o cliente continua sem poder enviar.
+    const mp2 = multipart(PNG_BUF);
+    const proibido = await ctx.app.inject({ method: 'POST', url: '/api/v1/uploads?pasta=vistorias', headers: { ...auth(base.clienteToken), ...mp2.headers }, payload: mp2.payload });
+    expect(proibido.statusCode).toBe(400);
     const inf = await api('POST', `/me/pagamentos/${pagamento.id}/informar-pago`, base.clienteToken, { comprovanteKey: comp });
     expect(inf.statusCode, inf.body).toBe(200);
     const p = await ctx.prisma.pagamento.findUniqueOrThrow({ where: { id: pagamento.id } });
@@ -166,6 +175,10 @@ describe('pagamento no app', () => {
     expect(p.comprovanteKey).toBe(comp);
     expect(p.informadoPagoEm).not.toBeNull();
     expect(await ctx.prisma.alerta.count({ where: { tenantId: base.tenant.id, tipo: 'PAGAMENTO_INFORMADO' } })).toBe(1);
+    // A equipe abre o comprovante no Financeiro.
+    const ver = await api('GET', `/pagamentos/${pagamento.id}/comprovante`, base.adminToken);
+    expect(ver.statusCode, ver.body).toBe(200);
+    expect((ver.json() as { url: string }).url).toBeTruthy();
 
     const deOutro = await api('POST', `/me/pagamentos/${pagamento.id}/informar-pago`, base.clienteToken, { comprovanteKey: 'outro-tenant/comprovantes/x.png' });
     expect(deOutro.json().error.code).toBe('COMPROVANTE_INVALIDO');

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { normalizarChavePix } from '@mobloc/shared';
+import { normalizarChavePix, VARIAVEIS_CONTRATO } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Badge, Card, CardTitle, Field, Info, Input, PageHeader, Select, Textarea } from '@/components/ui/primitives';
@@ -12,6 +12,7 @@ import { cn, dataHora } from '@/lib/utils';
 import { Integracoes } from './integracoes';
 import { Permissoes } from './permissoes';
 import { Atividade } from './atividade';
+import { ImportarContrato } from './importar-contrato';
 import { rotulo } from '@/lib/rotulos';
 
 interface Config { empresa: { nome: string; cnpj: string; slug: string }; parametros: Record<string, number | boolean | number[] | string>; integracoes: Record<string, string> }
@@ -211,8 +212,17 @@ function Templates() {
       <details className="mb-4 rounded-lg border border-border bg-white p-3 text-sm">
         <summary className="min-h-8 cursor-pointer font-medium text-brand-navy">Como escrever o modelo</summary>
         <p className="mt-2 text-muted">Linha com <code># </code> vira título, <code>## </code> vira cláusula, <code>| campo | valor |</code> vira tabela, <code>---</code> começa nova página e <code>**texto**</code> fica em negrito. <code>{'{{?variavel}}'}</code> some quando vazia.</p>
-        <p className="mt-2 break-words font-mono text-xs text-muted">{'{{empresa.razaoSocial}} {{empresa.cnpj}} {{empresa.qualificacao}} {{empresa.foro}} {{empresa.localData}} {{empresa.contato}} {{contrato.valorReposicao}} {{contrato.clausulaRoubo}} {{contrato.tabelaPlanos}} {{cliente.nome}} {{cliente.cpf}} {{cliente.nascimento}} {{cliente.endereco}} {{cliente.bairro}} {{cliente.cep}} {{cliente.cidade}} {{cliente.email}} {{cliente.whatsapp}} {{moto.nome}} {{moto.chassi}} {{moto.numeroMotor}} {{moto.marca}} {{moto.modelo}} {{moto.cor}} {{moto.ano}} {{plano.nome}} {{plano.duracao}} {{locacao.numero}} {{locacao.modalidade}} {{locacao.valor}} {{locacao.caucao}} {{locacao.dataInicio}} {{locacao.dataFim}} {{locacao.localRetirada}} {{locacao.observacoes}} {{data.hoje}} {{data.extenso}}'}</p>
+        <p className="mt-2 text-muted">Tem o contrato pronto em Word ou PDF? Use <strong>Anexar contrato</strong>: o sistema troca os campos sozinho.</p>
+        <dl className="mt-2 grid gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
+          {VARIAVEIS_CONTRATO.map((v) => (
+            <div key={v.chave} className="flex min-w-0 justify-between gap-2 border-b border-border py-1">
+              <dt className="text-muted">{v.rotulo}</dt>
+              <dd className="shrink-0 font-mono text-brand-navy">{`{{${v.chave}}}`}</dd>
+            </div>
+          ))}
+        </dl>
       </details>
+      <div className="mb-3 flex justify-end"><ImportarContrato templates={data} /></div>
       <Tabela linhas={data} chave={(t) => t.id} colunas={[
         { titulo: 'Template', render: (t) => t.nome },
         { titulo: 'Tipo', render: (t) => rotulo(t.tipo) },

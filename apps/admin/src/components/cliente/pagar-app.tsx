@@ -75,7 +75,7 @@ export function PixPelaChave({ pagamentoId }: { pagamentoId: string }) {
           <>
             <p className="text-sm font-semibold text-brand-navy">Já pagou?</p>
             <p className="text-sm text-muted">Anexe o comprovante (opcional) e avise. A equipe confere no banco e confirma.</p>
-            <input ref={arquivo} type="file" accept="image/*,application/pdf" className="sr-only" onChange={(e) => void anexar(e.target.files?.[0])} aria-label="Comprovante do PIX" />
+            <input ref={arquivo} type="file" accept="image/jpeg,image/png,image/webp,image/heic,application/pdf" className="sr-only" onChange={(e) => void anexar(e.target.files?.[0])} aria-label="Comprovante do PIX" />
             <Botao variante="contorno" className="mt-2" carregando={enviando} onClick={() => arquivo.current?.click()}>
               <Paperclip className="h-4 w-4" aria-hidden /> {comprovante ? `Comprovante: ${comprovante.nome}` : 'Anexar comprovante'}
             </Botao>

@@ -27,8 +27,9 @@ export const uploadRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     },
     async (req, reply) => {
-      if (req.user.role === 'CLIENTE' && !['chamados', 'chat'].includes(req.query.pasta)) {
-        throw new ValidationError('Clientes só podem enviar arquivos para chamados e chat');
+      // O cliente envia anexos de chamado/chat e o comprovante do PIX ("Já paguei" no app).
+      if (req.user.role === 'CLIENTE' && !['chamados', 'chat', 'comprovantes'].includes(req.query.pasta)) {
+        throw new ValidationError('Clientes só podem enviar arquivos para chamados, chat e comprovantes');
       }
       const file = await req.file();
       if (!file) throw new ValidationError('Envie o arquivo no campo `file`');

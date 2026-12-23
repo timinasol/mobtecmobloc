@@ -1,7 +1,10 @@
 import { criarContratoService } from './factory';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { assinarContratoSchema, contratoTemplateCreateSchema, idParamSchema, Role } from '@mobloc/shared';
+import { assinarContratoSchema, contratoTemplateCreateSchema, idParamSchema, Role, substituirCamposContrato } from '@mobloc/shared';
+import { ValidationError } from '@/lib/errors';
+import { documentoParaMarcacao, formatoDoArquivo } from './importar';
+import { variaveisEmpresa } from './service';
 import { requestContext } from '@/lib/request-context';
 import { security } from '@/lib/route-schemas';
 
@@ -21,6 +24,43 @@ export const contratoRoutes: FastifyPluginAsyncZod = async (app) => {
     const ctx = requestContext(req);
     return reply.status(201).send(await service.novaVersaoTemplate(ctx.tenantId, req.body, ctx.audit));
   });
+
+  app.post(
+    '/templates/importar',
+    {
+      preHandler: app.requirePermission('contratos.templates'),
+      config: { rateLimit: { max: 30, timeWindow: '15 minutes' } },
+      schema: {
+        tags,
+        summary: 'Anexar contrato (Word .docx, PDF ou .txt): converte para o modelo e troca os campos reconhecidos pelas variáveis',
+        description: 'Não publica nada: devolve o texto para a equipe revisar os campos pendentes ([[CAMPO n: ...]]) e publicar em POST /contratos/templates.',
+        security,
+        consumes: ['multipart/form-data'],
+        response: {
+          200: z.object({
+            nomeArquivo: z.string(),
+            formato: z.enum(['docx', 'pdf', 'texto']),
+            conteudo: z.string(),
+            trocas: z.array(z.object({ trecho: z.string(), variavel: z.string(), vezes: z.number().int() })),
+            pendentes: z.array(z.object({ marcador: z.string(), original: z.string(), contexto: z.string() })),
+          }),
+        },
+      },
+    },
+    async (req) => {
+      const { db, tenantId } = requestContext(req);
+      const file = await req.file();
+      if (!file) throw new ValidationError('Envie o contrato no campo `file`');
+      const formato = formatoDoArquivo(file.filename, file.mimetype);
+      if (!formato) throw new ValidationError('Formato não aceito. Envie em Word (.docx), PDF ou .txt.', { recebido: file.mimetype }, 'FORMATO_NAO_ACEITO');
+      const buffer = await file.toBuffer();
+      const marcacao = await documentoParaMarcacao(buffer, formato);
+      const tenant = await db.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { nome: true, cnpj: true, configuracoes: true } });
+      const { empresa } = variaveisEmpresa(tenant);
+      const r = substituirCamposContrato(marcacao, { razaoSocial: empresa.razaoSocial, cnpj: empresa.cnpj });
+      return { nomeArquivo: file.filename, formato, ...r };
+    },
+  );
 
   app.get('/', { preHandler: ler, schema: { tags, summary: 'Listar contratos', security, querystring: z.object({ locacaoId: z.string().optional(), status: z.enum(['PENDENTE', 'ASSINADO', 'CANCELADO']).optional() }) } }, async (req) => {
     const { db, tenantId } = requestContext(req);
