@@ -19,12 +19,18 @@ import { iniciarAgendador } from '@/jobs/scheduler';
 import { PagamentoService } from '@/modules/pagamentos/service';
 import { MaquininhaService } from '@/modules/maquininha/service';
 import { CartaoOnlineService } from '@/modules/pagamentos/cartao-online';
+import { createRedis } from '@/lib/redis';
+import { publicarEventosNoRedis } from '@/lib/events-redis';
 
 async function main() {
   const env = loadEnv();
   const log = pino({ level: env.LOG_LEVEL, name: 'mobloc-worker' });
   const prisma = createPrismaClient(env.DATABASE_URL);
   const events = new EventBus();
+  // O painel escuta a API: o que as rotinas avisam (alertas, pagamentos) vai pelo Redis até ela.
+  const pub = createRedis(env.REDIS_URL);
+  await pub.connect();
+  const desligarPonte = publicarEventosNoRedis(events, pub, (err) => log.warn({ err }, 'Falha ao repassar evento ao painel'));
   const tracker = createTrackerService(env);
   const transports = env.NOTIFICATION_PROVIDER === 'real'
     ? realTransports({ vapid: vapidDoEnv(env), smtpUrl: env.SMTP_URL, smtpFrom: env.SMTP_FROM, whatsappUrl: env.WHATSAPP_API_URL, whatsappToken: env.WHATSAPP_TOKEN, log })
@@ -46,6 +52,8 @@ async function main() {
   log.info('Worker de tarefas iniciado');
   const sair = async () => {
     await agendador.fechar();
+    desligarPonte();
+    pub.disconnect();
     await prisma.$disconnect();
     process.exit(0);
   };

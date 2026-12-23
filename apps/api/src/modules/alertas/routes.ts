@@ -28,4 +28,23 @@ export const alertaRoutes: FastifyPluginAsyncZod = async (app) => {
     if (!r.count) throw new NotFoundError('Alerta aberto');
     return { ok: true };
   });
+
+  app.post('/vistos', {
+    preHandler: app.requirePermission('alertas.resolver'),
+    schema: {
+      tags,
+      summary: 'Marcar avisos como vistos (sino do painel): os ids informados ou todos os informativos (INFO) em aberto',
+      security,
+      body: z.object({ ids: z.array(z.string()).max(200).optional() }),
+      response: { 200: z.object({ vistos: z.number().int() }) },
+    },
+  }, async (req) => {
+    const { db, tenantId, userId } = requestContext(req);
+    const ids = req.body.ids;
+    const r = await db.alerta.updateMany({
+      where: { tenantId, resolvido: false, ...(ids?.length ? { id: { in: ids } } : { severidade: 'INFO' }) },
+      data: { resolvido: true, resolvidoPorId: userId, resolvidoEm: new Date() },
+    });
+    return { vistos: r.count };
+  });
 };

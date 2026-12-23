@@ -197,6 +197,20 @@ enum TipoAlerta {
   LOCACAO_APP
   /// Cliente avisou no app que pagou o PIX pela chave: conferir no banco e dar baixa
   PAGAMENTO_INFORMADO
+  /// Cliente novo cadastrado (app ou painel)
+  CLIENTE_NOVO
+  /// Cadastro esperando aprovação da equipe
+  KYC_PENDENTE
+  /// Reserva criada no painel
+  RESERVA_NOVA
+  /// Locação aberta
+  LOCACAO_NOVA
+  /// Cliente assinou o contrato: pronto para a vistoria de entrega
+  CONTRATO_ASSINADO
+  /// Pagamento confirmado (balcão, PIX, cartão ou maquininha)
+  PAGAMENTO_RECEBIDO
+  /// Moto liberada (desbloqueio na entrega)
+  MOTO_LIBERADA
 }
 
 enum SeveridadeAlerta {

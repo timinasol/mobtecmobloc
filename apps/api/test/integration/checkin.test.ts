@@ -42,8 +42,15 @@ async function prontaParaCheckin(opts: { gerarQr?: boolean } = {}) {
   return { moto, locacaoId, qr: qr!, entrega: entrega.json() as { aguardandoCheckin: boolean; bloqueioCheckin: string | null } };
 }
 
+/** O cliente libera pelo app (modo antigo); o padrão agora é a equipe liberar na vistoria. */
+async function liberacaoPeloCliente() {
+  const t = await ctx.prisma.tenant.findUniqueOrThrow({ where: { id: base.tenant.id } });
+  await ctx.prisma.tenant.update({ where: { id: base.tenant.id }, data: { configuracoes: { ...(t.configuracoes as object), liberacaoMoto: 'CLIENTE' } } });
+}
+
 describe('check-in pelo QR Code da moto', () => {
   it('vistoria deixa a moto bloqueada; o QR confere tudo, libera e o tempo começa a contar', async () => {
+    await liberacaoPeloCliente();
     const { moto, locacaoId, qr, entrega } = await prontaParaCheckin();
     expect(entrega).toMatchObject({ aguardandoCheckin: true, bloqueioCheckin: 'ENVIADO' });
     expect(ctx.tracker.comandosEnviados).toEqual([expect.objectContaining({ block: true })]);
@@ -76,6 +83,7 @@ describe('check-in pelo QR Code da moto', () => {
   });
 
   it('recusa QR de outra moto, QR que não é da Mobloc, longe da moto e sem localização', async () => {
+    await liberacaoPeloCliente();
     const { qr } = await prontaParaCheckin();
     const outra = await criarMoto(ctx, base.tenant.id);
     const qrOutra = (await api('POST', `/motos/${outra.id}/checkin-qr`, base.tokenPara(Role.OPERACAO))).json().texto as string;
@@ -89,6 +97,7 @@ describe('check-in pelo QR Code da moto', () => {
   });
 
   it('trocar o QR invalida a etiqueta antiga', async () => {
+    await liberacaoPeloCliente();
     const { moto, qr } = await prontaParaCheckin();
     const novo = (await api('POST', `/motos/${moto.id}/checkin-qr`, base.tokenPara(Role.OPERACAO))).json().texto as string;
     expect((await api('POST', '/me/checkin', base.clienteToken, { qr, ...PONTO })).json().error.code).toBe('QR_DE_OUTRA_MOTO');
@@ -96,6 +105,7 @@ describe('check-in pelo QR Code da moto', () => {
   });
 
   it('não libera sem cadastro aprovado e mantém a moto bloqueada', async () => {
+    await liberacaoPeloCliente();
     const { qr } = await prontaParaCheckin();
     await ctx.prisma.clienteProfile.updateMany({ where: { userId: base.cliente.id }, data: { statusKyc: 'EM_ANALISE' } });
     const sit = (await api('GET', '/me/checkin', base.clienteToken)).json();
@@ -106,6 +116,7 @@ describe('check-in pelo QR Code da moto', () => {
   });
 
   it('se o rastreador não confirma a liberação, a locação não começa', async () => {
+    await liberacaoPeloCliente();
     const { qr, locacaoId, moto } = await prontaParaCheckin();
     ctx.tracker.setOffline(moto.imeiRastreador!);
     const r = await api('POST', '/me/checkin', base.clienteToken, { qr, ...PONTO });
@@ -141,5 +152,58 @@ describe('check-in pelo QR Code da moto', () => {
     const r = await api('POST', `/locacoes/${locacaoId}/cancelar`, base.tokenPara(Role.OPERACAO), { motivo: 'Cliente desistiu na retirada' });
     expect(r.statusCode).toBe(200);
     expect((await ctx.prisma.moto.findUniqueOrThrow({ where: { id: moto.id } })).status).not.toBe('LOCADA');
+  });
+});
+
+describe('liberação da moto pela equipe lendo o QR na vistoria (padrão)', () => {
+  it('cliente não libera pelo app; o vistoriador lê o QR, a moto é desbloqueada e a equipe é avisada', async () => {
+    const { moto, locacaoId, qr } = await prontaParaCheckin();
+    const sit = (await api('GET', '/me/checkin', base.clienteToken)).json();
+    expect(sit).toMatchObject({ quemLibera: 'EQUIPE', pronto: true });
+    const pelo = await api('POST', '/me/checkin', base.clienteToken, { qr, ...PONTO });
+    expect(pelo.json().error.code).toBe('LIBERACAO_PELA_EQUIPE');
+    expect(ctx.tracker.comandosEnviados.filter((c) => !c.block)).toHaveLength(0);
+
+    const r = await api('POST', `/locacoes/${locacaoId}/liberar-qr`, base.tokenPara(Role.VISTORIADOR), { qr });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json()).toMatchObject({ liberacao: 'ENVIADO', locacao: { status: 'ATIVA' } });
+    expect(ctx.tracker.comandosEnviados.at(-1)).toEqual(expect.objectContaining({ block: false }));
+    expect(await ctx.prisma.moto.findUniqueOrThrow({ where: { id: moto.id } })).toMatchObject({ bloqueada: false, status: 'LOCADA' });
+    const log = await ctx.prisma.auditLog.findFirstOrThrow({ where: { acao: 'LOCACAO_CHECKIN', entidadeId: locacaoId } });
+    expect(log.depois).toMatchObject({ origem: 'VISTORIA_QR' });
+
+    // Toda movimentação vira alerta no sino: locação aberta, pagamento, contrato assinado e moto liberada.
+    const tipos = (await ctx.prisma.alerta.findMany({ where: { tenantId: base.tenant.id } })).map((a) => a.tipo);
+    expect(tipos).toEqual(expect.arrayContaining(['LOCACAO_NOVA', 'PAGAMENTO_RECEBIDO', 'CONTRATO_ASSINADO', 'MOTO_LIBERADA']));
+    const liberada = await ctx.prisma.alerta.findFirstOrThrow({ where: { tipo: 'MOTO_LIBERADA' } });
+    expect(liberada.dados).toMatchObject({ link: `/painel/locacoes/${locacaoId}`, origem: 'VISTORIA_QR' });
+  });
+
+  it('só quem tem permissão libera, e só com o QR da moto certa', async () => {
+    const { locacaoId, qr } = await prontaParaCheckin();
+    expect((await api('POST', `/locacoes/${locacaoId}/liberar-qr`, base.clienteToken, { qr })).statusCode).toBe(403);
+    expect((await api('POST', `/locacoes/${locacaoId}/liberar-qr`, base.tokenPara(Role.ATENDIMENTO), { qr })).statusCode).toBe(403);
+    const outra = await criarMoto(ctx, base.tenant.id);
+    const qrOutra = (await api('POST', `/motos/${outra.id}/checkin-qr`, base.tokenPara(Role.OPERACAO))).json().texto as string;
+    expect((await api('POST', `/locacoes/${locacaoId}/liberar-qr`, base.tokenPara(Role.VISTORIADOR), { qr: qrOutra })).json().error.code).toBe('QR_DE_OUTRA_MOTO');
+    expect((await api('POST', `/locacoes/${locacaoId}/liberar-qr`, base.tokenPara(Role.VISTORIADOR), { qr: 'https://exemplo.com' })).json().error.code).toBe('QR_INVALIDO');
+    expect(ctx.tracker.comandosEnviados.filter((c) => !c.block)).toHaveLength(0);
+  });
+
+  it('não libera sem contrato assinado', async () => {
+    const { locacaoId, qr } = await prontaParaCheckin();
+    await ctx.prisma.contrato.updateMany({ where: { locacaoId }, data: { status: 'PENDENTE' } });
+    const r = await api('POST', `/locacoes/${locacaoId}/liberar-qr`, base.tokenPara(Role.VISTORIADOR), { qr });
+    expect(r.json().error).toMatchObject({ code: 'CHECKIN_PENDENTE' });
+    expect(r.json().error.message).toContain('assinar o contrato');
+    expect(ctx.tracker.comandosEnviados.filter((c) => !c.block)).toHaveLength(0);
+  });
+
+  it('locação sem vistoria de entrega (contrato por assinar) não é liberada', async () => {
+    const moto = await criarMoto(ctx, base.tenant.id);
+    const qr = (await api('POST', `/motos/${moto.id}/checkin-qr`, base.tokenPara(Role.OPERACAO))).json().texto as string;
+    const loc = await api('POST', '/locacoes', base.tokenPara(Role.OPERACAO), { clienteId: base.cliente.id, motoId: moto.id, planoId: base.plano.id });
+    const r = await api('POST', `/locacoes/${loc.json().id}/liberar-qr`, base.tokenPara(Role.VISTORIADOR), { qr });
+    expect(r.json().error.code).toBe('LOCACAO_NAO_AGUARDA_CHECKIN');
   });
 });

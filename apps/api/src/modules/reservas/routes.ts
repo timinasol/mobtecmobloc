@@ -8,6 +8,7 @@ import { BusinessRuleError, ConflictError, NotFoundError, ValidationError } from
 import { registrarAuditoria } from '@/modules/audit/audit.service';
 import { LocacaoService } from '@/modules/locacoes/service';
 import { avisarEquipe } from '@/modules/alertas/equipe';
+import { avisarLocacaoNova } from '@/modules/locacoes/avisos';
 import { motoParaCliente } from '@/modules/me/moto-cliente';
 import { conveniosDoCliente, filtroPlanosDoCliente } from '@/modules/convenios/service';
 
@@ -71,7 +72,20 @@ export const reservaRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/', { preHandler: operar, schema: { tags, summary: 'Criar reserva em nome do cliente', security, body: reservaCreateSchema } }, async (req, reply) => {
     if (!req.body.clienteId) throw new ValidationError('Informe clienteId');
-    return reply.status(201).send(await criarReserva(requestContext(req), { ...req.body, clienteId: req.body.clienteId }));
+    const ctx = requestContext(req);
+    const r = await criarReserva(ctx, { ...req.body, clienteId: req.body.clienteId });
+    await avisarEquipe(ctx.db, app, {
+      tenantId: ctx.tenantId,
+      tipo: 'RESERVA_NOVA',
+      severidade: 'INFO',
+      motoId: r.motoId,
+      mensagem: `Reserva no balcão: ${r.clienteNome} · ${motoEquipe(r.motoNome, r.motoCor)} · ${formatarBRL(r.pagamento.valorCentavos)} aguardando pagamento (por ${req.user.nome}).`,
+      dados: { reservaId: r.id, pagamentoId: r.pagamento.id, clienteId: r.clienteId },
+      link: '/painel/reservas',
+      autorId: ctx.userId,
+      titulo: 'Nova reserva',
+    });
+    return reply.status(201).send(r);
   });
 
   app.post('/:id/converter', { preHandler: operar, schema: { tags, summary: 'Converter reserva confirmada (paga) em locação', security, params: idParamSchema } }, async (req, reply) => {
@@ -80,6 +94,7 @@ export const reservaRoutes: FastifyPluginAsyncZod = async (app) => {
     if (!reserva) throw new NotFoundError('Reserva');
     const service = new LocacaoService(ctx.db, ctx.tenantId, { contratos, log: req.log });
     const loc = await service.abrir({ clienteId: reserva.clienteId, motoId: reserva.motoId, planoId: reserva.planoId, metodoPagamento: 'PIX' }, ctx.audit, { reservaId: reserva.id });
+    await avisarLocacaoNova(ctx, app, loc.id, req.user.nome);
     return reply.status(201).send(loc);
   });
 
@@ -176,6 +191,7 @@ export const meReservaRoutes: FastifyPluginAsyncZod = async (app) => {
       mensagem: `Reserva pelo app: ${r.clienteNome} · ${motoEquipe(r.motoNome, r.motoCor)} · plano ${r.planoNome} · ${formatarBRL(r.pagamento.valorCentavos)}. Retirada até ${r.expiraEm.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })}.`,
       dados: { reservaId: r.id, pagamentoId: r.pagamento.id, clienteId: r.clienteId },
       perfis: EQUIPE_RESERVAS,
+      link: '/painel/reservas',
       titulo: 'Nova reserva pelo app',
       chaveDedupe: `reserva-app:${r.id}`,
     });
@@ -213,6 +229,7 @@ export const meReservaRoutes: FastifyPluginAsyncZod = async (app) => {
       mensagem: `Troca de moto pelo app: ${r.cliente?.nome ?? 'cliente'} trocou ${motoEquipe(r.antiga?.nome ?? null, r.antiga?.cor ?? null)} por ${motoEquipe(r.nova.nome, r.nova.cor)}.`,
       dados: { reservaId: r.atualizada.id, clienteId: ctx.userId },
       perfis: EQUIPE_RESERVAS,
+      link: '/painel/reservas',
       titulo: 'Troca de moto na reserva',
     });
     return { ...r.atualizada, moto: { id: r.nova.id, cor: r.nova.cor, nome: rotuloMotoCliente(r.nova.cor) } };
@@ -259,6 +276,7 @@ async function avisarArrependimento(
       : `Arrependimento: ${cliente?.nome ?? 'cliente'} desistiu antes de pagar. Moto liberada.`,
     dados: { ...info, valorADevolverCentavos: total, clienteId: ctx.userId },
     perfis: total ? ['FINANCEIRO', 'ADMIN'] : ['OPERACAO', 'ADMIN'],
+    link: total ? '/painel/financeiro' : '/painel/reservas',
     titulo: total ? 'Devolver pagamento (arrependimento)' : 'Reserva cancelada pelo cliente',
   });
 }

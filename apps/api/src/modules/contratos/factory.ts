@@ -8,6 +8,7 @@ export function criarContratoService(app: FastifyInstance) {
     autenticacao: app.env.CLICKSIGN_AUTH,
     prazoDias: app.env.CLICKSIGN_PRAZO_DIAS,
     notifier: app.notifier,
+    events: app.events,
     log: app.log,
     porEmpresa: (tenantId) => app.integracoes.assinatura(tenantId),
   });

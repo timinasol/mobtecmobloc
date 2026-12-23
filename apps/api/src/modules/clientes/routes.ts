@@ -23,6 +23,7 @@ import { gerarTokenSenha, linkDefinirSenha } from '@/lib/token-acesso';
 import { hashSenha } from '@/modules/auth/service';
 import { registrarAuditoria } from '@/modules/audit/audit.service';
 import { LgpdService } from '@/modules/me/lgpd.service';
+import { avisarEquipe } from '@/modules/alertas/equipe';
 
 const perfilSelect = {
   statusKyc: true,
@@ -126,6 +127,16 @@ export const clienteRoutes: FastifyPluginAsyncZod = async (app) => {
         if (isUniqueViolation(err)) throw new ConflictError('Já existe cliente com este e-mail ou CPF', 'CLIENTE_DUPLICADO');
         throw err;
       }
+      await avisarEquipe(ctx.db, app, {
+        tenantId: ctx.tenantId,
+        tipo: 'CLIENTE_NOVO',
+        severidade: 'INFO',
+        mensagem: `Cliente cadastrado no balcão: ${user.nome} (por ${req.user.nome}).`,
+        dados: { clienteId: user.id },
+        link: `/painel/clientes/${user.id}`,
+        autorId: ctx.userId,
+        titulo: 'Novo cliente',
+      });
       const linkAcesso = b.enviarAcesso ? await enviarPrimeiroAcesso(user) : linkDefinirSenha(app, gerarTokenSenha(app, user, VALIDADE_PRIMEIRO_ACESSO));
       return reply.status(201).send({ id: user.id, acessoEnviado: b.enviarAcesso, linkAcesso });
     },

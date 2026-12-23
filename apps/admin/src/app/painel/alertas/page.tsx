@@ -1,6 +1,8 @@
 'use client';
 import { useCallback, useState } from 'react';
+import Link from 'next/link';
 import { Button } from '@/components/ui/button';
+import { linkDoAlerta } from '@/components/layout/avisos';
 import { MotoNome } from '@/components/moto';
 import { Badge, PageHeader, Select } from '@/components/ui/primitives';
 import { Paginacao, Tabela } from '@/components/ui/table';
@@ -11,19 +13,20 @@ import { useRealtime } from '@/lib/realtime';
 import { dataHora } from '@/lib/utils';
 import { rotulo } from '@/lib/rotulos';
 
-interface Alerta { id: string; tipo: string; severidade: string; mensagem: string; resolvido: boolean; criadoEm: string; moto: { nome: string; cor: string; chassi: string; modelo: string } | null }
+interface Alerta { id: string; tipo: string; severidade: string; mensagem: string; resolvido: boolean; criadoEm: string; dados: { link?: string } | null; moto: { nome: string; cor: string; chassi: string; modelo: string } | null }
 interface Lista { data: Alerta[]; meta: { page: number; pageSize: number; total: number; totalPages: number }; abertosPorTipo: Record<string, number> }
-const TIPOS = ['SAIDA_CERCA', 'ENTRADA_AREA_PROIBIDA', 'BATERIA_BAIXA', 'RASTREADOR_OFFLINE', 'MOVIMENTO_SEM_LOCACAO', 'MOVIMENTO_COM_BLOQUEIO', 'BLOQUEIO_PENDENTE', 'INADIMPLENCIA', 'VIOLACAO', 'LOCACAO_VENCIDA', 'DEVOLUCAO_NO_PONTO'];
+const TIPOS = ['CLIENTE_NOVO', 'KYC_PENDENTE', 'LOCACAO_APP', 'RESERVA_NOVA', 'LOCACAO_NOVA', 'CONTRATO_ASSINADO', 'MOTO_LIBERADA', 'PAGAMENTO_INFORMADO', 'PAGAMENTO_RECEBIDO', 'SAIDA_CERCA', 'ENTRADA_AREA_PROIBIDA', 'BATERIA_BAIXA', 'RASTREADOR_OFFLINE', 'MOVIMENTO_SEM_LOCACAO', 'MOVIMENTO_COM_BLOQUEIO', 'BLOQUEIO_PENDENTE', 'INADIMPLENCIA', 'VIOLACAO', 'LOCACAO_VENCIDA', 'DEVOLUCAO_NO_PONTO'];
 
 export default function AlertasPage() {
   const { tem } = useAuth();
   const [f, setF] = useState({ tipo: '', resolvido: 'false', page: 1 });
   const { data, isLoading, refetch } = useGet<Lista>('/alertas', f);
   useRealtime('alerta', useCallback(() => void refetch(), [refetch]));
-  const resolver = useAcao((id: string) => post(`/alertas/${id}/resolver`, {}), { sucesso: 'Alerta resolvido' });
+  const resolver = useAcao((id: string) => post(`/alertas/${id}/resolver`, {}), { sucesso: 'Alerta resolvido', invalidar: [['/alertas']] });
+  const marcarVistos = useAcao(() => post<{ vistos: number }>('/alertas/vistos', {}), { sucesso: 'Avisos informativos marcados como vistos', invalidar: [['/alertas']] });
   return (
     <>
-      <PageHeader titulo="Central de alertas" descricao="Atualiza em tempo real" />
+      <PageHeader titulo="Central de alertas" descricao="Toda movimentação da operação, em tempo real. O sino no menu toca um som a cada aviso novo." acoes={tem('alertas.resolver') && <Button variant="outline" onClick={() => marcarVistos.mutate(undefined)}>Marcar informativos como vistos</Button>} />
       <div className="mb-4 flex flex-wrap gap-2">
         {Object.entries(data?.abertosPorTipo ?? {}).map(([t, n]) => <Badge key={t} tom="amarelo">{rotulo(t)}: {n}</Badge>)}
       </div>
@@ -37,7 +40,12 @@ export default function AlertasPage() {
         { titulo: 'Tipo', render: (a) => <span className="text-xs">{rotulo(a.tipo)}</span> },
         { titulo: 'Moto', render: (a) => <MotoNome moto={a.moto} /> },
         { titulo: 'Mensagem', render: (a) => a.mensagem },
-        { titulo: '', render: (a) => !a.resolvido && tem('alertas.resolver') && <Button size="sm" variant="outline" onClick={() => resolver.mutate(a.id)}>Resolver</Button> },
+        { titulo: '', render: (a) => (
+          <div className="flex flex-wrap justify-end gap-2">
+            <Link href={linkDoAlerta(a.tipo, a.dados?.link)} className="inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-brand-blue hover:bg-bg">Abrir</Link>
+            {!a.resolvido && tem('alertas.resolver') && <Button size="sm" variant="outline" onClick={() => resolver.mutate(a.id)}>Resolver</Button>}
+          </div>
+        ) },
       ]} />
       <Paginacao meta={data?.meta} onPage={(page) => setF({ ...f, page })} />
     </>

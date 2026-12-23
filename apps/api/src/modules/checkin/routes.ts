@@ -17,14 +17,14 @@ const resultadoSchema = z.object({
 /** Check-in pelo QR Code da moto: app do cliente, liberação manual pela equipe e etiqueta da moto. */
 export const checkinRoutes: FastifyPluginAsyncZod = async (app) => {
   const bloqueio = new BloqueioService(app.prisma, (tenantId) => app.integracoes.tracker(tenantId), app.log, { blockMaxSpeedKmh: app.env.BLOCK_MAX_SPEED_KMH, notifier: app.notifier, events: app.events });
-  const servico = new CheckinService(app.prisma, bloqueio, { events: app.events });
+  const servico = new CheckinService(app.prisma, bloqueio, { events: app.events, notifier: app.notifier });
   const cliente = app.requireRole(Role.CLIENTE);
 
   app.get('/me/checkin', {
     preHandler: cliente,
     schema: {
       tags: ['App'], summary: 'Check-in: locação aguardando liberação e o que já foi conferido', security,
-      response: { 200: z.object({ locacao: z.object({ id: z.string(), plano: z.string(), duracaoDias: z.number(), duracao: z.string(), moto: z.object({ id: z.string(), nome: z.string(), cor: z.string(), status: z.string(), ultimaComunicacaoEm: z.date().nullable(), pontoRetirada: z.object({ nome: z.string(), endereco: z.string().nullable() }).nullable() }) }).nullable(), itens: z.array(itemSchema), pronto: z.boolean() }) },
+      response: { 200: z.object({ locacao: z.object({ id: z.string(), plano: z.string(), duracaoDias: z.number(), duracao: z.string(), moto: z.object({ id: z.string(), nome: z.string(), cor: z.string(), status: z.string(), ultimaComunicacaoEm: z.date().nullable(), pontoRetirada: z.object({ nome: z.string(), endereco: z.string().nullable() }).nullable() }) }).nullable(), itens: z.array(itemSchema), pronto: z.boolean(), quemLibera: z.enum(['EQUIPE', 'CLIENTE']) }) },
     },
   }, async (req) => {
     const { tenantId, userId } = requestContext(req);
@@ -44,6 +44,25 @@ export const checkinRoutes: FastifyPluginAsyncZod = async (app) => {
     const token = lerQrCheckin(req.body.qr);
     if (!token) throw new ValidationError('Esse QR Code não é de uma moto Mobloc.', undefined, 'QR_INVALIDO');
     const r = await servico.checkin({ tenantId, clienteId: userId, token, lat: req.body.lat, lng: req.body.lng, ip: req.ip });
+    return { locacao: r.locacao, liberacao: r.liberacao as 'ENVIADO' | 'JA_NO_ESTADO' | 'AGENDADO' };
+  });
+
+  app.post('/locacoes/:id/liberar-qr', {
+    preHandler: app.requirePermission('vistorias.liberar_moto'),
+    config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+    schema: {
+      tags: ['Vistorias'],
+      summary: 'Liberar a moto na entrega lendo o QR Code dela (só usuário autorizado). Exige contrato assinado, pagamento e vistoria de entrega',
+      security,
+      params: idParamSchema,
+      body: z.object({ qr: z.string().min(1).max(500) }),
+      response: { 200: resultadoSchema },
+    },
+  }, async (req) => {
+    const { tenantId, userId } = requestContext(req);
+    const token = lerQrCheckin(req.body.qr);
+    if (!token) throw new ValidationError('Esse QR Code não é de uma moto Mobloc.', undefined, 'QR_INVALIDO');
+    const r = await servico.liberarPorQr({ tenantId, locacaoId: req.params.id, token, usuarioId: userId, ip: req.ip });
     return { locacao: r.locacao, liberacao: r.liberacao as 'ENVIADO' | 'JA_NO_ESTADO' | 'AGENDADO' };
   });
 

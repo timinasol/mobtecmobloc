@@ -18,6 +18,7 @@ import { erros, security } from '@/lib/route-schemas';
 import { AuthRepository } from './repository';
 import { AuthService, hashSenha } from './service';
 import { fingerprintSenha as fingerprint, gerarTokenSenha, linkDefinirSenha } from '@/lib/token-acesso';
+import { avisarEquipe } from '@/modules/alertas/equipe';
 
 
 export const authRoutes: FastifyPluginAsyncZod = async (app) => {
@@ -93,6 +94,15 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
           await tx.auditLog.create({ data: { tenantId: tenant.id, usuarioId: u.id, acao: 'CLIENTE_CADASTRADO', entidade: 'User', entidadeId: u.id, ip: req.ip, depois: { termosVersao: b.termosVersao, consentimentoLgpd: true } } });
           return u;
         });
+        await avisarEquipe(app.prisma, app, {
+          tenantId: tenant.id,
+          tipo: 'CLIENTE_NOVO',
+          severidade: 'INFO',
+          mensagem: `Novo cadastro pelo app: ${user.nome}. Falta a selfie de verificação.`,
+          dados: { clienteId: user.id },
+          link: `/painel/clientes/${user.id}`,
+          titulo: 'Novo cliente no app',
+        }).catch((err: unknown) => req.log.warn({ err }, 'Alerta de cliente novo não criado'));
         const payload = { sub: user.id, tenantId: tenant.id, role: 'CLIENTE' as const, nome: user.nome };
         return reply.status(201).send({ token: app.jwt.sign(payload), user: { id: user.id, nome: user.nome, email: user.email, role: 'CLIENTE', tenantId: tenant.id } });
       } catch (err) {

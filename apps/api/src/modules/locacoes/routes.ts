@@ -5,6 +5,7 @@ import { requestContext } from '@/lib/request-context';
 import { LocacaoService } from './service';
 import { encerrarLocacaoSchema, locacaoUpdateSchema, trocarMotoSchema } from '@mobloc/shared';
 import { z } from 'zod';
+import { avisarLocacaoNova } from './avisos';
 
 const erros = {
   400: errorResponseSchema,
@@ -45,7 +46,9 @@ export const locacaoRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (req, reply) => {
       const { ctx, service } = svc(req);
-      return reply.status(201).send(await service.abrir(req.body, ctx.audit));
+      const loc = await service.abrir(req.body, ctx.audit);
+      await avisarLocacaoNova(ctx, app, loc.id, req.user.nome);
+      return reply.status(201).send(loc);
     },
   );
 

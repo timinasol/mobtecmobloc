@@ -22,6 +22,12 @@ export const tenantConfiguracoesSchema = z.object({
   raioDevolucaoMetros: z.number().int().min(30).max(2000).default(150),
   /** Depois da vistoria de entrega a moto fica bloqueada até o cliente ler o QR Code dela no app. */
   checkinQrCode: z.boolean().default(true),
+  /**
+   * Quem libera a moto lendo o QR Code dela depois da vistoria de entrega:
+   * EQUIPE = só um usuário com a permissão "Liberar a moto lendo o QR" (no passo a passo da vistoria);
+   * CLIENTE = o próprio cliente no app (check-in).
+   */
+  liberacaoMoto: z.enum(['EQUIPE', 'CLIENTE']).default('EQUIPE'),
   /** Distância máxima (m) entre o celular e a última posição da moto para aceitar o check-in. */
   raioCheckinMetros: z.number().int().min(50).max(5000).default(300),
   /** Dados da locadora no contrato (Configurações → Contrato). Vazios: usa o nome e o CNPJ da empresa. */

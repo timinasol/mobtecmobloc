@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
+import { Sino } from './avisos';
 
 export const MENU: Array<{ href: string; rotulo: string; icone: typeof Gauge; permissoes: Permissao[] }> = [
   { href: '/painel', rotulo: 'Dashboard', icone: Gauge, permissoes: ['dashboard.ver'] },
@@ -88,7 +89,7 @@ export function Sidebar() {
   return (
     <>
       <aside className="hidden h-screen w-60 shrink-0 flex-col border-r border-border bg-white lg:flex">
-        <div className="px-5 py-5"><Image src="/logo-mobloc.png" alt="Mobloc" width={120} height={28} priority /></div>
+        <div className="flex items-center justify-between py-3 pl-5 pr-2"><Image src="/logo-mobloc.png" alt="Mobloc" width={120} height={28} priority /><Sino /></div>
         <Navegacao />
       </aside>
 
@@ -97,6 +98,7 @@ export function Sidebar() {
           <Menu className="h-5 w-5" />
         </button>
         <Image src="/logo-mobloc.png" alt="Mobloc" width={104} height={24} priority />
+        <Sino className="ml-auto" />
       </header>
 
       <div className={cn('fixed inset-0 z-40 lg:hidden', aberto ? 'pointer-events-auto' : 'pointer-events-none')} aria-hidden={!aberto}>

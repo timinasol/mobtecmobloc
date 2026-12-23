@@ -55,6 +55,11 @@ export default function FinanceiroPage() {
   const [page, setPage] = useState(1);
   const buscaFinal = useAtrasado(busca.trim());
   useEffect(() => setPage(1), [aba, buscaFinal, tipo]);
+  // Aviso do sino abre direto na aba certa (?aba=pix, ?aba=atrasados...).
+  useEffect(() => {
+    const pedida = new URLSearchParams(window.location.search).get('aba');
+    if (pedida && ABAS.some((a) => a.id === pedida)) setAba(pedida as (typeof ABAS)[number]['id']);
+  }, []);
   const filtro = ABAS.find((a) => a.id === aba)!.filtro;
   const { data: r, isLoading } = useGet<Lista>('/pagamentos', { ...filtro, busca: buscaFinal || undefined, tipo: tipo || undefined, page });
   const [cobrar, setCobrar] = useState<string | null>(null);

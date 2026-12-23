@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { use, useState } from 'react';
-import { FileText, Pencil, Printer, Trash2 } from 'lucide-react';
+import { FileText, Pencil, Printer, QrCode, Trash2 } from 'lucide-react';
 import { descreverParte, mascaraMoeda, type LocacaoResponse } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
 import { SeletorMoto } from '@/components/moto';
@@ -74,7 +74,8 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
             {tem('locacoes.renovar') && (l.status === 'ATIVA' || l.status === 'VENCIDA') && <Button variant="secondary" loading={renovar.isPending} onClick={() => renovar.mutate(undefined)}>Renovar</Button>}
             {tem('locacoes.trocar_moto') && (l.status === 'ATIVA' || l.status === 'VENCIDA') && <Button variant="outline" onClick={() => setTrocar(true)}>Trocar moto</Button>}
             {tem('vistorias.realizar') && (l.status === 'ATIVA' || l.status === 'VENCIDA' || l.status === 'PENDENTE_VISTORIA') && <Link href={`/painel/vistorias/nova?locacao=${id}`}><Button variant="outline">Registrar vistoria</Button></Link>}
-            {tem('motos.bloquear') && l.status === 'AGUARDANDO_CHECKIN' && <Button onClick={() => setLiberar(true)}>Liberar moto (check-in manual)</Button>}
+            {tem('vistorias.liberar_moto') && l.status === 'AGUARDANDO_CHECKIN' && <Link href={`/painel/vistorias/nova?locacao=${id}`}><Button><QrCode className="h-4 w-4" aria-hidden /> Liberar moto (ler QR)</Button></Link>}
+            {tem('motos.bloquear') && l.status === 'AGUARDANDO_CHECKIN' && <Button variant="outline" onClick={() => setLiberar(true)}>Liberar sem QR</Button>}
             {tem('locacoes.cancelar') && (l.status === 'PENDENTE_ASSINATURA' || l.status === 'PENDENTE_VISTORIA' || l.status === 'PENDENTE_PAGAMENTO' || l.status === 'AGUARDANDO_CHECKIN') && <Button variant="danger" onClick={() => setCancelar(true)}>Cancelar</Button>}
             {tem('locacoes.editar') && <Button variant="outline" onClick={() => setEditar(true)}><Pencil className="h-4 w-4" aria-hidden /> Editar</Button>}
             {tem('locacoes.excluir') && l.status !== 'ATIVA' && l.status !== 'VENCIDA' && <Button variant="ghost" className="text-red-600" onClick={() => setExcluir(true)}><Trash2 className="h-4 w-4" aria-hidden /> Excluir</Button>}

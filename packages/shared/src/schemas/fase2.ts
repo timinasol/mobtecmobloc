@@ -204,6 +204,7 @@ export const configuracoesUpdateSchema = z
     toleranciaVencimentoMinutos: z.number().int().min(0).max(1440),
     raioDevolucaoMetros: z.number().int().min(30).max(2000),
     checkinQrCode: z.boolean(),
+    liberacaoMoto: z.enum(['EQUIPE', 'CLIENTE']),
     raioCheckinMetros: z.number().int().min(50).max(5000),
     contratoRazaoSocial: z.string().trim().max(200),
     contratoEndereco: z.string().trim().max(300),

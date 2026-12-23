@@ -14,6 +14,10 @@ export interface AvisoEquipe {
   perfis?: string[];
   titulo: string;
   chaveDedupe?: string;
+  /** Quem fez a ação: o painel dessa pessoa mostra o alerta sem tocar o som. */
+  autorId?: string | null;
+  /** Tela do painel que abre ao clicar no alerta (ex.: /painel/clientes/abc). */
+  link?: string | null;
 }
 
 /**
@@ -23,9 +27,9 @@ export interface AvisoEquipe {
 export async function avisarEquipe(db: TenantPrisma | PrismaClient, deps: { events: EventBus; notifier: NotificationService }, a: AvisoEquipe) {
   const severidade = a.severidade ?? 'ATENCAO';
   const alerta = await db.alerta.create({
-    data: { tenantId: a.tenantId, motoId: a.motoId ?? null, tipo: a.tipo, severidade, mensagem: a.mensagem, dados: (a.dados ?? {}) as never },
+    data: { tenantId: a.tenantId, motoId: a.motoId ?? null, tipo: a.tipo, severidade, mensagem: a.mensagem, dados: { ...(a.dados ?? {}), ...(a.link ? { link: a.link } : {}), ...(a.autorId ? { autorId: a.autorId } : {}) } as never },
   });
-  deps.events.emit('alerta.criado', { tenantId: a.tenantId, alertaId: alerta.id, tipo: alerta.tipo, motoId: alerta.motoId, mensagem: a.mensagem, severidade });
+  deps.events.emit('alerta.criado', { tenantId: a.tenantId, alertaId: alerta.id, tipo: alerta.tipo, motoId: alerta.motoId, mensagem: a.mensagem, severidade, autorId: a.autorId ?? null, link: a.link ?? null });
   if (a.perfis?.length) {
     await deps.notifier
       .notificarEquipe(a.tenantId, a.perfis, { tipo: a.tipo, titulo: a.titulo, corpo: a.mensagem, dados: { alertaId: alerta.id, ...(a.dados ?? {}) }, chaveDedupe: a.chaveDedupe })

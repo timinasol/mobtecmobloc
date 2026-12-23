@@ -7,6 +7,7 @@ import type { NotificationService } from '@/integrations/notification';
 import type { BloqueioService } from '@/modules/rastreamento/bloqueio.service';
 import { recalcularStatusPagamentoLocacao } from '@/modules/pagamentos/service';
 import { registrarAuditoria } from '@/modules/audit/audit.service';
+import { avisarEquipe } from '@/modules/alertas/equipe';
 
 export interface TarefasDeps {
   prisma: PrismaClient;
@@ -302,20 +303,55 @@ export class TarefasAgendadas {
         : 'Sua reserva expirou. Se você pagou, o valor vira crédito ou será estornado.';
       await this.d.notifier.notificar({ tenantId: r.tenantId, userId: r.clienteId, tipo: 'RESERVA_EXPIRADA', titulo: 'Reserva expirada', corpo, chaveDedupe: `reserva-exp:${r.id}` });
       const pago = r.pagamentos.find((p) => p.status === 'PAGO');
+      const dbAviso = forTenant(this.d.prisma, r.tenantId);
+      const cliente = await dbAviso.user.findFirst({ where: { id: r.clienteId, tenantId: r.tenantId }, select: { nome: true } });
+      const deps = { events: this.d.events, notifier: this.d.notifier };
       if (pago) {
         const valor = formatarBRL(pago.valorPagoCentavos ?? pago.valorCentavos);
-        await forTenant(this.d.prisma, r.tenantId).alerta.create({
-          data: { tenantId: r.tenantId, motoId: r.motoId, tipo: 'LOCACAO_APP', severidade: 'CRITICO', mensagem: `Reserva paga expirou sem retirada: devolver ${valor} ou deixar como crédito (Financeiro).`, dados: { reservaId: r.id, pagamentoId: pago.id, clienteId: r.clienteId } },
+        await avisarEquipe(dbAviso, deps, {
+          tenantId: r.tenantId,
+          tipo: 'LOCACAO_APP',
+          severidade: 'CRITICO',
+          motoId: r.motoId,
+          mensagem: `Reserva paga de ${cliente?.nome ?? 'cliente'} expirou sem retirada: devolver ${valor} ou deixar como crédito (Financeiro).`,
+          dados: { reservaId: r.id, pagamentoId: pago.id, clienteId: r.clienteId },
+          link: '/painel/financeiro',
+          perfis: ['FINANCEIRO', 'ADMIN'],
+          titulo: 'Reserva paga expirou',
+          chaveDedupe: `reserva-exp-fin:${r.id}`,
         });
-        await this.d.notifier.notificarEquipe(r.tenantId, ['FINANCEIRO', 'ADMIN'], { tipo: 'RESERVA_EXPIRADA_PAGA', titulo: 'Reserva paga expirou', corpo: `Reserva paga (${valor}) expirou sem retirada: decidir crédito ou estorno.`, chaveDedupe: `reserva-exp-fin:${r.id}` });
+      } else {
+        await avisarEquipe(dbAviso, deps, {
+          tenantId: r.tenantId,
+          tipo: 'RESERVA_NOVA',
+          severidade: 'INFO',
+          motoId: r.motoId,
+          mensagem: `Reserva de ${cliente?.nome ?? 'cliente'} expirou sem pagamento. A moto voltou para a frota.`,
+          dados: { reservaId: r.id, clienteId: r.clienteId },
+          link: '/painel/reservas',
+          titulo: 'Reserva expirada',
+        });
       }
     }
     // Lembrete para quem reservou pelo app: faltam 10 minutos para retirar.
     const quaseVencendo = await this.d.prisma.reserva.findMany({
       where: { peloApp: true, status: { in: ['AGUARDANDO_PAGAMENTO', 'CONFIRMADA'] }, expiraEm: { gt: agora, lte: new Date(agora.getTime() + 10 * 60_000) } },
-      select: { id: true, tenantId: true, clienteId: true, status: true },
+      select: { id: true, tenantId: true, clienteId: true, status: true, motoId: true, cliente: { select: { nome: true } } },
     });
     for (const r of quaseVencendo) {
+      const jaAvisado = await this.d.prisma.alerta.count({ where: { tenantId: r.tenantId, tipo: 'LOCACAO_APP', dados: { path: ['prazoReservaId'], equals: r.id } } });
+      if (!jaAvisado) {
+        await avisarEquipe(forTenant(this.d.prisma, r.tenantId), { events: this.d.events, notifier: this.d.notifier }, {
+          tenantId: r.tenantId,
+          tipo: 'LOCACAO_APP',
+          severidade: 'ATENCAO',
+          motoId: r.motoId,
+          mensagem: `Faltam 10 minutos para ${r.cliente.nome} retirar a moto reservada pelo app${r.status === 'AGUARDANDO_PAGAMENTO' ? ' (ainda sem pagamento)' : ''}.`,
+          dados: { prazoReservaId: r.id, clienteId: r.clienteId },
+          link: '/painel/reservas',
+          titulo: 'Reserva perto de vencer',
+        });
+      }
       await this.d.notifier.notificar({
         tenantId: r.tenantId,
         userId: r.clienteId,

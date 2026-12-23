@@ -8,7 +8,8 @@ import { EventEmitter } from 'node:events';
 export interface DomainEvents {
   'moto.telemetria': { tenantId: string; motoId: string; lat: number; lng: number; speedKmh: number; ignition: boolean | null; bateria: number | null; fixTime: Date };
   'moto.atualizada': { tenantId: string; motoId: string };
-  'alerta.criado': { tenantId: string; alertaId: string; tipo: string; motoId: string | null; mensagem: string; severidade: string };
+  /** `autorId`: quem fez a ação (o painel dele não toca o som); `link`: tela do painel que resolve o alerta. */
+  'alerta.criado': { tenantId: string; alertaId: string; tipo: string; motoId: string | null; mensagem: string; severidade: string; autorId?: string | null; link?: string | null };
   'chat.mensagem': { tenantId: string; clienteId: string; mensagem: { id: string; texto: string; deAtendente: boolean; autorId: string; criadaEm: Date; anexoKey: string | null } };
   'chamado.atualizado': { tenantId: string; chamadoId: string; clienteId: string; status: string };
   'pagamento.confirmado': { tenantId: string; pagamentoId: string; locacaoId: string | null; clienteId: string | null };

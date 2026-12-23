@@ -61,6 +61,7 @@ export const CATALOGO_PERMISSOES = [
   // Vistorias
   { chave: 'vistorias.ver', grupo: 'Vistorias', tipo: 'tela', rotulo: 'Abrir as vistorias feitas', padrao: [O, V, A, F] },
   { chave: 'vistorias.realizar', grupo: 'Vistorias', tipo: 'acao', rotulo: 'Fazer vistorias de entrega e devolução', padrao: [O, V] },
+  { chave: 'vistorias.liberar_moto', grupo: 'Vistorias', tipo: 'acao', rotulo: 'Liberar a moto lendo o QR Code dela (desbloqueio na entrega)', padrao: [O, V], herda: 'vistorias.realizar' },
   // Financeiro
   { chave: 'pagamentos.ver', grupo: 'Financeiro', tipo: 'tela', rotulo: 'Abrir o financeiro e as faturas', padrao: TODOS },
   { chave: 'pagamentos.receber', grupo: 'Financeiro', tipo: 'acao', rotulo: 'Receber no balcão (dinheiro, PIX, cartão)', padrao: [F], herda: 'pagamentos.gerenciar' },

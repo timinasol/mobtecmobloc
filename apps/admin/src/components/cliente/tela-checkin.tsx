@@ -15,6 +15,8 @@ interface Situacao {
   locacao: null | { id: string; plano: string; duracaoDias: number; duracao: string; moto: { nome: string; cor: string } };
   itens: Array<{ item: string; rotulo: string; ok: boolean; detalhe: string }>;
   pronto: boolean;
+  /** EQUIPE: um usuário autorizado da empresa lê o QR na entrega; o cliente só acompanha. */
+  quemLibera?: 'EQUIPE' | 'CLIENTE';
 }
 
 type Fase = 'conferir' | 'camera' | 'liberando' | 'liberada';
@@ -99,6 +101,34 @@ export function TelaCheckin({ qrInicial }: { qrInicial?: string }) {
   }
 
   const l = d.locacao;
+  if (d.quemLibera !== 'CLIENTE') {
+    return (
+      <Tela titulo="Liberação da moto" sub={`${l.moto.nome} · plano ${l.plano}`} voltar="/app">
+        <Cartao>
+          <h2 className="mb-2 text-sm font-semibold text-brand-navy">Conferência</h2>
+          <ul>
+            {d.itens.map((i) => (
+              <li key={i.item} className="flex items-start gap-3 border-b border-border py-2 last:border-0">
+                {i.ok ? <CheckCircle2 className="h-6 w-6 shrink-0 text-success" aria-label="ok" /> : <CircleX className="h-6 w-6 shrink-0 text-danger" aria-label="pendente" />}
+                <div>
+                  <p className="font-medium text-brand-navy">{i.rotulo}</p>
+                  {!i.ok && <p className="text-sm text-muted">{i.detalhe}</p>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Cartao>
+        <p className="mb-4 text-sm text-muted">
+          {d.pronto
+            ? 'Tudo certo. A equipe da Mobloc libera a moto na entrega, lendo o QR Code dela. O tempo do plano começa a contar nesse momento.'
+            : 'Resolva os itens pendentes. Depois, a equipe libera a moto na entrega, lendo o QR Code dela.'}
+        </p>
+        <BotaoLink href="/app" variante="contorno">
+          Voltar ao início
+        </BotaoLink>
+      </Tela>
+    );
+  }
   return (
     <Tela titulo="Liberar sua moto" sub={`${l.moto.nome} · plano ${l.plano}`} voltar="/app">
       <Cartao>

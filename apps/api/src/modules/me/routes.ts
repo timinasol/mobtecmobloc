@@ -10,6 +10,7 @@ import { gerarStorageKey, TIPOS_PERMITIDOS } from '@/lib/storage-keys';
 import { registrarAuditoria } from '@/modules/audit/audit.service';
 import { LgpdService } from './lgpd.service';
 import { vapidDoEnv } from '@/integrations/notification';
+import { avisarEquipe } from '@/modules/alertas/equipe';
 
 /** Rotas do próprio cliente (webapp em /app). */
 export const meRoutes: FastifyPluginAsyncZod = async (app) => {
@@ -145,11 +146,15 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
         acao: 'KYC_APROVADO', entidade: 'ClienteProfile', entidadeId: perfil.id,
         antes: { statusKyc: perfil.statusKyc }, depois: { statusKyc: 'APROVADO', origem: 'APP_AUTOMATICO', verificacoes },
       });
-      await app.notifier.notificarEquipe(ctx.tenantId, ['ADMIN', 'ATENDIMENTO'], {
-        tipo: 'KYC_PENDENTE',
-        titulo: 'Novo cliente aprovado pelo app',
-        corpo: `${req.user.nome} concluiu o cadastro com selfie e prova de vida e foi aprovado automaticamente.`,
+      await avisarEquipe(ctx.db, app, {
+        tenantId: ctx.tenantId,
+        tipo: 'CLIENTE_NOVO',
+        severidade: 'INFO',
+        mensagem: `${req.user.nome} concluiu o cadastro com selfie e prova de vida e foi aprovado automaticamente.`,
         dados: { clienteId: ctx.userId },
+        link: `/painel/clientes/${ctx.userId}`,
+        perfis: ['ADMIN', 'ATENDIMENTO'],
+        titulo: 'Novo cliente aprovado pelo app',
         chaveDedupe: `kyc:${perfil.id}:${Date.now()}`,
       });
       return { statusKyc: 'APROVADO' };
@@ -157,11 +162,15 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
 
     await ctx.db.clienteProfile.update({ where: { id: perfil.id, tenantId: ctx.tenantId }, data: { statusKyc: 'EM_ANALISE', motivoReprovacao: null } });
     await registrarAuditoria(ctx.db, ctx.audit, { acao: 'KYC_ENVIADO', entidade: 'ClienteProfile', entidadeId: perfil.id, depois: { verificacoes } });
-    await app.notifier.notificarEquipe(ctx.tenantId, ['ADMIN', 'ATENDIMENTO'], {
+    await avisarEquipe(ctx.db, app, {
+      tenantId: ctx.tenantId,
       tipo: 'KYC_PENDENTE',
-      titulo: 'Novo cadastro para análise',
-      corpo: `${req.user.nome} enviou a selfie com prova de vida para análise de KYC.`,
+      severidade: 'ATENCAO',
+      mensagem: `Cadastro para aprovar: ${req.user.nome} enviou a selfie com prova de vida. Confira na ficha do cliente.`,
       dados: { clienteId: ctx.userId },
+      link: `/painel/clientes/${ctx.userId}`,
+      perfis: ['ADMIN', 'ATENDIMENTO'],
+      titulo: 'Novo cadastro para análise',
       chaveDedupe: `kyc:${perfil.id}:${Date.now()}`,
     });
     return { statusKyc: 'EM_ANALISE' };

@@ -60,7 +60,7 @@ function Parametros() {
     toleranciaHoras: Number(p.toleranciaHoras), reservaHoras: Number(p.reservaHoras), bateriaMinima: Number(p.bateriaMinima), rastreadorOnlineHoras: Number(p.rastreadorOnlineHoras),
     slaChamadoHoras: Number(p.slaChamadoHoras), pixExpiraHoras: Number(p.pixExpiraHoras), bloqueioAutomatico: p.bloqueioAutomatico === 'true', kycAutomaticoApp: p.kycAutomaticoApp === 'true', bloqueioAoVencer: p.bloqueioAoVencer === 'true',
     avisoTerminoMinutos: Number(p.avisoTerminoMinutos), toleranciaVencimentoMinutos: Number(p.toleranciaVencimentoMinutos), raioDevolucaoMetros: Number(p.raioDevolucaoMetros),
-    checkinQrCode: p.checkinQrCode === 'true', raioCheckinMetros: Number(p.raioCheckinMetros),
+    checkinQrCode: p.checkinQrCode === 'true', raioCheckinMetros: Number(p.raioCheckinMetros), liberacaoMoto: p.liberacaoMoto === 'CLIENTE' ? 'CLIENTE' : 'EQUIPE',
     lembretesDiasAntes: (p.lembretesDiasAntes ?? '').split(',').filter(Boolean).map(Number),
     reservaAppMinutos: Number(p.reservaAppMinutos), pixChave: p.pixChave ?? '', pixRecebedor: p.pixRecebedor ?? '', pixCidade: p.pixCidade ?? '',
   }), { sucesso: 'Parâmetros salvos (auditado)' });
@@ -80,8 +80,9 @@ function Parametros() {
     ['bloqueioAoVencer', 'Bloquear ao vencer a locação', 'Só bloqueia com a moto parada; em movimento, tenta de novo'],
     ['toleranciaVencimentoMinutos', 'Tolerância após o vencimento (min)', '0 = bloqueia assim que vencer'],
     ['raioDevolucaoMetros', 'Raio do ponto de devolução (m)', 'Distância em que a moto conta como entregue no ponto'],
-    ['checkinQrCode', 'Check-in por QR Code', 'Depois da vistoria de entrega, a moto fica bloqueada até o cliente ler o QR dela no app'],
-    ['raioCheckinMetros', 'Distância máxima no check-in (m)', 'O celular do cliente precisa estar a essa distância da moto'],
+    ['checkinQrCode', 'Liberação por QR Code', 'Depois da vistoria de entrega, a moto fica bloqueada até alguém ler o QR colado nela'],
+    ['liberacaoMoto', 'Quem lê o QR e libera a moto', 'Equipe: só usuário com a permissão "Liberar a moto lendo o QR Code" (Vistorias). Cliente: ele mesmo, pelo app, perto da moto.'],
+    ['raioCheckinMetros', 'Distância máxima no check-in do cliente (m)', 'Quando o cliente libera: o celular dele precisa estar a essa distância da moto'],
     ['kycAutomaticoApp', 'Aprovar cadastro do app automaticamente', 'CPF válido, consentimento e selfie com prova de vida. Lista restritiva e reprovados vão para análise.'],
   ];
   return (
@@ -89,7 +90,7 @@ function Parametros() {
       <Card className="xl:col-span-2">
         <CardTitle>Regras de negócio</CardTitle>
         <div className="grid gap-4 sm:grid-cols-2">
-          {campos.map(([k, rot, dica]) => <Field key={k} label={rot} dica={dica}>{k === 'bloqueioAutomatico' || k === 'kycAutomaticoApp' || k === 'bloqueioAoVencer' || k === 'checkinQrCode' ? <Select value={p[k]} onChange={(e) => setP({ ...p, [k]: e.target.value })}><option value="true">Ligado</option><option value="false">Desligado</option></Select> : <Input value={p[k] ?? ''} onChange={(e) => setP({ ...p, [k]: e.target.value })} />}</Field>)}
+          {campos.map(([k, rot, dica]) => <Field key={k} label={rot} dica={dica}>{k === 'bloqueioAutomatico' || k === 'kycAutomaticoApp' || k === 'bloqueioAoVencer' || k === 'checkinQrCode' ? <Select value={p[k]} onChange={(e) => setP({ ...p, [k]: e.target.value })}><option value="true">Ligado</option><option value="false">Desligado</option></Select> : k === 'liberacaoMoto' ? <Select value={p[k] ?? 'EQUIPE'} onChange={(e) => setP({ ...p, [k]: e.target.value })}><option value="EQUIPE">Equipe, na vistoria de entrega</option><option value="CLIENTE">Cliente, pelo app</option></Select> : <Input value={p[k] ?? ''} onChange={(e) => setP({ ...p, [k]: e.target.value })} />}</Field>)}
         </div>
         <CardTitle className="mt-6">PIX no app do cliente</CardTitle>
         <p className="mb-3 text-sm text-muted">O app mostra o QR Code e o copia e cola com o valor exato de cada fatura nesta chave. O cliente avisa “Já paguei” e o financeiro confirma no painel.</p>

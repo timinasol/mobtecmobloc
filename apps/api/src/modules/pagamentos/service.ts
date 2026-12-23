@@ -8,6 +8,7 @@ import { PaymentGatewayError, type PaymentGateway, type EventoPagamento } from '
 import type { NotificationService } from '@/integrations/notification';
 import { registrarAuditoria, type AuditContext } from '@/modules/audit/audit.service';
 import type { BloqueioService } from '@/modules/rastreamento/bloqueio.service';
+import { avisarEquipe } from '@/modules/alertas/equipe';
 
 export interface PagamentoDeps {
   prisma: PrismaClient;
@@ -241,8 +242,33 @@ export class PagamentoService {
         .notificar({ tenantId, userId: clienteId, tipo: 'PAGAMENTO_CONFIRMADO', titulo: 'Pagamento confirmado ✅', corpo: 'Recebemos seu pagamento. Obrigado!', dados: { pagamentoId: p.id }, chaveDedupe: `pago:${p.id}` })
         .catch((err) => this.d.log.warn({ err }, 'Falha ao notificar pagamento'));
     }
+    await this.avisarEquipeRecebido(tenantId, p.id, clienteId, info);
     if (p.locacao) await this.desbloquearSeQuitado(tenantId, p.locacao.id, p.locacao.motoId);
     return atualizado;
+  }
+
+  /** Sino do painel: todo recebimento aparece para a equipe; o aviso "PIX para conferir" desse pagamento se fecha. */
+  private async avisarEquipeRecebido(tenantId: string, pagamentoId: string, clienteId: string | null, info: { origem: 'GATEWAY' | 'MANUAL'; usuarioId?: string | null; metodo?: Pagamento['metodo'] }) {
+    try {
+      const db = this.db(tenantId);
+      await db.alerta.updateMany({ where: { tenantId, tipo: 'PAGAMENTO_INFORMADO', resolvido: false, dados: { path: ['pagamentoId'], equals: pagamentoId } }, data: { resolvido: true, resolvidoEm: new Date() } });
+      const pg = await db.pagamento.findFirst({ where: { id: pagamentoId, tenantId }, select: { valorPagoCentavos: true, valorCentavos: true, metodo: true, tipo: true, locacaoId: true } });
+      const cliente = clienteId ? await db.user.findFirst({ where: { id: clienteId, tenantId }, select: { nome: true } }) : null;
+      if (!pg) return;
+      const quem = info.origem === 'MANUAL' ? 'baixa no balcão' : pg.metodo === 'CARTAO' ? 'cartão aprovado' : 'confirmado automaticamente';
+      await avisarEquipe(db, { events: this.d.events, notifier: this.d.notifier }, {
+        tenantId,
+        tipo: 'PAGAMENTO_RECEBIDO',
+        severidade: 'INFO',
+        mensagem: `Pagamento recebido: ${formatarBRL(pg.valorPagoCentavos ?? pg.valorCentavos)} de ${cliente?.nome ?? 'cliente'} (${quem}).`,
+        dados: { pagamentoId, locacaoId: pg.locacaoId, clienteId },
+        link: pg.locacaoId ? `/painel/locacoes/${pg.locacaoId}` : '/painel/financeiro',
+        autorId: info.origem === 'MANUAL' ? (info.usuarioId ?? null) : null,
+        titulo: 'Pagamento recebido',
+      });
+    } catch (err) {
+      this.d.log.warn({ err, pagamentoId }, 'Alerta de pagamento recebido não criado');
+    }
   }
 
   private async desbloquearSeQuitado(tenantId: string, locacaoId: string, motoId: string) {

@@ -210,6 +210,7 @@ export const mePagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
       tenantId: ctx.tenantId,
       tipo: 'PAGAMENTO_INFORMADO',
       severidade: 'ATENCAO',
+      link: '/painel/financeiro?aba=pix',
       titulo: 'PIX para conferir',
       mensagem: `${cliente?.nome ?? 'Cliente'} informou o PIX de ${formatarBRL(p.valorCentavos)}${key ? ' (com comprovante)' : ''}. Confira no banco e dê baixa no Financeiro.`,
       dados: { pagamentoId: p.id, locacaoId: p.locacaoId, reservaId: p.reservaId },

@@ -11,6 +11,8 @@ import type { StorageService } from '@/integrations/storage';
 import { registrarAuditoria, type AuditContext } from '@/modules/audit/audit.service';
 import { gerarPdfContrato } from './pdf';
 import { TEMPLATE_ADITIVO_PADRAO, TEMPLATE_CONTRATO_PADRAO, TEMPLATE_CONTRATO_PADRAO_ANTERIOR } from './template-padrao';
+import type { EventBus } from '@/lib/events';
+import { avisarEquipe } from '@/modules/alertas/equipe';
 
 const cnpjFormatado = (c: string) => c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
 const dataCurta = (d: Date) => d.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
@@ -68,6 +70,8 @@ export interface AssinaturaExternaOpts {
   autenticacao: AutenticacaoAssinatura;
   prazoDias: number;
   notifier?: NotificationService;
+  /** Com notifier, avisa a equipe no sino do painel quando o cliente assina. */
+  events?: EventBus;
   log?: FastifyBaseLogger;
   /** Provedor por empresa (Configurações → Integrações). Sem isso, vale `provider` (do .env). */
   porEmpresa?: (tenantId: string) => Promise<{ provider: SignatureProvider | null; autenticacao: AutenticacaoAssinatura; prazoDias: number }>;
@@ -332,6 +336,7 @@ export class ContratoService {
         await registrarAuditoria(tx, { tenantId, usuarioId: null }, { acao: 'CONTRATO_ASSINADO', entidade: 'Contrato', entidadeId: contrato.id, depois: { provedor: 'CLICKSIGN', envelopeId: contrato.envelopeId, hashOriginal: contrato.hashSha256, hashAssinado: sha256(assinado) } });
       });
       await this.externo.notifier?.notificar({ tenantId, userId: contrato.locacao.clienteId, tipo: 'CONTRATO_ASSINADO', titulo: 'Contrato assinado ✅', corpo: contrato.tipo === 'CONTRATO' ? 'Agora é só retirar sua moto no ponto combinado.' : contrato.locacao.statusPagamento === 'PAGO' ? 'Sua renovação está confirmada.' : 'Falta o pagamento: a renovação vale assim que ele for confirmado.', chaveDedupe: `contrato-assinado:${contrato.id}` }).catch(() => undefined);
+      await this.avisarEquipeAssinado(tenantId, contrato.id);
       resultado = 'ASSINADO';
     } else if (evento.status === 'ASSINATURA_PARCIAL') {
       await db.contrato.update({ where: { id: contrato.id, tenantId }, data: { statusExterno: 'signed_by_signer' } });
@@ -395,7 +400,7 @@ export class ContratoService {
     const finalKey = gerarStorageKey(tenantId, 'contratos', 'application/pdf');
     await this.storage.put(finalKey, final, 'application/pdf');
 
-    return db.$transaction(async (tx) => {
+    const assinado = await db.$transaction(async (tx) => {
       await tx.assinaturaContrato.create({
         data: { contratoId, userId, hashDocumento: contrato.hashSha256, ip: input.ip, userAgent: input.userAgent, dispositivo: input.dispositivo, lat: input.lat, lng: input.lng, assinaturaKey, selfieKey, leituraCompletaEm: assinadoEm, assinadoEm },
       });
@@ -406,6 +411,35 @@ export class ContratoService {
       await registrarAuditoria(tx, { tenantId, usuarioId: userId, ip: input.ip }, { acao: 'CONTRATO_ASSINADO', entidade: 'Contrato', entidadeId: contratoId, depois: { hash: contrato.hashSha256, hashFinal: c.hashAssinadoSha256, lat: input.lat, lng: input.lng } });
       return c;
     });
+    await this.avisarEquipeAssinado(tenantId, contratoId);
+    return assinado;
+  }
+
+  /** Sino do painel: contrato assinado = moto pronta para a vistoria de entrega (ou renovação a confirmar). */
+  private async avisarEquipeAssinado(tenantId: string, contratoId: string) {
+    const { notifier, events } = this.externo;
+    if (!notifier || !events) return;
+    const c = await forTenant(this.prisma, tenantId).contrato.findFirst({
+      where: { id: contratoId, tenantId },
+      select: { tipo: true, locacao: { select: { id: true, motoId: true, statusPagamento: true, cliente: { select: { nome: true } }, moto: { select: { nome: true, cor: true } } } } },
+    });
+    if (!c) return;
+    const moto = [c.locacao.moto.nome, c.locacao.moto.cor].filter(Boolean).join(' ');
+    const proximo = c.tipo === 'ADITIVO'
+      ? (c.locacao.statusPagamento === 'PAGO' ? 'Renovação confirmada.' : 'Falta o pagamento para a renovação valer.')
+      : c.locacao.statusPagamento === 'PAGO' ? 'Pronto para a vistoria de entrega e liberação da moto.' : 'Falta o pagamento para a vistoria de entrega.';
+    await avisarEquipe(this.prisma, { events, notifier }, {
+      tenantId,
+      tipo: 'CONTRATO_ASSINADO',
+      severidade: c.tipo === 'CONTRATO' ? 'ATENCAO' : 'INFO',
+      motoId: c.locacao.motoId,
+      mensagem: `${c.locacao.cliente.nome} assinou ${c.tipo === 'CONTRATO' ? 'o contrato' : 'o aditivo de renovação'} (${moto}). ${proximo}`,
+      dados: { locacaoId: c.locacao.id, contratoId },
+      link: `/painel/locacoes/${c.locacao.id}`,
+      perfis: c.tipo === 'CONTRATO' ? ['OPERACAO', 'VISTORIADOR', 'ADMIN'] : undefined,
+      titulo: 'Contrato assinado',
+      chaveDedupe: `contrato-assinado-equipe:${contratoId}`,
+    }).catch((err: unknown) => this.externo.log?.warn({ err }, 'Alerta de contrato assinado não criado'));
   }
 
   async urlPdf(tenantId: string, contratoId: string, restringirCliente?: string) {

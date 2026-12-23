@@ -78,6 +78,10 @@ function CabecalhoMoto({ moto, rotulo, status }: { moto: MotoAtual; rotulo: stri
 export default function MinhaMoto() {
   const me = useGet<Me>('/me');
   const atual = useGet<Atual>('/me/locacao-atual', undefined, { refetchInterval: 60_000 });
+  // Esperando liberação: quem lê o QR da moto (a equipe, na entrega, ou o próprio cliente) é configuração da empresa.
+  const aguardando = atual.data?.locacao?.status === 'AGUARDANDO_CHECKIN';
+  const checkin = useGet<{ quemLibera?: 'EQUIPE' | 'CLIENTE' }>(aguardando ? '/me/checkin' : null, undefined, { refetchInterval: aguardando ? 15_000 : undefined });
+  const liberaEquipe = checkin.data?.quemLibera !== 'CLIENTE';
   const kyc = me.data?.clienteProfile?.statusKyc;
   const l = atual.data?.locacao;
   const primeiroNome = me.data?.nome.split(' ')[0];
@@ -123,10 +127,16 @@ export default function MinhaMoto() {
               <p className="flex items-center gap-2 text-lg font-semibold text-brand-navy">
                 <QrCode className="h-7 w-7 shrink-0 text-brand-blue" aria-hidden /> Sua moto está pronta para liberar
               </p>
-              <p className="mt-1 text-sm text-muted">Ao lado da moto, aponte a câmera do celular para o QR Code dela. O tempo da locação começa a contar na liberação.</p>
-              <BotaoLink href="/app/checkin" className="mt-3">
-                Fazer check-in
-              </BotaoLink>
+              {liberaEquipe ? (
+                <p className="mt-1 text-sm text-muted">A equipe da Mobloc libera a moto agora, na entrega, lendo o QR Code dela. O tempo da locação começa a contar na liberação.</p>
+              ) : (
+                <>
+                  <p className="mt-1 text-sm text-muted">Ao lado da moto, aponte a câmera do celular para o QR Code dela. O tempo da locação começa a contar na liberação.</p>
+                  <BotaoLink href="/app/checkin" className="mt-3">
+                    Fazer check-in
+                  </BotaoLink>
+                </>
+              )}
             </Cartao>
           )}
 

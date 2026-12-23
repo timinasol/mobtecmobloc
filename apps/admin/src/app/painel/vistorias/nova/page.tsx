@@ -5,6 +5,8 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Camera, Check, CheckCircle2, ChevronRight, Plus, RotateCcw, Search, Trash2, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { CHECKLIST_PADRAO, FOTOS_OBRIGATORIAS, normalizarVin, type LocacaoResponse } from '@mobloc/shared';
+import Link from 'next/link';
+import { LiberarMotoQr } from '@/components/liberar-moto-qr';
 import { MotoIcone, MotoNome } from '@/components/moto';
 import { Button } from '@/components/ui/button';
 import { Card, Field, Input, PageHeader, Textarea } from '@/components/ui/primitives';
@@ -34,8 +36,11 @@ function NovaVistoria() {
   const params = useSearchParams();
   const [locacaoId, setLocacaoId] = useState(params.get('locacao') ?? '');
   const { data: candidatas, isLoading } = useGet<{ data: LocacaoResponse[] }>('/locacoes', { pageSize: 100 });
-  const abertas = useMemo(() => candidatas?.data.filter((l) => ['PENDENTE_VISTORIA', 'ATIVA', 'VENCIDA'].includes(l.status)) ?? [], [candidatas]);
+  // Também aparecem as que esperam a assinatura (bloqueadas, com o motivo) e as que esperam a liberação da moto.
+  const abertas = useMemo(() => candidatas?.data.filter((l) => ['PENDENTE_ASSINATURA', 'PENDENTE_VISTORIA', 'AGUARDANDO_CHECKIN', 'ATIVA', 'VENCIDA'].includes(l.status)) ?? [], [candidatas]);
   const loc = abertas.find((l) => l.id === locacaoId);
+  // Depois da entrega (ou ao escolher uma locação esperando liberação): ler o QR da moto e desbloquear.
+  const [liberar, setLiberar] = useState(false);
   const tipo = loc?.status === 'PENDENTE_VISTORIA' ? 'ENTREGA' : 'DEVOLUCAO';
   const passos: Passo[] = ['locacao', 'chassi', 'fotos', 'checklist', 'medicoes', ...(tipo === 'DEVOLUCAO' ? (['avarias'] as Passo[]) : []), 'assinatura'];
   const [passo, setPasso] = useState<Passo>(params.get('locacao') ? 'chassi' : 'locacao');
@@ -125,8 +130,13 @@ function NovaVistoria() {
     {
       sucesso: tipo === 'ENTREGA' ? 'Entrega registrada' : 'Devolução registrada',
       onSucesso: (r) => {
-        if (r.aguardandoCheckin) toast.info('Moto bloqueada até o check-in: o cliente lê o QR Code da moto no app para liberar.', { duration: 10_000 });
         if (r.acerto) toast.info(`Acerto: cobrar ${brl(r.acerto.aCobrar)} · devolver caução ${brl(r.acerto.caucaoADevolver)}`, { duration: 10_000 });
+        if (r.aguardandoCheckin) {
+          // A moto fica bloqueada até um usuário autorizado ler o QR dela.
+          setLiberar(true);
+          window.scrollTo({ top: 0 });
+          return;
+        }
         router.push(`/painel/locacoes/${locacaoId}`);
       },
     },
@@ -134,6 +144,18 @@ function NovaVistoria() {
 
   const proximaFoto = FOTOS_OBRIGATORIAS.find((p) => !fotos[p]);
   const totalAvarias = avarias.reduce((s, a) => s + reaisParaCentavos(a.valor || '0'), 0);
+
+  if (loc && (liberar || loc.status === 'AGUARDANDO_CHECKIN')) {
+    const motoRotulo = [loc.moto?.nome || loc.moto?.modelo, loc.moto?.cor].filter(Boolean).join(' ');
+    return (
+      <div className="mx-auto max-w-2xl pb-28">
+        <PageHeader titulo="Liberar a moto" descricao={`${loc.cliente?.nome ?? ''}${liberar ? ' · vistoria de entrega registrada' : ''}`} />
+        <div className="mb-4 rounded-lg bg-bg p-3"><MotoNome moto={loc.moto} tamanho="md" /></div>
+        <LiberarMotoQr locacaoId={loc.id} moto={motoRotulo || 'moto'} onLiberada={() => window.setTimeout(() => router.push(`/painel/locacoes/${loc.id}`), 1500)} />
+        <Button variant="ghost" className="mt-4 min-h-11 w-full" onClick={() => router.push(`/painel/locacoes/${loc.id}`)}>Liberar depois</Button>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-2xl pb-28">
@@ -155,7 +177,7 @@ function NovaVistoria() {
         </ol>
       </nav>
 
-      {passo === 'locacao' && <EscolherLocacao abertas={abertas} carregando={isLoading} valor={locacaoId} onEscolher={(id) => { setLocacaoId(id); setChassi(''); setPasso('chassi'); }} />}
+      {passo === 'locacao' && <EscolherLocacao abertas={abertas} carregando={isLoading} valor={locacaoId} onEscolher={(id) => { setLocacaoId(id); setChassi(''); setLiberar(false); setPasso('chassi'); }} />}
 
       {passo === 'chassi' && loc && (
         <Card>
@@ -313,7 +335,21 @@ function EscolherLocacao({ abertas, carregando, valor, onEscolher }: { abertas: 
       {carregando && <p className="text-sm text-muted">Carregando locações…</p>}
       {!carregando && !lista.length && <Card><p className="text-sm text-muted">{busca ? 'Nenhuma locação com essa busca.' : 'Nenhuma locação esperando vistoria agora.'}</p></Card>}
       {lista.map((l) => {
+        if (l.status === 'PENDENTE_ASSINATURA') {
+          // Contrato sem assinatura: não dá para vistoriar nem liberar a moto.
+          return (
+            <div key={l.id} className="flex min-h-16 w-full min-w-0 items-center gap-3 rounded-xl border border-dashed border-border bg-white p-3 opacity-80">
+              <MotoIcone cor={l.moto?.cor} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{l.cliente?.nome}</span>
+                <span className="block text-xs text-muted">Falta o cliente assinar o contrato. A vistoria e a liberação da moto ficam travadas até a assinatura.</span>
+              </span>
+              <Link href={`/painel/locacoes/${l.id}`} className="shrink-0 rounded-full bg-yellow-50 px-2 py-1 text-xs font-medium text-brand-navy hover:underline">Ver contrato</Link>
+            </div>
+          );
+        }
         const entrega = l.status === 'PENDENTE_VISTORIA';
+        const liberacao = l.status === 'AGUARDANDO_CHECKIN';
         return (
           <button key={l.id} type="button" onClick={() => onEscolher(l.id)} className={cn('flex min-h-16 w-full min-w-0 items-center gap-3 rounded-xl border bg-white p-3 text-left hover:border-brand-blue', valor === l.id ? 'border-brand-blue' : 'border-border')}>
             <MotoIcone cor={l.moto?.cor} />
@@ -321,7 +357,7 @@ function EscolherLocacao({ abertas, carregando, valor, onEscolher }: { abertas: 
               <span className="block truncate font-medium">{l.cliente?.nome}</span>
               <span className="block truncate text-xs text-muted">{[l.moto?.nome || l.moto?.modelo, l.moto?.cor].filter(Boolean).join(' · ')}</span>
             </span>
-            <span className={cn('shrink-0 rounded-full px-2 py-1 text-xs font-medium', entrega ? 'bg-blue-50 text-brand-blue' : 'bg-yellow-50 text-brand-navy')}>{entrega ? 'Entrega' : 'Devolução'}</span>
+            <span className={cn('shrink-0 rounded-full px-2 py-1 text-xs font-medium', liberacao ? 'bg-green-50 text-success' : entrega ? 'bg-blue-50 text-brand-blue' : 'bg-yellow-50 text-brand-navy')}>{liberacao ? 'Liberar moto' : entrega ? 'Entrega' : 'Devolução'}</span>
             <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden />
           </button>
         );

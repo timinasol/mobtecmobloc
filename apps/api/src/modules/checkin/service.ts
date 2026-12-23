@@ -6,6 +6,8 @@ import { forTenant } from '@/lib/prisma';
 import type { EventBus } from '@/lib/events';
 import { registrarAuditoria } from '@/modules/audit/audit.service';
 import type { BloqueioService } from '@/modules/rastreamento/bloqueio.service';
+import type { NotificationService } from '@/integrations/notification/notification.service';
+import { avisarEquipe } from '@/modules/alertas/equipe';
 
 /** Motivo dos bloqueios feitos depois da vistoria de entrega, à espera do check-in. */
 export const MOTIVO_BLOQUEIO_CHECKIN = 'Aguardando check-in';
@@ -30,7 +32,7 @@ export class CheckinService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly bloqueio: BloqueioService,
-    private readonly opts: { events?: EventBus; now?: () => Date } = {},
+    private readonly opts: { events?: EventBus; notifier?: NotificationService; now?: () => Date } = {},
   ) {}
 
   private agora() {
@@ -70,8 +72,9 @@ export class CheckinService {
 
   /** O que o app mostra antes de abrir a câmera. */
   async situacao(tenantId: string, clienteId: string) {
+    const quemLibera = await this.quemLibera(tenantId);
     const loc = await this.carregar(tenantId, { clienteId });
-    if (!loc) return { locacao: null, itens: [], pronto: false };
+    if (!loc) return { locacao: null, itens: [], pronto: false, quemLibera };
     const itens = this.verificar(loc);
     const { checkinToken: _t, ultimaLat: _la, ultimaLng: _ln, marca: _ma, modelo: _mo, ...resto } = loc.moto;
     // O cliente vê a moto pela cor ("Veículo Preto - Mobloc"), nunca por modelo, nome interno ou chassi.
@@ -80,11 +83,20 @@ export class CheckinService {
       locacao: { id: loc.id, plano: loc.plano.nome, duracaoDias: loc.plano.duracaoDias, duracao: rotuloDuracaoPlano(loc.plano), moto },
       itens,
       pronto: itens.every((i) => i.ok),
+      quemLibera,
     };
+  }
+
+  private async quemLibera(tenantId: string) {
+    const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { configuracoes: true } });
+    return lerConfiguracoesTenant(tenant?.configuracoes).liberacaoMoto;
   }
 
   /** Check-in pelo app (QR lido + posição do celular). */
   async checkin(input: { tenantId: string; clienteId: string; token: string; lat?: number; lng?: number; ip?: string | null }) {
+    if ((await this.quemLibera(input.tenantId)) === 'EQUIPE') {
+      throw new BusinessRuleError('A moto é liberada pela equipe na entrega: mostre este app no balcão e um atendente lê o QR Code da moto.', 'LIBERACAO_PELA_EQUIPE');
+    }
     const loc = await this.carregar(input.tenantId, { clienteId: input.clienteId });
     if (!loc) throw new NotFoundError('Locação aguardando check-in');
     const pendentes = this.verificar(loc).filter((i) => !i.ok);
@@ -103,6 +115,21 @@ export class CheckinService {
     return this.liberar({ tenantId: input.tenantId, locacaoId: loc.id, usuarioId: input.clienteId, ip: input.ip ?? null, origem: 'QR_CODE', distanciaM });
   }
 
+  /**
+   * Liberação na vistoria de entrega: o usuário autorizado lê o QR Code colado na moto. Confere que é a moto
+   * desta locação e que está tudo em dia (cadastro, contrato ASSINADO, pagamento, vistoria) antes do desbloqueio.
+   */
+  async liberarPorQr(input: { tenantId: string; locacaoId: string; token: string; usuarioId: string; ip?: string | null }) {
+    const loc = await this.carregar(input.tenantId, { id: input.locacaoId });
+    if (!loc) throw new BusinessRuleError('Esta locação não está esperando a liberação da moto (faça a vistoria de entrega antes).', 'LOCACAO_NAO_AGUARDA_CHECKIN');
+    const pendentes = this.verificar(loc).filter((i) => !i.ok);
+    if (pendentes.length) throw new BusinessRuleError(`Ainda não dá para liberar: ${pendentes.map((p) => p.detalhe.toLowerCase()).join('; ')}.`, 'CHECKIN_PENDENTE', { pendentes });
+    if (!loc.moto.checkinToken || loc.moto.checkinToken !== input.token) {
+      throw new BusinessRuleError('Esse QR Code não é da moto desta locação. Confira a moto e leia o QR colado nela.', 'QR_DE_OUTRA_MOTO');
+    }
+    return this.liberar({ ...input, ip: input.ip ?? null, origem: 'VISTORIA_QR', distanciaM: null });
+  }
+
   /** Liberação manual pela equipe (QR danificado, celular sem câmera...). */
   async liberarPelaEquipe(input: { tenantId: string; locacaoId: string; usuarioId: string; ip?: string | null }) {
     const loc = await this.carregar(input.tenantId, { id: input.locacaoId });
@@ -112,12 +139,12 @@ export class CheckinService {
     return this.liberar({ ...input, ip: input.ip ?? null, origem: 'EQUIPE', distanciaM: null });
   }
 
-  private async liberar(input: { tenantId: string; locacaoId: string; usuarioId: string; ip: string | null; origem: 'QR_CODE' | 'EQUIPE'; distanciaM: number | null }) {
+  private async liberar(input: { tenantId: string; locacaoId: string; usuarioId: string; ip: string | null; origem: 'QR_CODE' | 'EQUIPE' | 'VISTORIA_QR'; distanciaM: number | null }) {
     const db = forTenant(this.prisma, input.tenantId);
     const loc = await db.locacao.findFirstOrThrow({ where: { id: input.locacaoId, tenantId: input.tenantId }, include: { plano: { select: { duracaoDias: true, duracaoHoras: true } } } });
     // Bloqueio de espera ainda agendado (moto andava na hora da vistoria) não vale mais.
     await db.comandoRastreador.updateMany({ where: { tenantId: input.tenantId, motoId: loc.motoId, status: 'AGENDADO', tipo: 'BLOQUEIO', motivo: { startsWith: MOTIVO_BLOQUEIO_CHECKIN } }, data: { status: 'FALHOU' } });
-    const r = await this.bloqueio.executar({ tenantId: input.tenantId, motoId: loc.motoId, bloquear: false, motivo: `Check-in (${input.origem === 'QR_CODE' ? 'QR Code' : 'equipe'}) da locação ${loc.id}`, origem: 'SISTEMA', usuarioId: input.usuarioId, ip: input.ip });
+    const r = await this.bloqueio.executar({ tenantId: input.tenantId, motoId: loc.motoId, bloquear: false, motivo: `Check-in (${input.origem === 'QR_CODE' ? 'QR Code pelo cliente' : input.origem === 'VISTORIA_QR' ? 'QR Code lido pela equipe' : 'equipe, sem QR'}) da locação ${loc.id}`, origem: 'SISTEMA', usuarioId: input.usuarioId, ip: input.ip });
     if (r.resultado === 'FALHOU' || r.resultado === 'SEM_RASTREADOR') {
       throw new DomainError('Não conseguimos liberar a moto agora. Tente de novo em instantes ou fale com a central.', 'LIBERACAO_FALHOU', 502, { resultado: r.resultado });
     }
@@ -139,6 +166,21 @@ export class CheckinService {
       return tx.locacao.findFirstOrThrow({ where: { id: loc.id, tenantId: input.tenantId }, select: { id: true, status: true, dataInicio: true, dataFim: true, checkinEm: true } });
     });
     this.opts.events?.emit('moto.atualizada', { tenantId: input.tenantId, motoId: loc.motoId });
+    if (this.opts.events && this.opts.notifier) {
+      const info = await db.locacao.findFirst({ where: { id: loc.id, tenantId: input.tenantId }, select: { cliente: { select: { nome: true } }, moto: { select: { nome: true, cor: true } } } });
+      const quem = input.origem === 'QR_CODE' ? 'pelo cliente no app' : input.origem === 'VISTORIA_QR' ? 'pela equipe lendo o QR da moto' : 'pela equipe sem QR';
+      await avisarEquipe(db, { events: this.opts.events, notifier: this.opts.notifier }, {
+        tenantId: input.tenantId,
+        tipo: 'MOTO_LIBERADA',
+        severidade: 'INFO',
+        motoId: loc.motoId,
+        mensagem: `Moto liberada ${quem}: ${[info?.moto.nome, info?.moto.cor].filter(Boolean).join(' ')} com ${info?.cliente.nome ?? 'cliente'}. A locação começou a contar agora.`,
+        dados: { locacaoId: loc.id, origem: input.origem },
+        link: `/painel/locacoes/${loc.id}`,
+        autorId: input.origem === 'QR_CODE' ? null : input.usuarioId,
+        titulo: 'Moto liberada',
+      }).catch(() => undefined);
+    }
     return { locacao: ativada, liberacao: r.resultado };
   }
 }
