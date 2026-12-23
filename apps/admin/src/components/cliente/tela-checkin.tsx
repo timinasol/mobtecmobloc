@@ -12,7 +12,7 @@ import { LeitorQr } from './leitor-qr';
 import { Aviso, Botao, BotaoLink, Cartao, Carregando, Selo, Tela } from './ui';
 
 interface Situacao {
-  locacao: null | { id: string; plano: string; duracaoDias: number; duracao: string; moto: { marca: string; modelo: string; cor: string } };
+  locacao: null | { id: string; plano: string; duracaoDias: number; duracao: string; moto: { nome: string; cor: string } };
   itens: Array<{ item: string; rotulo: string; ok: boolean; detalhe: string }>;
   pronto: boolean;
 }
@@ -100,7 +100,7 @@ export function TelaCheckin({ qrInicial }: { qrInicial?: string }) {
 
   const l = d.locacao;
   return (
-    <Tela titulo="Liberar sua moto" sub={`${l.moto.marca} ${l.moto.modelo} · ${l.moto.cor} · plano ${l.plano}`} voltar="/app">
+    <Tela titulo="Liberar sua moto" sub={`${l.moto.nome} · plano ${l.plano}`} voltar="/app">
       <Cartao>
         <h2 className="mb-2 text-sm font-semibold text-brand-navy">1. Conferência</h2>
         <ul>

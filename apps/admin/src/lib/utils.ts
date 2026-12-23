@@ -13,6 +13,7 @@ export const dataHora = (d: string | Date | null | undefined) =>
   d ? new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
 
 export const data = (d: string | Date | null | undefined) => (d ? new Date(d).toLocaleDateString('pt-BR') : '—');
+export const hora = (d: string | Date | null | undefined) => (d ? new Date(d).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '—');
 
 export const reaisParaCentavos = (v: string) => Math.round(Number(v.replace(/\./g, '').replace(',', '.')) * 100);
 

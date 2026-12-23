@@ -1,6 +1,6 @@
 'use client';
-import { useState } from 'react';
-import { CalendarPlus } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CalendarPlus, Smartphone } from 'lucide-react';
 import { CobrarDialog } from '@/components/cobrar';
 import { SeletorCliente } from '@/components/seletor-cliente';
 import { Button } from '@/components/ui/button';
@@ -13,7 +13,7 @@ import { post, useAcao, useGet } from '@/hooks/use-api';
 import { useAuth } from '@/lib/auth';
 import { brl, dataHora } from '@/lib/utils';
 
-interface Reserva { id: string; status: string; expiraEm: string; cliente: { nome: string; telefone: string | null }; moto: { chassi: string; modelo: string; cor: string }; pagamentos: Array<{ id: string; status: string; valorCentavos: number }> }
+interface Reserva { id: string; status: string; expiraEm: string; peloApp?: boolean; cliente: { nome: string; telefone: string | null }; moto: { chassi: string; modelo: string; cor: string }; pagamentos: Array<{ id: string; status: string; valorCentavos: number }> }
 
 export default function ReservasPage() {
   const { tem } = useAuth();
@@ -29,7 +29,7 @@ export default function ReservasPage() {
     <>
       <PageHeader
         titulo="Reservas"
-        descricao="A moto fica reservada 30 minutos aguardando o pagamento. Paga, a reserva é confirmada e expira sozinha se não virar locação."
+        descricao="Reservas do balcão esperam o pagamento por 30 minutos. Reservas pelo app têm o prazo de retirada contando: passou do prazo, a moto volta para a frota."
         acoes={operar && <Button className="min-h-11" onClick={() => setNova(true)}><CalendarPlus className="h-4 w-4" aria-hidden /> Nova reserva</Button>}
       />
       <Select className="mb-4 max-w-xs" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filtrar por status">
@@ -37,11 +37,11 @@ export default function ReservasPage() {
         {['AGUARDANDO_PAGAMENTO', 'CONFIRMADA', 'CONVERTIDA', 'EXPIRADA', 'CANCELADA'].map((s) => <option key={s}>{s}</option>)}
       </Select>
       <Tabela carregando={isLoading} linhas={data} chave={(r) => r.id} colunas={[
-        { titulo: 'Cliente', render: (r) => <>{r.cliente.nome}<br /><span className="text-xs text-muted">{r.cliente.telefone}</span></> },
+        { titulo: 'Cliente', render: (r) => <>{r.cliente.nome}{r.peloApp && <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-brand-blue"><Smartphone className="h-3 w-3" aria-hidden /> App</span>}<br /><span className="text-xs text-muted">{r.cliente.telefone}</span></> },
         { titulo: 'Moto', render: (r) => <MotoNome moto={r.moto} /> },
         { titulo: 'Pagamento', render: (r) => r.pagamentos[0] ? <><Status valor={r.pagamentos[0].status} /> {brl(r.pagamentos[0].valorCentavos)}</> : '—' },
         { titulo: 'Status', render: (r) => <Status valor={r.status} /> },
-        { titulo: 'Expira', render: (r) => dataHora(r.expiraEm) },
+        { titulo: 'Retirar até', render: (r) => <PrazoReserva reserva={r} /> },
         { titulo: '', render: (r) => (operar || podeCobrar) && (
           <div className="flex gap-2">
             {podeCobrar && r.status === 'AGUARDANDO_PAGAMENTO' && r.pagamentos[0] && <Button size="sm" variant="outline" onClick={() => setCobrar(r.pagamentos[0]!.id)}>Gerar cobrança</Button>}
@@ -112,5 +112,24 @@ function CancelarReserva({ reserva, onFechar }: { reserva: Reserva | null; onFec
         </div>
       </form>
     </Dialog>
+  );
+}
+
+/** Prazo da reserva: contagem em minutos enquanto está em aberto (vermelho nos últimos 10). */
+function PrazoReserva({ reserva }: { reserva: Reserva }) {
+  const [agora, setAgora] = useState(() => Date.now());
+  const aberta = ['AGUARDANDO_PAGAMENTO', 'CONFIRMADA'].includes(reserva.status);
+  useEffect(() => {
+    if (!aberta) return;
+    const t = setInterval(() => setAgora(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, [aberta]);
+  if (!aberta) return <span className="text-muted">{dataHora(reserva.expiraEm)}</span>;
+  const min = Math.ceil((new Date(reserva.expiraEm).getTime() - agora) / 60_000);
+  return (
+    <span>
+      {dataHora(reserva.expiraEm)}
+      <span className={`block text-xs font-medium ${min <= 10 ? 'text-danger' : 'text-muted'}`}>{min > 0 ? (min >= 120 ? `faltam ${Math.floor(min / 60)} h` : `faltam ${min} min`) : 'expirando'}</span>
+    </span>
   );
 }

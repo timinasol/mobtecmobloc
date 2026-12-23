@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { toast } from 'sonner';
 import { apenasDigitos, mascaraCartao, mascaraValidadeCartao } from '@mobloc/shared';
+import { CartaoCielo, PixPelaChave } from '@/components/cliente/pagar-app';
 import { StatusCliente } from '@/components/cliente/status';
 import { Botao, BotaoLink, Campo, Cartao, Carregando, Tela, Vazio } from '@/components/cliente/ui';
 import { apiCliente } from '@/lib/cliente/api';
@@ -15,11 +16,7 @@ import { brl, cn, data, dataHora } from '@/lib/utils';
 
 type Forma = 'PIX' | 'CARTAO' | 'LOJA';
 
-const FORMAS: Array<{ id: Forma; titulo: string; texto: string }> = [
-  { id: 'PIX', titulo: 'PIX', texto: 'Na hora, confirmação automática' },
-  { id: 'CARTAO', titulo: 'Cartão de crédito', texto: 'À vista ou parcelado' },
-  { id: 'LOJA', titulo: 'Pagar na loja', texto: 'Dinheiro, PIX ou cartão (crédito ou débito) no balcão' },
-];
+interface FormasApp { pix: { ativo: boolean }; cartao: { ativo: boolean; meios: string[]; parcelasMax: number } }
 
 function PagarNaLoja() {
   return (
@@ -42,6 +39,7 @@ export default function Pagamento() {
   const { id } = useParams<{ id: string }>();
   const lista = useGet<Fatura[]>('/me/pagamentos');
   const cfg = useGet<{ provider: string; publicKey: string | null; pagamentoOnline?: boolean }>('/pagamentos/config-publica');
+  const formas = useGet<FormasApp>('/me/pagamentos/formas');
   const cartoes = useGet<Array<{ id: string; bandeira: string | null; ultimos4: string | null }>>('/me/cartoes');
   const [forma, setForma] = useState<Forma>('PIX');
   const [cartao, setCartao] = useState({ numero: '', nome: '', validade: '', cvv: '', salvar: true });
@@ -85,7 +83,7 @@ export default function Pagamento() {
     }
   }
 
-  if (lista.isLoading || cfg.isLoading) {
+  if (lista.isLoading || cfg.isLoading || formas.isLoading) {
     return (
       <Tela voltar="/app/pagamentos">
         <Carregando />
@@ -101,8 +99,20 @@ export default function Pagamento() {
   }
 
   const pago = f.status === 'PAGO';
-  // Sem gateway real a empresa recebe no balcão; o webapp não gera cobrança simulada.
-  const online = cfg.data?.pagamentoOnline !== false;
+  // Gateway com confirmação automática (Pagar.me), se a empresa tiver; senão PIX na chave da empresa e cartão pela Cielo.
+  const gateway = cfg.data?.pagamentoOnline === true;
+  const pixChave = !gateway && !!formas.data?.pix.ativo;
+  const cielo = formas.data?.cartao.ativo ? formas.data.cartao : null;
+  const opcoes: Array<{ id: Forma; titulo: string; texto: string }> = [
+    ...(gateway || pixChave ? [{ id: 'PIX' as const, titulo: 'PIX', texto: gateway ? 'Na hora, confirmação automática' : 'QR Code ou copia e cola com o valor exato' }] : []),
+    ...(cielo
+      ? [{ id: 'CARTAO' as const, titulo: cielo.meios.length > 1 ? 'Cartão de crédito ou débito' : cielo.meios[0] === 'DebitCard' ? 'Cartão de débito' : 'Cartão de crédito', texto: 'Na página segura da Cielo' }]
+      : gateway
+        ? [{ id: 'CARTAO' as const, titulo: 'Cartão de crédito', texto: 'À vista ou parcelado' }]
+        : []),
+    { id: 'LOJA', titulo: 'Pagar na loja', texto: 'Dinheiro, PIX ou cartão (crédito ou débito) no balcão' },
+  ];
+  const online = opcoes.length > 1;
   const pixPronto = forma === 'PIX' && !!f.pixQrCode && f.metodo === 'PIX';
   const cartaoPronto = !!cartaoId || (apenasDigitos(cartao.numero).length >= 13 && cartao.nome.trim().length >= 3 && cartao.validade.length === 5 && cartao.cvv.length >= 3);
   const maxParcelas = f.valorCentavos >= 10000 ? 12 : f.valorCentavos >= 5000 ? 3 : 1;
@@ -124,7 +134,7 @@ export default function Pagamento() {
           <fieldset className="mb-3">
             <legend className="mb-2 text-sm font-semibold text-brand-navy">Como você quer pagar?</legend>
             <div className="space-y-2">
-              {FORMAS.map((m) => (
+              {opcoes.map((m) => (
                 <label key={m.id} className={opcao(forma === m.id)}>
                   <input type="radio" name="forma" className="sr-only" checked={forma === m.id} onChange={() => setForma(m.id)} />
                   <span className={cn('font-semibold', forma === m.id ? 'text-brand-blue' : 'text-brand-navy')}>{m.titulo}</span>
@@ -136,7 +146,11 @@ export default function Pagamento() {
 
           {forma === 'LOJA' && <PagarNaLoja />}
 
-          {forma === 'PIX' && pixPronto && (
+          {forma === 'PIX' && pixChave && <PixPelaChave pagamentoId={f.id} />}
+
+          {forma === 'CARTAO' && cielo && <CartaoCielo pagamentoId={f.id} valorCentavos={f.valorCentavos} meios={cielo.meios} parcelasMax={cielo.parcelasMax} onPago={() => void refetch()} />}
+
+          {forma === 'PIX' && gateway && pixPronto && (
             <Cartao className="flex flex-col items-center text-center">
               <div className="rounded-xl bg-white p-2">
                 <QRCodeSVG value={f.pixQrCode!} size={220} level="M" role="img" aria-label="QR Code do PIX" />
@@ -150,7 +164,7 @@ export default function Pagamento() {
             </Cartao>
           )}
 
-          {forma === 'CARTAO' && (
+          {forma === 'CARTAO' && gateway && !cielo && (
             <Cartao>
               {!!cartoes.data?.length && (
                 <fieldset className="mb-3">
@@ -207,12 +221,12 @@ export default function Pagamento() {
             </Cartao>
           )}
 
-          {forma === 'PIX' && !pixPronto && (
+          {forma === 'PIX' && gateway && !pixPronto && (
             <Botao carregando={cobrar.isPending} onClick={() => cobrar.mutate(undefined)}>
               Gerar PIX
             </Botao>
           )}
-          {forma === 'CARTAO' && (
+          {forma === 'CARTAO' && gateway && !cielo && (
             <Botao disabled={!cartaoPronto} carregando={cobrar.isPending} onClick={() => cobrar.mutate(undefined)}>
               {parcelas > 1 ? `Pagar ${parcelas}x de ${brl(Math.round(f.valorCentavos / parcelas))}` : `Pagar ${brl(f.valorCentavos)}`}
             </Botao>

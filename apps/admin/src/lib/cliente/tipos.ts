@@ -8,13 +8,11 @@ export interface Me {
   clienteProfile: { statusKyc: string; motivoReprovacao: string | null } | null;
 }
 
+/** Moto como o cliente vê: `nome` = "Veículo Preto - Mobloc" (sem chassi, modelo ou nome interno). */
 export interface MotoDisponivel {
   id: string;
-  nome?: string | null;
-  modelo: string;
-  marca: string;
+  nome: string;
   cor: string | null;
-  ano: number;
   autonomiaKm: number | null;
   potenciaW: number | null;
   bateriaAtual: number | null;
@@ -31,6 +29,8 @@ export interface Plano {
   valorCentavos: number;
   caucaoCentavos: number;
   franquiaKm: number | null;
+  /** Plano exclusivo de um convênio (ex.: hóspedes do Palace Hotel). */
+  convenio?: { id: string; nome: string } | null;
 }
 
 export interface Fatura {
@@ -44,4 +44,6 @@ export interface Fatura {
   pagoEm: string | null;
   pixQrCode: string | null;
   cobrancaExpiraEm: string | null;
+  /** Cliente tocou em "Já paguei" (PIX pela chave): a equipe confere e dá baixa. */
+  informadoPagoEm?: string | null;
 }

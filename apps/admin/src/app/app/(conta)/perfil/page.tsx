@@ -7,6 +7,7 @@ import { mascaraCpf, mascaraTelefone } from '@mobloc/shared';
 import { InstalarApp } from '@/components/cliente/instalar-app';
 import { NotificacoesPush } from '@/components/cliente/notificacoes-push';
 import { rotuloCliente } from '@/components/cliente/status';
+import { CodigoConvenio } from '@/components/cliente/codigo-convenio';
 import { Cartao, Carregando, Confirmar, ItemLink, Linha, Tela } from '@/components/cliente/ui';
 import { apiCliente } from '@/lib/cliente/api';
 import { useCliente } from '@/lib/cliente/auth';
@@ -66,6 +67,7 @@ export default function PerfilPage() {
         </Cartao>
       )}
 
+      <CodigoConvenio />
       <NotificacoesPush />
       <InstalarApp />
 

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, CheckCircle2, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 import { AssinaturaPad, type AssinaturaPadRef } from '@/components/cliente/assinatura-pad';
+import { ClicksignEmbutido } from '@/components/cliente/clicksign-embutido';
 import { Botao, Cartao, Carregando, Tela, Vazio } from '@/components/cliente/ui';
 import { apiCliente } from '@/lib/cliente/api';
 import { useAcao, useGet } from '@/lib/cliente/hooks';
@@ -25,8 +26,11 @@ function paraDataUri(b: Blob): Promise<string> {
 export default function ContratoTela() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { data: contratos, isLoading } = useGet<Contrato[]>('/me/contratos');
+  const [assinouNaClicksign, setAssinouNaClicksign] = useState(false);
+  // Depois de assinar no quadro da Clicksign, confere até o webhook marcar o contrato como assinado.
+  const { data: contratos, isLoading } = useGet<Contrato[]>('/me/contratos', undefined, assinouNaClicksign ? { refetchInterval: 3000 } : {});
   const c = contratos?.find((x) => x.id === id);
+  const embutida = useGet<{ signatarioId: string; endpoint: string } | null>(c?.provedorAssinatura === 'CLICKSIGN' && c.status === 'PENDENTE' ? `/me/contratos/${id}/assinatura-embutida` : null);
   const [leu, setLeu] = useState(false);
   const [aceite, setAceite] = useState(false);
   const [etapa, setEtapa] = useState<'leitura' | 'assinatura'>('leitura');
@@ -105,6 +109,40 @@ export default function ContratoTela() {
             Baixar PDF assinado
           </Botao>
         </Cartao>
+      </Tela>
+    );
+  }
+
+  if (c.provedorAssinatura === 'CLICKSIGN' && embutida.isLoading) {
+    return (
+      <Tela voltar="/app">
+        <Carregando />
+      </Tela>
+    );
+  }
+
+  if (c.provedorAssinatura === 'CLICKSIGN' && embutida.data) {
+    return (
+      <Tela voltar="/app" titulo={`Assine o ${nomeDoc}`} sub="Leia até o fim e confirme aqui mesmo. A assinatura é eletrônica, pela Clicksign." className="max-w-2xl">
+        {assinouNaClicksign ? (
+          <Cartao className="text-center" role="status">
+            <CheckCircle2 className="mx-auto h-12 w-12 text-success" aria-hidden />
+            <p className="mt-2 font-semibold text-brand-navy">Assinatura enviada!</p>
+            <p className="mt-1 text-sm text-muted">Estamos registrando o {nomeDoc} assinado. Isso leva alguns segundos.</p>
+          </Cartao>
+        ) : (
+          <ClicksignEmbutido
+            signatarioId={embutida.data.signatarioId}
+            endpoint={embutida.data.endpoint}
+            onAssinado={() => {
+              setAssinouNaClicksign(true);
+              toast.success('Contrato assinado! Agora é só retirar sua moto no ponto.');
+            }}
+          />
+        )}
+        <Botao variante="contorno" className="mt-3" onClick={() => void abrirPdf()}>
+          Ver o {nomeDoc} (PDF)
+        </Botao>
       </Tela>
     );
   }

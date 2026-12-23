@@ -178,8 +178,8 @@ export const pagamentoAvulsoSchema = z.object({
 });
 export const pagamentoListQuerySchema = paginacaoQuerySchema.extend({
   status: z.nativeEnum(StatusPagamento).optional(),
-  /** ABERTOS = pendentes + atrasados (o que falta receber). */
-  situacao: z.enum(['ABERTOS']).optional(),
+  /** ABERTOS = pendentes + atrasados (o que falta receber); PIX_INFORMADO = em aberto com aviso de PIX do cliente. */
+  situacao: z.enum(['ABERTOS', 'PIX_INFORMADO']).optional(),
   /** Nome, CPF ou telefone do cliente. */
   busca: z.string().trim().max(80).optional(),
   tipo: z.nativeEnum(TipoPagamento).optional(),

@@ -22,6 +22,7 @@ const ROTULOS: Record<string, string> = {
   RASTREADOR_OFFLINE: 'Rastreador offline', MOVIMENTO_SEM_LOCACAO: 'Movimento sem locação', MOVIMENTO_COM_BLOQUEIO: 'Movimento com bloqueio',
   BLOQUEIO_PENDENTE: 'Bloqueio pendente', INADIMPLENCIA: 'Inadimplência', VIOLACAO: 'Violação', LOCACAO_VENCIDA: 'Locação vencida',
   DEVOLUCAO_NO_PONTO: 'Chegou ao ponto de devolução',
+  LOCACAO_APP: 'Locação pelo app', PAGAMENTO_INFORMADO: 'PIX para conferir', PIX_INFORMADO: 'PIX para conferir',
   // manutenção / sinistro / chamados
   PREVENTIVA: 'Preventiva', CORRETIVA: 'Corretiva', ROUBO: 'Roubo', FURTO: 'Furto', ACIDENTE: 'Acidente', INCENDIO: 'Incêndio',
   PNEU: 'Pneu', BATERIA: 'Bateria', PANE: 'Pane', ROUBO_FURTO: 'Roubo ou furto', OUTRO: 'Outro',

@@ -1,16 +1,19 @@
 'use client';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Bell, FileSignature, Lock, QrCode, Zap } from 'lucide-react';
+import { AlarmClock, Bell, FileSignature, Lock, QrCode, Repeat, Undo2, Zap } from 'lucide-react';
 import { MotoIcone } from '@/components/moto';
 import { LocalRetirada, type PontoRetirada } from '@/components/cliente/local-retirada';
 import { StatusCliente } from '@/components/cliente/status';
 import { TempoLocacao } from '@/components/cliente/tempo-locacao';
-import { Barra, BotaoLink, Cartao, Carregando, Tela, Vazio } from '@/components/cliente/ui';
-import { useGet } from '@/lib/cliente/hooks';
+import { Barra, Botao, BotaoLink, Cartao, Carregando, Confirmar, Tela, Vazio } from '@/components/cliente/ui';
+import { apiCliente } from '@/lib/cliente/api';
+import { useAcao, useGet } from '@/lib/cliente/hooks';
 import type { Me } from '@/lib/cliente/tipos';
-import { brl, data } from '@/lib/utils';
+import { brl, data, hora } from '@/lib/utils';
 
-interface MotoAtual { nome?: string | null; modelo: string; marca: string; cor: string | null; bateriaAtual: number | null; autonomiaKm: number | null; pontoRetirada: PontoRetirada | null }
+/** A moto como o cliente vê: "Veículo Preto - Mobloc" (só cor e marca da locadora). */
+interface MotoAtual { nome: string; cor: string | null; bateriaAtual: number | null; autonomiaKm: number | null; pontoRetirada: PontoRetirada | null }
 interface Atual {
   locacao: null | {
     id: string;
@@ -28,6 +31,7 @@ interface Atual {
     status: 'AGUARDANDO_PAGAMENTO' | 'CONFIRMADA';
     expiraEm: string;
     prazoInicio?: string;
+    peloApp?: boolean;
     plano: { nome: string; valorCentavos: number; caucaoCentavos: number } | null;
     moto: MotoAtual;
     pagamentos: Array<{ id: string; status: string; valorCentavos: number }>;
@@ -36,8 +40,6 @@ interface Atual {
   situacao?: string;
 }
 
-const nomeMoto = (m: MotoAtual) => m.nome || `${m.marca} ${m.modelo}`;
-const apoioMoto = (m: MotoAtual) => [m.cor, m.nome ? `${m.marca} ${m.modelo}` : null].filter(Boolean).join(' · ');
 
 function Bateria({ moto }: { moto: MotoAtual }) {
   const b = moto.bateriaAtual;
@@ -62,8 +64,7 @@ function CabecalhoMoto({ moto, rotulo, status }: { moto: MotoAtual; rotulo: stri
         <MotoIcone cor={moto.cor} tamanho="lg" />
         <div className="min-w-0">
           <p className="text-xs font-medium text-muted">{rotulo}</p>
-          <p className="truncate text-xl font-bold text-brand-navy">{nomeMoto(moto)}</p>
-          {apoioMoto(moto) && <p className="truncate text-sm text-muted">{apoioMoto(moto)}</p>}
+          <p className="text-xl font-bold leading-tight text-brand-navy">{moto.nome}</p>
         </div>
       </div>
       <div className="mt-3">
@@ -152,6 +153,8 @@ export default function MinhaMoto() {
             </Cartao>
           )}
 
+          {(l.status === 'PENDENTE_ASSINATURA' || l.status === 'PENDENTE_VISTORIA') && <Desistir tipo="locacao" id={l.id} />}
+
           {l.contratos
             .filter((c) => c.status === 'PENDENTE')
             .map((c) => (
@@ -186,39 +189,125 @@ export default function MinhaMoto() {
   );
 }
 
+/**
+ * Arrependimento: antes de retirar a moto o cliente desiste e recebe 100% do que pagou.
+ * Depois da retirada (vistoria de entrega), só pela central.
+ */
+function Desistir({ tipo, id }: { tipo: 'reserva' | 'locacao'; id: string }) {
+  const [aberto, setAberto] = useState(false);
+  const [devolucao, setDevolucao] = useState<string | null>(null);
+  const desistir = useAcao(
+    () => apiCliente<{ devolucao: string | null }>(tipo === 'reserva' ? `/me/reservas/${id}/cancelar` : `/me/locacoes/${id}/arrependimento`, { method: 'POST' }),
+    {
+      sucesso: tipo === 'reserva' ? 'Reserva cancelada' : 'Locação cancelada',
+      onSucesso: (r) => {
+        setAberto(false);
+        setDevolucao(r.devolucao);
+      },
+    },
+  );
+  if (devolucao) {
+    return (
+      <Cartao destaque="azul">
+        <p className="font-semibold text-brand-navy">Pedido de devolução registrado</p>
+        <p className="mt-0.5 text-sm text-muted">{devolucao} A equipe já foi avisada.</p>
+      </Cartao>
+    );
+  }
+  return (
+    <>
+      <Botao variante="contorno" onClick={() => setAberto(true)}>
+        <Undo2 className="h-4 w-4" aria-hidden /> Desistir e receber o valor de volta
+      </Botao>
+      <Confirmar
+        aberto={aberto}
+        titulo={tipo === 'reserva' ? 'Desistir desta reserva?' : 'Desistir desta locação?'}
+        texto={
+          <>
+            A moto é liberada para outra pessoa. Como você ainda não retirou, devolvemos <strong>100% do valor pago</strong> pelo mesmo meio de pagamento.
+          </>
+        }
+        acao="Desistir e pedir devolução"
+        carregando={desistir.isPending}
+        onConfirmar={() => desistir.mutate(undefined)}
+        onCancelar={() => setAberto(false)}
+      />
+    </>
+  );
+}
+
 function Reserva({ r }: { r: NonNullable<Atual['reserva']> }) {
   const aberto = r.pagamentos.find((pg) => pg.status === 'PENDENTE' || pg.status === 'ATRASADO');
   const aguardando = r.status === 'AGUARDANDO_PAGAMENTO';
   return (
     <>
+      {r.peloApp && <PrazoRetirada expiraEm={r.expiraEm} pago={!aguardando} />}
       <Cartao>
         <CabecalhoMoto moto={r.moto} rotulo={`Moto reservada${r.plano ? ` · plano ${r.plano.nome}` : ''}`} status={r.status} />
-        <p className="mt-2 text-sm text-muted">
-          Na retirada, procure a moto {r.moto.cor ? `${r.moto.cor.toLowerCase()} ` : ''}com o nome {r.moto.nome || r.moto.modelo}.
-        </p>
+        <p className="mt-2 text-sm text-muted">Na retirada, procure o {r.moto.nome.replace(' - ', ' da ')} no ponto indicado abaixo.</p>
         <Bateria moto={r.moto} />
         {r.prazoInicio && (
           <div className="mt-4">
-            <h2 className="mb-2 text-sm font-semibold text-brand-navy">{aguardando ? 'Prazo para pagar' : 'Prazo para retirar'}</h2>
+            <h2 className="mb-2 text-sm font-semibold text-brand-navy">{r.peloApp ? 'Prazo para retirar' : aguardando ? 'Prazo para pagar' : 'Prazo para retirar'}</h2>
             <TempoLocacao
               inicio={r.prazoInicio}
               fim={r.expiraEm}
               corMoto={r.moto.cor}
               rotuloInicio={aguardando ? 'Reservada em' : 'Confirmada em'}
-              rotuloFim={aguardando ? 'Pagar até' : 'Retirar até'}
+              rotuloFim={r.peloApp || !aguardando ? 'Retirar até' : 'Pagar até'}
               avisoVencida="O prazo da reserva acabou. Fale com a central."
             />
           </div>
         )}
-        <p className="mt-3 text-sm text-muted">{aguardando ? 'Pague dentro do prazo para garantir a moto.' : 'Na retirada você assina o contrato e faz a vistoria.'}</p>
+        <p className="mt-3 text-sm text-muted">{aguardando ? 'Pague agora pelo app para garantir a moto.' : 'Na retirada você assina o contrato e faz a vistoria.'}</p>
         {aberto && (
           <BotaoLink href={`/app/pagamentos/${aberto.id}`} className="mt-3">
             Pagar {brl(aberto.valorCentavos)}
           </BotaoLink>
         )}
+        <BotaoLink href={`/app/motos?trocar=${r.id}`} variante="secundario" className="mt-2">
+          <Repeat className="h-4 w-4" aria-hidden /> Trocar de moto
+        </BotaoLink>
       </Cartao>
       <LocalRetirada ponto={r.moto.pontoRetirada} />
+      <Desistir tipo="reserva" id={r.id} />
     </>
   );
+}
+
+/** Reserva feita pelo app: o prazo de retirada em destaque, com contagem em minutos. */
+function PrazoRetirada({ expiraEm, pago }: { expiraEm: string; pago: boolean }) {
+  const agora = useAgora();
+  const restante = Math.max(0, new Date(expiraEm).getTime() - agora);
+  const min = Math.floor(restante / 60_000);
+  const seg = Math.floor((restante % 60_000) / 1000);
+  const urgente = restante <= 10 * 60_000;
+  return (
+    <section
+      aria-label="Prazo para retirar a moto"
+      className={`mb-3 rounded-2xl p-4 text-white ${urgente ? 'bg-danger' : 'bg-brand-deep'}`}
+    >
+      <p className="flex items-center gap-2 text-sm font-semibold">
+        <AlarmClock className="h-5 w-5 shrink-0" aria-hidden /> Retire a moto até {hora(expiraEm)}
+      </p>
+      <p className="mt-1 text-4xl font-bold tabular-nums" aria-live="off">
+        {restante > 0 ? `${String(min).padStart(2, '0')}:${String(seg).padStart(2, '0')}` : 'Prazo encerrado'}
+      </p>
+      <p className="mt-1 text-sm text-white/90">
+        {restante > 0
+          ? `${pago ? 'Pagamento confirmado. ' : 'Pague pelo app e '}vá até o ponto de retirada. Se não retirar dentro do prazo, você perde a reserva e a moto volta para a frota.`
+          : 'A reserva expirou. Se você já pagou, o valor vira crédito ou é devolvido: fale com a central.'}
+      </p>
+    </section>
+  );
+}
+
+function useAgora() {
+  const [agora, setAgora] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setAgora(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return agora;
 }
 

@@ -112,6 +112,22 @@ Documentação: https://docs.cielo.com.br/cielo-smart (integração remota / Ord
 | `lerPedidoCielo()` | Nomes reais de `primary_product_name` (CREDITO/DEBITO/PIX) e `number_of_quotas` nas transações de produção |
 | Webhook | A Cielo não documenta assinatura: a URL só dispara a consulta autenticada |
 
+## 2a. Pagamento no app do cliente — PIX na chave + cartão pela Cielo (Link de Pagamento)
+
+### PIX na chave da empresa
+- Painel → **Configurações → Parâmetros → PIX no app do cliente**: chave (padrão `40.131.901/0001-37`), nome do recebedor (até 25 letras; em branco usa a razão social do contrato) e cidade (até 15; em branco usa a cidade do contrato).
+- O app gera o **BR Code** (QR Code e copia e cola) com o **valor exato** da fatura e o id da fatura como identificador (`shared/pix.ts`, padrão EMV do Banco Central, CRC16).
+- O banco **não avisa** a Mobloc: o cliente toca em **Já paguei** (com comprovante opcional, pasta `comprovantes`) → alerta `PAGAMENTO_INFORMADO` para Financeiro/Admin → **Financeiro → PIX para conferir → Conferir PIX** → a equipe confere no extrato e confirma com um clique (baixa PIX pelo valor exato, auditada, com quem confirmou).
+- Para confirmação automática do PIX seria preciso a API PIX do banco (cobrança dinâmica + webhook) — `TODO(pix)` quando a empresa contratar.
+
+### Cartão de crédito e débito — Link de Pagamento Cielo
+- Referência: https://docs.cielo.com.br/link/reference/lista-de-recursos (token `POST /api/public/v2/token`, link `POST /api/public/v1/products/`, situação `GET /api/public/v1/products/{id}/payments`, exclusão `DELETE /api/public/v1/products/{id}`).
+- Site Cielo → **Configurações → Dados cadastrais → Credenciais**: copie **ClientId** e **ClientSecret** do Link de Pagamento.
+- Painel → **Configurações → Integrações → Cielo — Link de Pagamento**: ClientId, ClientSecret, parcelas máximas no crédito e cartões aceitos (crédito e débito, só crédito ou só débito). **Testar conexão** (só gera o token) → **Ativar** → **Salvar**.
+- Site Cielo → configurações da loja → **URL de mudança de status**: `https://apimobloc.mobtec.com.br/api/v1/webhooks/cielo-link/<id da empresa>`. A notificação só dispara a consulta autenticada; a rotina `cartoes:sincronizar` (1 min) e o app (a cada 5 s enquanto o cliente paga) fazem a mesma consulta.
+- O cliente paga na página segura da Cielo (débito com autenticação do banco); aprovado (`Paid`) → **baixa automática** como cartão. Link vale 2 h; um link por fatura (outro só depois de cancelar o anterior).
+- `TODO(cielo)`: confirmar em produção os textos de `payment.status` e o formato da notificação de mudança de status (a API não depende do corpo).
+
 ## 2b. Pagamentos online no webapp — Pagar.me (API Core v5)
 
 > No painel o cartão Pagar.me fica escondido enquanto não estiver configurado (o balcão usa a Cielo). O código segue pronto para PIX/cartão online no webapp.
@@ -167,6 +183,11 @@ Use os cartões de teste da Pagar.me; para PIX em sandbox, simule o pagamento pe
    - `sign` → assinatura registrada · `auto_close`/`close`/`document_closed` → a API **baixa o PDF assinado** (com a trilha de evidências da Clicksign), guarda no storage com SHA-256, marca o contrato **ASSINADO** e avança a locação (contrato → `PENDENTE_VISTORIA`; aditivo → `ATIVA`), notificando o cliente;
    - `refusal`/`cancel`/`deadline` → contrato cancelado (motivo salvo) e equipe avisada para reenviar.
 4. Cancelar a locação cancela o envelope na Clicksign.
+
+### Assinatura dentro do app (recomendado)
+- Em **Integrações → Clicksign → Como o cliente assina**, escolha **Dentro do app Mobloc**. O signatário é criado com `communicate_events.signature_request = none` e o requisito `provide_evidence` com `auth: embedded_signature`; a Clicksign não manda link.
+- No app, a tela do contrato carrega o widget oficial (`https://cdn-public-library.clicksign.com/embedded/embedded.min-2.1.0.js`, `new Clicksign(<signer id>)`, `endpoint` = `https://app.clicksign.com` ou `https://sandbox.clicksign.com`, `origin` = endereço do painel). O cliente lê e assina ali; o webhook de sempre marca o contrato ASSINADO.
+- Sem essa opção, segue valendo o link por WhatsApp, e-mail ou SMS.
 
 ### Passo a passo (pelo painel — recomendado)
 1. Clicksign → **Configurações → API**: gere o **access token** (comece pelo **sandbox**).
@@ -236,3 +257,7 @@ Gere `DOCUMENT_ENCRYPTION_KEY` com `openssl rand -base64 32` (obrigatório em pr
 | Marcador | Onde | O quê |
 |---|---|---|
 | `TODO(config)` | `apps/api/src/modules/suporte/routes.ts` | WhatsApp/telefone da central (mover para configuração do tenant) |
+
+## 7. Hotel parceiro — Palace Hotel (Bitz Softwares)
+- O hotel usa o PMS da **Bitz Softwares** (bitzsoftwares.com.br). Não há API pública documentada; integração direta só com acesso liberado pela Bitz (comercial@bitzsoftwares.com.br · (46) 3025-2515) — `TODO(integracao)` em `modules/convenios/routes.ts`.
+- Enquanto isso: **Planos → Convênios** cria o convênio (ex.: Palace Hotel) e gera **códigos de hóspede** imprimíveis (uso único, válidos até o check-out). O hóspede digita o código no app (Perfil ou Motos) e vê os planos exclusivos; a equipe também libera na ficha do cliente.

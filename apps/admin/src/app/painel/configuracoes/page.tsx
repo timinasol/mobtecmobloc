@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
+import { normalizarChavePix } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Badge, Card, CardTitle, Field, Info, Input, PageHeader, Select, Textarea } from '@/components/ui/primitives';
@@ -61,13 +62,16 @@ function Parametros() {
     avisoTerminoMinutos: Number(p.avisoTerminoMinutos), toleranciaVencimentoMinutos: Number(p.toleranciaVencimentoMinutos), raioDevolucaoMetros: Number(p.raioDevolucaoMetros),
     checkinQrCode: p.checkinQrCode === 'true', raioCheckinMetros: Number(p.raioCheckinMetros),
     lembretesDiasAntes: (p.lembretesDiasAntes ?? '').split(',').filter(Boolean).map(Number),
+    reservaAppMinutos: Number(p.reservaAppMinutos), pixChave: p.pixChave ?? '', pixRecebedor: p.pixRecebedor ?? '', pixCidade: p.pixCidade ?? '',
   }), { sucesso: 'Parâmetros salvos (auditado)' });
+  const chaveValida = !p.pixChave || !!normalizarChavePix(p.pixChave);
   if (!data) return null;
   const campos: Array<[string, string, string]> = [
     ['toleranciaHoras', 'Tolerância de inadimplência (h)', 'Tempo após o vencimento até o bloqueio automático'],
     ['bloqueioAutomatico', 'Bloqueio automático', 'Bloqueia a moto do cliente em atraso depois da tolerância (só com a moto parada)'],
     ['lembretesDiasAntes', 'Lembretes (dias antes)', 'Separados por vírgula. Ex.: 2,0 = dois dias antes e no dia do vencimento'],
-    ['reservaHoras', 'Validade da reserva (h)', ''],
+    ['reservaHoras', 'Validade da reserva feita pela equipe (h)', ''],
+    ['reservaAppMinutos', 'Prazo para retirar a reserva do app (min)', 'O cliente vê a contagem regressiva; passou do prazo, perde a reserva'],
     ['bateriaMinima', 'Alerta de bateria (%)', ''],
     ['rastreadorOnlineHoras', 'Rastreador online nas últimas (h)', 'Requisito para locar'],
     ['slaChamadoHoras', 'SLA base de chamados (h)', ''],
@@ -87,7 +91,20 @@ function Parametros() {
         <div className="grid gap-4 sm:grid-cols-2">
           {campos.map(([k, rot, dica]) => <Field key={k} label={rot} dica={dica}>{k === 'bloqueioAutomatico' || k === 'kycAutomaticoApp' || k === 'bloqueioAoVencer' || k === 'checkinQrCode' ? <Select value={p[k]} onChange={(e) => setP({ ...p, [k]: e.target.value })}><option value="true">Ligado</option><option value="false">Desligado</option></Select> : <Input value={p[k] ?? ''} onChange={(e) => setP({ ...p, [k]: e.target.value })} />}</Field>)}
         </div>
-        {tem('configuracoes.editar') ? <Button className="mt-4" loading={salvar.isPending} onClick={() => salvar.mutate(undefined)}>Salvar</Button> : <p className="mt-4 text-xs text-muted">Seu perfil pode ver, mas não alterar estes parâmetros.</p>}
+        <CardTitle className="mt-6">PIX no app do cliente</CardTitle>
+        <p className="mb-3 text-sm text-muted">O app mostra o QR Code e o copia e cola com o valor exato de cada fatura nesta chave. O cliente avisa “Já paguei” e o financeiro confirma no painel.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Chave PIX" erro={chaveValida ? undefined : 'Chave inválida: use CNPJ, CPF, e-mail, celular com DDD ou chave aleatória.'} dica="CNPJ, CPF, e-mail, celular ou chave aleatória.">
+            <Input value={p.pixChave ?? ''} onChange={(e) => setP({ ...p, pixChave: e.target.value })} placeholder="40.131.901/0001-37" />
+          </Field>
+          <Field label="Nome do recebedor (até 25 letras)" dica="Em branco, usa a razão social do contrato.">
+            <Input value={p.pixRecebedor ?? ''} maxLength={25} onChange={(e) => setP({ ...p, pixRecebedor: e.target.value })} />
+          </Field>
+          <Field label="Cidade do recebedor (até 15 letras)" dica="Em branco, usa a cidade do contrato.">
+            <Input value={p.pixCidade ?? ''} maxLength={15} onChange={(e) => setP({ ...p, pixCidade: e.target.value })} />
+          </Field>
+        </div>
+        {tem('configuracoes.editar') ? <Button className="mt-4" loading={salvar.isPending} disabled={!chaveValida} onClick={() => salvar.mutate(undefined)}>Salvar</Button> : <p className="mt-4 text-xs text-muted">Seu perfil pode ver, mas não alterar estes parâmetros.</p>}
       </Card>
       <Card>
         <CardTitle>Empresa</CardTitle>

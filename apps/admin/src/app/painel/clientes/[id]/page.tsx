@@ -1,7 +1,7 @@
 'use client';
 import { use, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Copy, FileImage, KeyRound, MessageCircle, Send, ShieldCheck, ShieldAlert, Trash2, Upload, UserCheck } from 'lucide-react';
+import { Copy, FileImage, Hotel, KeyRound, MessageCircle, Send, ShieldCheck, ShieldAlert, Trash2, Upload, UserCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { conferenciaPresencialSchema, INSTRUCAO_DESAFIO, provaVidaSchema } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
@@ -95,6 +95,7 @@ export default function ClienteFicha({ params }: { params: Promise<{ id: string 
         </Card>
       </div>
       {(tem('clientes.cadastrar') || tem('clientes.trocar_senha')) && <AcessoApp clienteId={id} nome={c.nome} telefone={c.telefone} podeEnviar={tem('clientes.cadastrar')} podeSenha={tem('clientes.trocar_senha')} />}
+      {tem('clientes.convenio') && <ConvenioCliente clienteId={id} />}
       <CardTitle className="mt-6">Locações</CardTitle>
       <Tabela linhas={c.locacoes} chave={(l) => l.id} vazio="Sem locações." colunas={[
         { titulo: 'Moto', render: (l) => <MotoNome moto={l.moto} /> },
@@ -292,5 +293,45 @@ function ExcluirCliente({ clienteId, nome, aberto, onFechar }: { clienteId: stri
         <Button variant="danger" disabled={!confere} loading={acao.isPending} onClick={() => acao.mutate(undefined)}>Excluir cliente</Button>
       </div>
     </Dialog>
+  );
+}
+
+interface AcessoConvenio { id: string; validoAte: string; origem: string; convenio: { id: string; nome: string } }
+
+/** Hóspede de hotel parceiro: a equipe libera os planos exclusivos até o check-out (ou tira o acesso). */
+function ConvenioCliente({ clienteId }: { clienteId: string }) {
+  const acessos = useGet<AcessoConvenio[]>('/convenios/acessos', { clienteId });
+  const convenios = useGet<Array<{ id: string; nome: string; ativo: boolean }>>('/convenios');
+  const ativos = convenios.data?.filter((c) => c.ativo) ?? [];
+  const [convenioId, setConvenioId] = useState('');
+  const [checkout, setCheckout] = useState(() => new Date(Date.now() + 86_400_000).toISOString().slice(0, 10));
+  const liberar = useAcao(() => post('/convenios/acessos', { clienteId, convenioId: convenioId || ativos[0]?.id, validoAte: `${checkout}T23:59:59-03:00` }), { sucesso: 'Planos do convênio liberados' });
+  const revogar = useAcao((acessoId: string) => post(`/convenios/acessos/${acessoId}/revogar`), { sucesso: 'Acesso retirado' });
+  if (!convenios.data?.length) return null;
+  return (
+    <Card className="mt-6">
+      <CardTitle className="flex items-center gap-2"><Hotel className="h-4 w-4" aria-hidden /> Convênio (hóspede)</CardTitle>
+      {!!acessos.data?.length && (
+        <ul className="mb-3 divide-y divide-border rounded-lg border border-border">
+          {acessos.data.map((a) => (
+            <li key={a.id} className="flex flex-wrap items-center gap-2 p-3 text-sm">
+              <span className="flex-1">Planos <strong>{a.convenio.nome}</strong> liberados até {data(a.validoAte)} <span className="text-muted">({a.origem === 'CODIGO' ? 'código da recepção' : 'liberado pela equipe'})</span></span>
+              <Button variant="ghost" className="text-danger" loading={revogar.isPending && revogar.variables === a.id} onClick={() => revogar.mutate(a.id)}>Tirar acesso</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!!ativos.length && (
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="Convênio" className="min-w-48 flex-1">
+            <Select value={convenioId || ativos[0]?.id} onChange={(e) => setConvenioId(e.target.value)}>
+              {ativos.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            </Select>
+          </Field>
+          <Field label="Válido até (check-out)"><Input type="date" min={new Date().toISOString().slice(0, 10)} value={checkout} onChange={(e) => setCheckout(e.target.value)} /></Field>
+          <Button loading={liberar.isPending} disabled={!checkout} onClick={() => liberar.mutate(undefined)}>Liberar planos</Button>
+        </div>
+      )}
+    </Card>
   );
 }

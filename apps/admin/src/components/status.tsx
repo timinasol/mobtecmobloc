@@ -14,6 +14,8 @@ const MAPA: Record<string, [string, Tom]> = {
   AGUARDANDO_CHECKIN: ['Aguardando check-in', 'azul'],
   LOCACAO_VENCIDA: ['Locação vencida', 'vermelho'],
   DEVOLUCAO_NO_PONTO: ['No ponto de devolução', 'verde'],
+  LOCACAO_APP: ['Pelo app', 'azul'],
+  PAGAMENTO_INFORMADO: ['PIX para conferir', 'amarelo'],
   ATIVA: ['Ativa', 'verde'],
   VENCIDA: ['Vencida', 'vermelho'],
   ENCERRADA: ['Encerrada', 'neutro'],

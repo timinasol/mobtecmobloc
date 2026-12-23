@@ -50,7 +50,9 @@ export const pagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
     const q = req.query;
     const where = {
       tenantId,
-      ...(q.status ? { status: q.status } : q.situacao === 'ABERTOS' ? { status: { in: ['PENDENTE' as const, 'ATRASADO' as const] } } : {}),
+      ...(q.status ? { status: q.status } : q.situacao === 'ABERTOS' || q.situacao === 'PIX_INFORMADO' ? { status: { in: ['PENDENTE' as const, 'ATRASADO' as const] } } : {}),
+      // Cliente avisou que pagou o PIX na chave: o financeiro confere no banco e dá baixa.
+      ...(q.situacao === 'PIX_INFORMADO' ? { informadoPagoEm: { not: null } } : {}),
       ...(q.tipo ? { tipo: q.tipo } : {}),
       ...(q.locacaoId ? { locacaoId: q.locacaoId } : {}),
       ...(q.clienteId || q.busca
@@ -66,7 +68,7 @@ export const pagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
     const [data, total, somas] = await Promise.all([
       db.pagamento.findMany({
         where,
-        orderBy: { vencimento: 'desc' },
+        orderBy: q.situacao === 'PIX_INFORMADO' ? { informadoPagoEm: 'asc' } : { vencimento: 'desc' },
         include: { partes: { orderBy: { createdAt: 'asc' } }, locacao: { select: { id: true, cliente: { select: { id: true, nome: true } }, moto: { select: { nome: true, cor: true, chassi: true, modelo: true } } } }, reserva: { select: { id: true, cliente: { select: { id: true, nome: true } }, moto: { select: { nome: true, cor: true, chassi: true, modelo: true } } } } },
         omit: { gatewayPayload: true },
         ...toSkipTake(q),

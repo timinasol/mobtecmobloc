@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { Download, RefreshCw, Search } from 'lucide-react';
+import { BadgeCheck, Download, FileImage, RefreshCw, Search } from 'lucide-react';
 import { descreverParte, type ParteRecebimento } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -10,7 +10,7 @@ import { Status } from '@/components/status';
 import { CobrarDialog } from '@/components/cobrar';
 import { ReceberDialog, type CobrancaReceber } from '@/components/receber';
 import { post, useAcao, useGet } from '@/hooks/use-api';
-import { baixar } from '@/lib/api';
+import { api, baixar } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { brl, cn, data, dataHora } from '@/lib/utils';
 import { rotulo } from '@/lib/rotulos';
@@ -19,13 +19,14 @@ type Parte = Pick<ParteRecebimento, 'metodo' | 'tipoCartao' | 'parcelas' | 'band
 interface Pessoa { id: string; cliente: { id: string; nome: string }; moto: { chassi: string; modelo?: string } }
 interface Pag {
   id: string; tipo: string; status: string; metodo: string | null; valorCentavos: number; valorPagoCentavos: number | null; vencimento: string; pagoEm: string | null;
-  descricao: string | null; observacao: string | null; locacao: Pessoa | null; reserva?: Pessoa | null; partes?: Array<Omit<Parte, 'tipoCartao' | 'parcelas' | 'bandeira'> & { tipoCartao: 'CREDITO' | 'DEBITO' | null; parcelas: number | null; bandeira: string | null }>;
+  descricao: string | null; observacao: string | null; informadoPagoEm?: string | null; comprovanteKey?: string | null; locacao: Pessoa | null; reserva?: Pessoa | null; partes?: Array<Omit<Parte, 'tipoCartao' | 'parcelas' | 'bandeira'> & { tipoCartao: 'CREDITO' | 'DEBITO' | null; parcelas: number | null; bandeira: string | null }>;
 }
 interface Valor { valor: number; quantidade: number }
 interface Lista { data: Pag[]; meta: { page: number; pageSize: number; total: number; totalPages: number }; resumo: { venceHoje: Valor; atrasado: Valor; recebidoHoje: Valor; recebidoMes: Valor } }
 
 const ABAS = [
   { id: 'abertos', nome: 'A receber', filtro: { situacao: 'ABERTOS' } },
+  { id: 'pix', nome: 'PIX para conferir', filtro: { situacao: 'PIX_INFORMADO' } },
   { id: 'atrasados', nome: 'Atrasados', filtro: { status: 'ATRASADO' } },
   { id: 'pagos', nome: 'Recebidos', filtro: { status: 'PAGO' } },
   { id: 'todos', nome: 'Todos', filtro: {} },
@@ -59,6 +60,9 @@ export default function FinanceiroPage() {
   const [cobrar, setCobrar] = useState<string | null>(null);
   const [receber, setReceber] = useState<CobrancaReceber | null>(null);
   const [estorno, setEstorno] = useState<Pag | null>(null);
+  const [conferirPix, setConferirPix] = useState<Pag | null>(null);
+  const pixAvisados = useGet<Lista>('/pagamentos', { situacao: 'PIX_INFORMADO', pageSize: 1 }, { refetchInterval: 60_000 });
+  const qtdPix = pixAvisados.data?.meta.total ?? 0;
   const conciliar = useAcao(() => post<{ verificados: number; confirmados: number }>('/pagamentos/conciliar'), { sucesso: 'Conciliação concluída' });
   const podeReceber = tem('pagamentos.receber');
   const podeEstornar = tem('pagamentos.estornar');
@@ -66,11 +70,12 @@ export default function FinanceiroPage() {
   const podeCobrar = tem('pagamentos.cobrar');
   const res = r?.resumo;
   const abrirReceber = (p: Pag) => setReceber({ id: p.id, valorCentavos: p.valorCentavos, descricao: p.descricao, cliente: pessoa(p)?.cliente.nome });
-  const vazio = aba === 'abertos' ? 'Nada a receber agora.' : aba === 'atrasados' ? 'Ninguém atrasado.' : 'Nenhum pagamento encontrado.';
+  const vazio = aba === 'abertos' ? 'Nada a receber agora.' : aba === 'pix' ? 'Nenhum PIX para conferir. Quando o cliente tocar em “Já paguei” no app, ele aparece aqui.' : aba === 'atrasados' ? 'Ninguém atrasado.' : 'Nenhum pagamento encontrado.';
   const aberta = (p: Pag) => ['PENDENTE', 'ATRASADO'].includes(p.status);
   const acoes = (p: Pag) => (
     <>
-      {podeReceber && aberta(p) && <Button size="sm" onClick={() => abrirReceber(p)}>Receber</Button>}
+      {podeReceber && aberta(p) && p.informadoPagoEm && <Button size="sm" onClick={() => setConferirPix(p)}><BadgeCheck className="h-4 w-4" aria-hidden /> Conferir PIX</Button>}
+      {podeReceber && aberta(p) && <Button size="sm" variant={p.informadoPagoEm ? 'outline' : undefined} onClick={() => abrirReceber(p)}>Receber</Button>}
       {podeCobrar && aberta(p) && <Button size="sm" variant="outline" onClick={() => setCobrar(p.id)}>Enviar PIX</Button>}
       {podeEstornar && (aberta(p) || p.status === 'PAGO') && <Button size="sm" variant="ghost" onClick={() => setEstorno(p)}>{p.status === 'PAGO' ? 'Estornar' : 'Cancelar'}</Button>}
     </>
@@ -97,7 +102,7 @@ export default function FinanceiroPage() {
           {ABAS.map((a) => (
             <button key={a.id} role="tab" aria-selected={aba === a.id} onClick={() => setAba(a.id)}
               className={cn('h-9 whitespace-nowrap rounded-md px-4 text-sm font-medium transition-colors duration-150', aba === a.id ? 'bg-brand-blue text-white' : 'text-brand-navy hover:bg-bg')}>
-              {a.nome}
+              {a.nome}{a.id === 'pix' && qtdPix > 0 && <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-xs font-semibold text-white">{qtdPix}</span>}
             </button>
           ))}
         </div>
@@ -119,6 +124,7 @@ export default function FinanceiroPage() {
           <div className="min-w-0">
             <div className="font-medium">{pessoa(p)?.cliente.nome ?? '—'}</div>
             <div className="text-xs text-muted">{rotulo(p.tipo)}{p.descricao ? ` · ${p.descricao}` : ''}</div>
+            {aberta(p) && p.informadoPagoEm && <div className="text-xs font-medium text-brand-blue">Cliente informou PIX em {dataHora(p.informadoPagoEm)}</div>}
           </div>
         ) },
         { titulo: 'Vencimento', render: (p) => {
@@ -141,7 +147,7 @@ export default function FinanceiroPage() {
         {r?.data.map((p) => {
           const atraso = ['PENDENTE', 'ATRASADO'].includes(p.status) ? diasAtraso(p.vencimento) : 0;
           return (
-            <div key={p.id} className="rounded-xl border border-border bg-white p-4">
+            <div key={p.id} className="min-w-0 rounded-xl border border-border bg-white p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="truncate font-medium">{pessoa(p)?.cliente.nome ?? '—'}</p>
@@ -154,6 +160,7 @@ export default function FinanceiroPage() {
                 <span>vence {data(p.vencimento)}</span>
                 {atraso > 0 && <span className="font-medium text-danger">{atraso} dia(s) de atraso</span>}
                 {p.status === 'PAGO' && <span>{formaPaga(p)}</span>}
+                {aberta(p) && p.informadoPagoEm && <span className="font-medium text-brand-blue">PIX informado {dataHora(p.informadoPagoEm)}</span>}
               </div>
               <div className="mt-3 flex flex-wrap gap-2 [&>button]:min-h-11 [&>button:first-child]:flex-1">{acoes(p)}</div>
             </div>
@@ -164,7 +171,59 @@ export default function FinanceiroPage() {
       <CobrarDialog pagamentoId={cobrar} onFechar={() => setCobrar(null)} />
       <ReceberDialog cobranca={receber} onFechar={() => setReceber(null)} />
       <EstornoDialog pag={estorno} onFechar={() => setEstorno(null)} />
+      {conferirPix && <ConferirPixDialog pag={conferirPix} onFechar={() => setConferirPix(null)} />}
     </>
+  );
+}
+
+/**
+ * PIX na chave da empresa avisado pelo cliente: o financeiro confere no extrato e confirma com um clique.
+ * A baixa registra PIX pelo valor exato, quem confirmou e quando (auditado), igual à baixa do balcão.
+ */
+function ConferirPixDialog({ pag, onFechar }: { pag: Pag; onFechar: () => void }) {
+  const [comprovante, setComprovante] = useState<string | null>(null);
+  const [abrindo, setAbrindo] = useState(false);
+  const confirmar = useAcao(
+    () => post(`/pagamentos/${pag.id}/baixa-manual`, { partes: [{ metodo: 'PIX', valorCentavos: pag.valorCentavos }], observacao: 'PIX na chave conferido no extrato (avisado pelo cliente no app)' }),
+    { sucesso: 'PIX confirmado. O cliente já vê a fatura paga.', onSucesso: onFechar },
+  );
+  async function verComprovante() {
+    setAbrindo(true);
+    try {
+      const r = await api<{ url: string }>(`/pagamentos/${pag.id}/comprovante`);
+      setComprovante(r.url);
+    } finally {
+      setAbrindo(false);
+    }
+  }
+  const nome = pessoa(pag)?.cliente.nome ?? 'o cliente';
+  const pdf = comprovante?.split('?')[0]?.endsWith('.pdf');
+  return (
+    <Dialog aberto onFechar={onFechar} titulo={`Conferir PIX de ${nome}`}>
+      <div className="rounded-lg bg-bg p-4">
+        <p className="text-2xl font-semibold">{brl(pag.valorCentavos)}</p>
+        <p className="text-sm text-muted">{rotulo(pag.tipo)}{pag.descricao ? ` · ${pag.descricao}` : ''}</p>
+        <p className="mt-1 text-sm">Avisado no app em {dataHora(pag.informadoPagoEm)}</p>
+      </div>
+      <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm">
+        <li>Abra o extrato da conta da chave PIX.</li>
+        <li>Ache um PIX de <strong>{brl(pag.valorCentavos)}</strong> perto desse horário (a identificação traz o código da fatura).</li>
+        <li>Só confirme se o dinheiro já está na conta.</li>
+      </ol>
+      {pag.comprovanteKey && (
+        <div className="mt-3">
+          {comprovante ? (
+            pdf ? <a href={comprovante} target="_blank" rel="noreferrer" className="text-sm font-medium text-brand-blue underline">Abrir comprovante (PDF)</a> : <img src={comprovante} alt={`Comprovante do PIX de ${nome}`} className="max-h-80 w-full rounded-lg border border-border object-contain" />
+          ) : (
+            <Button variant="outline" loading={abrindo} onClick={() => void verComprovante()}><FileImage className="h-4 w-4" aria-hidden /> Ver comprovante enviado</Button>
+          )}
+        </div>
+      )}
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
+        <Button variant="outline" onClick={onFechar}>Ainda não caiu</Button>
+        <Button loading={confirmar.isPending} onClick={() => confirmar.mutate(undefined)}>Confirmar PIX de {brl(pag.valorCentavos)}</Button>
+      </div>
+    </Dialog>
   );
 }
 

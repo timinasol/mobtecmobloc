@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { use, useState } from 'react';
-import { FileText, Pencil, Trash2 } from 'lucide-react';
+import { FileText, Pencil, Printer, Trash2 } from 'lucide-react';
 import { descreverParte, mascaraMoeda, type LocacaoResponse } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
 import { SeletorMoto } from '@/components/moto';
@@ -38,6 +38,30 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
   async function abrirPdf(contratoId: string) {
     const r = await api<{ url: string }>(`/contratos/${contratoId}/pdf`);
     window.open(r.url, '_blank');
+  }
+
+  /** Imprime o contrato no balcão: carrega o PDF num quadro escondido e abre a impressão; sem isso, abre o PDF para imprimir pelo navegador. */
+  async function imprimirPdf(contratoId: string) {
+    const r = await api<{ url: string }>(`/contratos/${contratoId}/pdf`);
+    try {
+      const res = await fetch(r.url);
+      if (!res.ok) throw new Error();
+      const blob = URL.createObjectURL(await res.blob());
+      const quadro = document.createElement('iframe');
+      quadro.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
+      quadro.src = blob;
+      quadro.onload = () => {
+        quadro.contentWindow?.focus();
+        quadro.contentWindow?.print();
+        setTimeout(() => {
+          quadro.remove();
+          URL.revokeObjectURL(blob);
+        }, 60_000);
+      };
+      document.body.appendChild(quadro);
+    } catch {
+      window.open(r.url, '_blank');
+    }
   }
 
   return (
@@ -80,6 +104,10 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
               <button onClick={() => abrirPdf(c.id)} className="flex w-full items-center gap-3 text-left hover:text-brand-blue">
                 <FileText className="h-5 w-5 text-brand-blue" /> {c.tipo === 'CONTRATO' ? 'Contrato' : 'Aditivo'} <span className="ml-auto"><Status valor={c.status} /></span>
               </button>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" onClick={() => void abrirPdf(c.id)}><FileText className="h-4 w-4" aria-hidden /> Ver PDF</Button>
+                <Button size="sm" variant="outline" onClick={() => void imprimirPdf(c.id)}><Printer className="h-4 w-4" aria-hidden /> Imprimir</Button>
+              </div>
               {c.provedorAssinatura === 'CLICKSIGN' && (
                 <div className="mt-2 flex items-center justify-between text-xs text-muted">
                   <span>Clicksign · {c.statusExterno ?? '—'}</span>
@@ -90,7 +118,7 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
           )) : (
             <div className="text-sm text-muted">Nenhum contrato. <Button size="sm" variant="outline" loading={gerarContrato.isPending} onClick={() => gerarContrato.mutate(undefined)}>Gerar</Button></div>
           )}
-          <p className="mt-2 text-xs text-muted">{l.contratos?.some((c) => c.provedorAssinatura === 'CLICKSIGN') ? 'Assinatura pela Clicksign: o cliente recebe o link por e-mail/WhatsApp; a confirmação chega por webhook.' : 'O cliente assina pelo app (leitura completa + assinatura + evidências).'}</p>
+          <p className="mt-2 text-xs text-muted">{l.contratos?.some((c) => c.provedorAssinatura === 'CLICKSIGN') ? 'Assinatura pela Clicksign (no app do cliente ou pelo link enviado); a confirmação chega sozinha. A assinatura é obrigatória antes da vistoria de entrega.' : 'O cliente assina pelo app (leitura completa + assinatura + evidências). A assinatura é obrigatória antes da vistoria de entrega.'}</p>
         </Card>
         <Card>
           <CardTitle>Fluxo</CardTitle>
