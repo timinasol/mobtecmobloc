@@ -1,7 +1,7 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Bell, ChevronRight, ClipboardCheck, CreditCard, Download, FileText, LogOut, ScanFace, Shield, Trash2 } from 'lucide-react';
+import { Bell, ChevronRight, ClipboardCheck, CreditCard, Download, FileText, KeyRound, LogOut, ScanFace, Shield, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { mascaraCpf, mascaraTelefone } from '@mobloc/shared';
 import { InstalarApp } from '@/components/cliente/instalar-app';
@@ -72,6 +72,9 @@ export default function PerfilPage() {
       <Cartao>
         <ItemLink href="/app/verificacao" icone={<ScanFace className={icone} aria-hidden />}>
           Verificação de identidade
+        </ItemLink>
+        <ItemLink href="/app/perfil/senha" icone={<KeyRound className={icone} aria-hidden />}>
+          Trocar senha
         </ItemLink>
         <ItemLink href="/app/perfil/cartoes" icone={<CreditCard className={icone} aria-hidden />}>
           Cartões salvos

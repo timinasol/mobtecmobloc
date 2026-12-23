@@ -81,7 +81,7 @@ export const pagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/', { preHandler: financeiro, schema: { tags, summary: 'Lançar cobrança avulsa (multa, avaria, outro)', security, body: pagamentoAvulsoSchema, response: { 201: pagamentoResponseSchema, ...erros } } }, async (req, reply) => {
     const ctx = requestContext(req);
-    const loc = await ctx.db.locacao.findFirst({ where: { id: req.body.locacaoId, tenantId: ctx.tenantId } });
+    const loc = await ctx.db.locacao.findFirst({ where: { id: req.body.locacaoId, tenantId: ctx.tenantId, deletedAt: null } });
     if (!loc) throw new NotFoundError('Locação');
     const p = await ctx.db.pagamento.create({ data: { ...req.body, tenantId: ctx.tenantId, status: 'PENDENTE' } });
     await registrarAuditoria(ctx.db, ctx.audit, { acao: 'COBRANCA_AVULSA_LANCADA', entidade: 'Pagamento', entidadeId: p.id, depois: p });

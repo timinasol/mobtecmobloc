@@ -21,6 +21,19 @@ export const locacaoRenovarSchema = z.object({
 });
 export type LocacaoRenovarInput = z.infer<typeof locacaoRenovarSchema>;
 
+/** Edição pela equipe: datas, valores e observações (só observações em locação encerrada ou cancelada). */
+export const locacaoUpdateSchema = z
+  .object({
+    dataInicio: z.coerce.date(),
+    dataFim: z.coerce.date(),
+    valorCentavos: z.number().int().min(0),
+    caucaoCentavos: z.number().int().min(0),
+    observacoes: z.string().trim().max(2000).nullable(),
+  })
+  .partial()
+  .refine((o) => Object.keys(o).length > 0, { message: 'Envie ao menos um campo' });
+export type LocacaoUpdateInput = z.infer<typeof locacaoUpdateSchema>;
+
 export const locacaoListQuerySchema = paginacaoQuerySchema.extend({
   status: z.nativeEnum(StatusLocacao).optional(),
   statusPagamento: z.nativeEnum(StatusPagamento).optional(),

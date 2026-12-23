@@ -1,6 +1,6 @@
 'use client';
 import { use, useEffect, useState } from 'react';
-import { Copy, FileImage, MessageCircle, Send, ShieldCheck, ShieldAlert, Upload, UserCheck } from 'lucide-react';
+import { Copy, FileImage, KeyRound, MessageCircle, Send, ShieldCheck, ShieldAlert, Upload, UserCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { conferenciaPresencialSchema, INSTRUCAO_DESAFIO, provaVidaSchema } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
@@ -87,7 +87,7 @@ export default function ClienteFicha({ params }: { params: Promise<{ id: string 
           {!c.financeiro.length && <p className="text-sm text-muted">Sem faturas.</p>}
         </Card>
       </div>
-      {tem('clientes.cadastrar') && <AcessoApp clienteId={id} telefone={c.telefone} />}
+      {(tem('clientes.cadastrar') || tem('clientes.trocar_senha')) && <AcessoApp clienteId={id} nome={c.nome} telefone={c.telefone} podeEnviar={tem('clientes.cadastrar')} podeSenha={tem('clientes.trocar_senha')} />}
       <CardTitle className="mt-6">Locações</CardTitle>
       <Tabela linhas={c.locacoes} chave={(l) => l.id} vazio="Sem locações." colunas={[
         { titulo: 'Moto', render: (l) => <MotoNome moto={l.moto} /> },
@@ -192,8 +192,9 @@ function EnviarDocumento({ clienteId }: { clienteId: string }) {
 }
 
 /** Link para o cliente criar a senha do app. A equipe só vê o link enquanto o cliente cadastrado no painel não criou a senha. */
-function AcessoApp({ clienteId, telefone }: { clienteId: string; telefone: string | null }) {
+function AcessoApp({ clienteId, nome, telefone, podeEnviar, podeSenha }: { clienteId: string; nome: string; telefone: string | null; podeEnviar: boolean; podeSenha: boolean }) {
   const [link, setLink] = useState<string | null>(null);
+  const [senha, setSenha] = useState(false);
   useEffect(() => setLink(lerLinkAcesso(clienteId)), [clienteId]);
   const reenviar = useAcao(() => post<{ ok: true; linkAcesso: string | null }>(`/clientes/${clienteId}/enviar-acesso`), {
     sucesso: 'Link enviado por e-mail e WhatsApp',
@@ -217,8 +218,43 @@ function AcessoApp({ clienteId, telefone }: { clienteId: string; telefone: strin
           </div>
         </div>
       )}
-      <Button variant={link ? 'ghost' : 'outline'} className="mt-3 min-h-11" loading={reenviar.isPending} onClick={() => reenviar.mutate(undefined)}><Send className="h-4 w-4" aria-hidden /> Reenviar link de acesso</Button>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {podeEnviar && <Button variant={link ? 'ghost' : 'outline'} className="min-h-11" loading={reenviar.isPending} onClick={() => reenviar.mutate(undefined)}><Send className="h-4 w-4" aria-hidden /> Reenviar link de acesso</Button>}
+        {podeSenha && <Button variant="outline" className="min-h-11" onClick={() => setSenha(true)}><KeyRound className="h-4 w-4" aria-hidden /> Definir nova senha</Button>}
+      </div>
+      {senha && <NovaSenhaDialog clienteId={clienteId} nome={nome} onFechar={() => setSenha(false)} />}
     </Card>
+  );
+}
+
+/** Senha fácil de ditar no balcão: sem letras e números que se confundem (0/O, 1/l/I). */
+function gerarSenha(): string {
+  const letras = 'abcdefghjkmnpqrstuvwxyz';
+  const numeros = '23456789';
+  const aleatorio = (fonte: string) => fonte[crypto.getRandomValues(new Uint32Array(1))[0]! % fonte.length];
+  return Array.from({ length: 5 }, () => aleatorio(letras)).join('') + Array.from({ length: 3 }, () => aleatorio(numeros)).join('');
+}
+
+function NovaSenhaDialog({ clienteId, nome, onFechar }: { clienteId: string; nome: string; onFechar: () => void }) {
+  const [novaSenha, setNovaSenha] = useState('');
+  const [tocado, setTocado] = useState(false);
+  const curta = novaSenha.length < 8;
+  const acao = useAcao(() => post(`/clientes/${clienteId}/senha`, { novaSenha }), { sucesso: 'Senha alterada. Passe a nova senha ao cliente.', onSucesso: onFechar });
+  return (
+    <Dialog aberto onFechar={onFechar} titulo={`Nova senha de ${nome}`}>
+      <p className="text-sm text-muted">O cliente passa a entrar no Mobloc (/app) com esta senha. Links antigos de criar ou redefinir senha deixam de valer.</p>
+      <Field label="Nova senha" className="mt-3" erro={tocado && curta ? 'Use ao menos 8 caracteres.' : undefined} dica="Pelo menos 8 caracteres. O cliente pode trocar depois em Perfil.">
+        <div className="flex gap-2">
+          <Input value={novaSenha} autoComplete="off" spellCheck={false} className="min-h-11 min-w-0 flex-1 font-mono" onChange={(e) => { setNovaSenha(e.target.value); setTocado(false); }} onBlur={() => setTocado(novaSenha.length > 0)} />
+          <Button variant="outline" className="min-h-11" onClick={() => { setNovaSenha(gerarSenha()); setTocado(false); }}>Gerar</Button>
+        </div>
+      </Field>
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
+        {novaSenha && !curta && <Button variant="ghost" className="mr-auto min-h-11" onClick={() => { void navigator.clipboard.writeText(novaSenha); toast.success('Senha copiada'); }}><Copy className="h-4 w-4" aria-hidden /> Copiar</Button>}
+        <Button variant="outline" className="min-h-11" onClick={onFechar}>Cancelar</Button>
+        <Button className="min-h-11 whitespace-nowrap" disabled={curta} loading={acao.isPending} onClick={() => acao.mutate(undefined)}>Salvar senha</Button>
+      </div>
+    </Dialog>
   );
 }
 

@@ -9,6 +9,7 @@ import {
   idParamSchema,
   kycDecisaoSchema,
   listaRestritivaSchema,
+  senhaSchema,
   type ConferenciaPresencial,
 } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
@@ -155,6 +156,33 @@ export const clienteRoutes: FastifyPluginAsyncZod = async (app) => {
   );
 
   app.post(
+    '/:id/senha',
+    {
+      preHandler: app.requirePermission('clientes.trocar_senha'),
+      config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+      schema: {
+        tags,
+        summary: 'Definir uma nova senha para o cliente (no balcão). Links de criar/redefinir senha anteriores param de valer. Auditado, sem a senha',
+        security,
+        params: idParamSchema,
+        body: z.object({ novaSenha: senhaSchema }),
+        response: { 200: z.object({ ok: z.literal(true) }), ...erros },
+      },
+    },
+    async (req) => {
+      const ctx = requestContext(req);
+      const user = await ctx.db.user.findFirst({ where: { id: req.params.id, tenantId: ctx.tenantId, role: 'CLIENTE', deletedAt: null }, select: { id: true } });
+      if (!user) throw new NotFoundError('Cliente');
+      const senhaHash = await hashSenha(req.body.novaSenha);
+      await ctx.db.$transaction(async (tx) => {
+        await tx.user.update({ where: { id: user.id, tenantId: ctx.tenantId }, data: { senhaHash } });
+        await registrarAuditoria(tx, ctx.audit, { acao: 'SENHA_CLIENTE_DEFINIDA', entidade: 'User', entidadeId: user.id });
+      });
+      return { ok: true as const };
+    },
+  );
+
+  app.post(
     '/:id/documentos',
     {
       preHandler: cadastrar,
@@ -254,7 +282,7 @@ export const clienteRoutes: FastifyPluginAsyncZod = async (app) => {
         createdAt: true,
         clienteProfile: { select: perfilSelect },
         documentos: { where: { deletedAt: null }, select: { id: true, tipo: true, mimeType: true, tamanhoBytes: true, createdAt: true, provaVida: true } },
-        locacoes: { orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, status: true, statusPagamento: true, dataInicio: true, dataFim: true, valorCentavos: true, moto: { select: { nome: true, chassi: true, modelo: true, cor: true } } } },
+        locacoes: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, status: true, statusPagamento: true, dataInicio: true, dataFim: true, valorCentavos: true, moto: { select: { nome: true, chassi: true, modelo: true, cor: true } } } },
       },
     });
     if (!cliente) throw new NotFoundError('Cliente');

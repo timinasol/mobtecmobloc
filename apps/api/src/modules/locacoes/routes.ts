@@ -3,7 +3,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { errorResponseSchema, idParamSchema, locacaoCreateSchema, locacaoListQuerySchema, locacaoListResponseSchema, locacaoRenovarSchema, locacaoResponseSchema, Role } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { LocacaoService } from './service';
-import { encerrarLocacaoSchema, trocarMotoSchema } from '@mobloc/shared';
+import { encerrarLocacaoSchema, locacaoUpdateSchema, trocarMotoSchema } from '@mobloc/shared';
 import { z } from 'zod';
 
 const erros = {
@@ -112,6 +112,48 @@ export const locacaoRoutes: FastifyPluginAsyncZod = async (app) => {
     async (req) => {
       const { ctx, service } = svc(req);
       return service.cancelar(req.params.id, req.body.motivo, ctx.audit);
+    },
+  );
+
+  app.patch(
+    '/:id',
+    {
+      preHandler: app.requirePermission('locacoes.editar'),
+      schema: {
+        tags: ['Locações'],
+        summary: 'Editar locação (datas, valor, caução, observações)',
+        description:
+          'Encerrada ou cancelada: só observações. Valor/caução ajustam a cobrança em aberto (recusa se já paga ou enviada ao cliente/maquininha). ' +
+          'Vencida com devolução nova no futuro volta a `ATIVA`. Auditado.',
+        security,
+        params: idParamSchema,
+        body: locacaoUpdateSchema,
+        response: { 200: locacaoResponseSchema, ...erros },
+      },
+    },
+    async (req) => {
+      const { ctx, service } = svc(req);
+      return service.editar(req.params.id, req.body, ctx.audit);
+    },
+  );
+
+  app.delete(
+    '/:id',
+    {
+      preHandler: app.requirePermission('locacoes.excluir'),
+      schema: {
+        tags: ['Locações'],
+        summary: 'Excluir locação (soft delete)',
+        description: 'Recusa com a moto na rua (ATIVA/VENCIDA) ou com renovações. Não iniciada é cancelada antes. Pagamentos recebidos ficam no financeiro. Auditado.',
+        security,
+        params: idParamSchema,
+        body: encerrarLocacaoSchema,
+        response: { 200: z.object({ ok: z.literal(true) }), ...erros },
+      },
+    },
+    async (req) => {
+      const { ctx, service } = svc(req);
+      return service.excluir(req.params.id, req.body.motivo, ctx.audit);
     },
   );
 

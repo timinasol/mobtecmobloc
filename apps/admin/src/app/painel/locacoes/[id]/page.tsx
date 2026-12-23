@@ -1,20 +1,21 @@
 'use client';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { use, useState } from 'react';
-import { FileText } from 'lucide-react';
-import { descreverParte, type LocacaoResponse } from '@mobloc/shared';
+import { FileText, Pencil, Trash2 } from 'lucide-react';
+import { descreverParte, mascaraMoeda, type LocacaoResponse } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
 import { SeletorMoto } from '@/components/moto';
 import { Dialog } from '@/components/ui/dialog';
-import { Card, CardTitle, Field, Info, PageHeader, Textarea } from '@/components/ui/primitives';
+import { Card, CardTitle, Field, Info, Input, PageHeader, Textarea } from '@/components/ui/primitives';
 import { Tabela } from '@/components/ui/table';
 import { Status } from '@/components/status';
 import { CobrarDialog } from '@/components/cobrar';
 import { ReceberDialog, type CobrancaReceber } from '@/components/receber';
-import { post, useAcao, useGet } from '@/hooks/use-api';
+import { del, patch, post, useAcao, useGet } from '@/hooks/use-api';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { brl, data, dataHora } from '@/lib/utils';
+import { brl, data, dataHora, reaisParaCentavos } from '@/lib/utils';
 import { rotulo } from '@/lib/rotulos';
 
 export default function LocacaoDetalhe({ params }: { params: Promise<{ id: string }> }) {
@@ -26,6 +27,8 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
   const [cobrar, setCobrar] = useState<string | null>(null);
   const [receber, setReceber] = useState<CobrancaReceber | null>(null);
   const [liberar, setLiberar] = useState(false);
+  const [editar, setEditar] = useState(false);
+  const [excluir, setExcluir] = useState(false);
   const checkinManual = useAcao(() => post(`/locacoes/${id}/checkin-manual`, {}), { sucesso: 'Moto liberada. O tempo da locação começou agora.', onSucesso: () => setLiberar(false) });
   const renovar = useAcao(() => post(`/locacoes/${id}/renovar`, {}), { sucesso: 'Renovação criada (aditivo + fatura)' });
   const reenviar = useAcao((contratoId: string) => post(`/contratos/${contratoId}/reenviar`), { sucesso: 'Link de assinatura reenviado ao cliente' });
@@ -49,6 +52,8 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
             {tem('vistorias.realizar') && (l.status === 'ATIVA' || l.status === 'VENCIDA' || l.status === 'PENDENTE_VISTORIA') && <Link href={`/painel/vistorias/nova?locacao=${id}`}><Button variant="outline">Registrar vistoria</Button></Link>}
             {tem('motos.bloquear') && l.status === 'AGUARDANDO_CHECKIN' && <Button onClick={() => setLiberar(true)}>Liberar moto (check-in manual)</Button>}
             {tem('locacoes.cancelar') && (l.status === 'PENDENTE_ASSINATURA' || l.status === 'PENDENTE_VISTORIA' || l.status === 'PENDENTE_PAGAMENTO' || l.status === 'AGUARDANDO_CHECKIN') && <Button variant="danger" onClick={() => setCancelar(true)}>Cancelar</Button>}
+            {tem('locacoes.editar') && <Button variant="outline" onClick={() => setEditar(true)}><Pencil className="h-4 w-4" aria-hidden /> Editar</Button>}
+            {tem('locacoes.excluir') && l.status !== 'ATIVA' && l.status !== 'VENCIDA' && <Button variant="ghost" className="text-red-600" onClick={() => setExcluir(true)}><Trash2 className="h-4 w-4" aria-hidden /> Excluir</Button>}
           </>
         )}
       />
@@ -116,6 +121,8 @@ export default function LocacaoDetalhe({ params }: { params: Promise<{ id: strin
         ) : null },
       ]} />
       <CancelarDialog id={id} aberto={cancelar} onFechar={() => setCancelar(false)} />
+      {editar && <EditarDialog locacao={l} onFechar={() => setEditar(false)} />}
+      <ExcluirDialog id={id} cliente={l.cliente?.nome ?? ''} naoIniciada={l.status !== 'CANCELADA' && l.status !== 'ENCERRADA'} aberto={excluir} onFechar={() => setExcluir(false)} />
       <TrocarMotoDialog id={id} aberto={trocar} onFechar={() => setTrocar(false)} />
       <CobrarDialog pagamentoId={cobrar} onFechar={() => setCobrar(null)} />
       <ReceberDialog cobranca={receber} onFechar={() => setReceber(null)} />
@@ -150,6 +157,60 @@ function TrocarMotoDialog({ id, aberto, onFechar }: { id: string; aberto: boolea
       <SeletorMoto ativo={aberto} valor={f.novaMotoId} onChange={(novaMotoId) => setF({ ...f, novaMotoId })} rotulo="Nova moto" />
       <Field label="Motivo" className="mt-3"><Textarea value={f.motivo} onChange={(e) => setF({ ...f, motivo: e.target.value })} /></Field>
       <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={onFechar}>Cancelar</Button><Button disabled={!f.novaMotoId || f.motivo.length < 3} loading={acao.isPending} onClick={() => acao.mutate(undefined)}>Trocar</Button></div>
+    </Dialog>
+  );
+}
+
+/** Data para o campo datetime-local, no horário do navegador. */
+function paraCampo(d: string | Date): string {
+  const x = new Date(d);
+  x.setMinutes(x.getMinutes() - x.getTimezoneOffset());
+  return x.toISOString().slice(0, 16);
+}
+const reais = (centavos: number) => (centavos / 100).toFixed(2).replace('.', ',');
+
+function EditarDialog({ locacao: l, onFechar }: { locacao: LocacaoResponse; onFechar: () => void }) {
+  const fechada = l.status === 'CANCELADA' || l.status === 'ENCERRADA';
+  const [f, setF] = useState({ dataInicio: paraCampo(l.dataInicio), dataFim: paraCampo(l.dataFim), valor: reais(l.valorCentavos), caucao: reais(l.caucaoCentavos), observacoes: l.observacoes ?? '' });
+  const datasOk = !f.dataInicio || !f.dataFim || new Date(f.dataFim) > new Date(f.dataInicio);
+  const body = () => {
+    if (fechada) return { observacoes: f.observacoes.trim() || null };
+    const b: Record<string, unknown> = { observacoes: f.observacoes.trim() || null };
+    if (f.dataInicio !== paraCampo(l.dataInicio)) b.dataInicio = new Date(f.dataInicio).toISOString();
+    if (f.dataFim !== paraCampo(l.dataFim)) b.dataFim = new Date(f.dataFim).toISOString();
+    if (reaisParaCentavos(f.valor) !== l.valorCentavos) b.valorCentavos = reaisParaCentavos(f.valor);
+    if (reaisParaCentavos(f.caucao || '0') !== l.caucaoCentavos) b.caucaoCentavos = reaisParaCentavos(f.caucao || '0');
+    return b;
+  };
+  const acao = useAcao(() => patch(`/locacoes/${l.id}`, body()), { sucesso: 'Locação atualizada', onSucesso: onFechar });
+  return (
+    <Dialog aberto onFechar={onFechar} titulo="Editar locação">
+      {fechada && <p className="mb-3 rounded-lg bg-bg p-3 text-sm text-muted">Locação {l.status === 'CANCELADA' ? 'cancelada' : 'encerrada'}: só as observações podem mudar.</p>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Início"><Input type="datetime-local" value={f.dataInicio} disabled={fechada} onChange={(e) => setF({ ...f, dataInicio: e.target.value })} /></Field>
+        <Field label="Devolução" erro={datasOk ? undefined : 'A devolução precisa ser depois do início.'}><Input type="datetime-local" value={f.dataFim} disabled={fechada} onChange={(e) => setF({ ...f, dataFim: e.target.value })} /></Field>
+        <Field label="Valor (R$)"><Input value={f.valor} disabled={fechada} inputMode="numeric" onChange={(e) => setF({ ...f, valor: mascaraMoeda(e.target.value) })} /></Field>
+        <Field label="Caução (R$)"><Input value={f.caucao} disabled={fechada} inputMode="numeric" onChange={(e) => setF({ ...f, caucao: mascaraMoeda(e.target.value) })} /></Field>
+        <Field label="Observações" className="sm:col-span-2"><Textarea value={f.observacoes} onChange={(e) => setF({ ...f, observacoes: e.target.value })} /></Field>
+      </div>
+      {!fechada && <p className="mt-2 text-xs text-muted">Mudar valor ou caução ajusta a cobrança em aberto. Se ela já foi paga, lance a diferença no Financeiro. Devolução vencida movida para o futuro volta a locação para ativa.</p>}
+      <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={onFechar}>Cancelar</Button><Button disabled={!datasOk || !f.dataInicio || !f.dataFim || !f.valor} loading={acao.isPending} onClick={() => acao.mutate(undefined)}>Salvar alterações</Button></div>
+    </Dialog>
+  );
+}
+
+function ExcluirDialog({ id, cliente, naoIniciada, aberto, onFechar }: { id: string; cliente: string; naoIniciada: boolean; aberto: boolean; onFechar: () => void }) {
+  const router = useRouter();
+  const [motivo, setMotivo] = useState('');
+  const acao = useAcao(() => del(`/locacoes/${id}`, { motivo }), { sucesso: 'Locação excluída', invalidar: [['/locacoes']], onSucesso: () => router.push('/painel/locacoes') });
+  return (
+    <Dialog aberto={aberto} onFechar={onFechar} titulo={`Excluir a locação de ${cliente}?`}>
+      <p className="text-sm text-muted">
+        {naoIniciada ? 'A locação é cancelada antes: a moto volta para o estoque e as cobranças em aberto são canceladas. ' : ''}
+        Ela some das listas. Pagamentos já recebidos continuam no Financeiro e a exclusão fica na auditoria.
+      </p>
+      <Field label="Motivo" className="mt-3"><Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} /></Field>
+      <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={onFechar}>Voltar</Button><Button variant="danger" disabled={motivo.trim().length < 3} loading={acao.isPending} onClick={() => acao.mutate(undefined)}>Excluir locação</Button></div>
     </Dialog>
   );
 }

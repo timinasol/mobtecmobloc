@@ -43,6 +43,8 @@ export const CATALOGO_PERMISSOES = [
   { chave: 'locacoes.renovar', grupo: 'Locações', tipo: 'acao', rotulo: 'Renovar locação', padrao: [O, A], herda: 'locacoes.operar' },
   { chave: 'locacoes.cancelar', grupo: 'Locações', tipo: 'acao', rotulo: 'Cancelar locação não iniciada', padrao: [O, A], herda: 'locacoes.operar' },
   { chave: 'locacoes.trocar_moto', grupo: 'Locações', tipo: 'acao', rotulo: 'Trocar a moto de uma locação', padrao: [O] },
+  { chave: 'locacoes.editar', grupo: 'Locações', tipo: 'acao', rotulo: 'Editar datas, valores e observações da locação', padrao: [O], herda: 'locacoes.trocar_moto' },
+  { chave: 'locacoes.excluir', grupo: 'Locações', tipo: 'acao', rotulo: 'Excluir locação (cancelada, encerrada ou não iniciada)', padrao: [] },
   { chave: 'contratos.ver', grupo: 'Locações', tipo: 'acao', rotulo: 'Ver e baixar contratos', padrao: TODOS },
   { chave: 'contratos.operar', grupo: 'Locações', tipo: 'acao', rotulo: 'Gerar e reenviar contratos', padrao: [O, A] },
   // Reservas
@@ -51,6 +53,7 @@ export const CATALOGO_PERMISSOES = [
   // Clientes
   { chave: 'clientes.ver', grupo: 'Clientes', tipo: 'tela', rotulo: 'Abrir clientes, ficha e documentos', padrao: [A, F, O] },
   { chave: 'clientes.cadastrar', grupo: 'Clientes', tipo: 'acao', rotulo: 'Cadastrar clientes e enviar documentos', padrao: [A, O] },
+  { chave: 'clientes.trocar_senha', grupo: 'Clientes', tipo: 'acao', rotulo: 'Definir uma nova senha para o cliente', padrao: [A, O], herda: 'clientes.cadastrar' },
   { chave: 'clientes.analisar', grupo: 'Clientes', tipo: 'acao', rotulo: 'Aprovar ou reprovar cadastro (KYC)', padrao: [A] },
   { chave: 'clientes.lista_restritiva', grupo: 'Clientes', tipo: 'acao', rotulo: 'Incluir ou remover da lista restritiva', padrao: [] },
   // Vistorias

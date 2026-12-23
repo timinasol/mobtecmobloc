@@ -51,7 +51,7 @@ export const relatorioRoutes: FastifyPluginAsyncZod = async (app) => {
     const { de, ate } = periodo(req.query);
     const [motos, locacoes] = await Promise.all([
       db.moto.groupBy({ by: ['modelo'], where: { tenantId, deletedAt: null }, _count: true }),
-      db.locacao.findMany({ where: { tenantId, status: { in: ['ATIVA', 'VENCIDA', 'ENCERRADA'] }, dataInicio: { lte: ate }, dataFim: { gte: de } }, select: { dataInicio: true, dataFim: true, moto: { select: { modelo: true } } } }),
+      db.locacao.findMany({ where: { tenantId, deletedAt: null, status: { in: ['ATIVA', 'VENCIDA', 'ENCERRADA'] }, dataInicio: { lte: ate }, dataFim: { gte: de } }, select: { dataInicio: true, dataFim: true, moto: { select: { modelo: true } } } }),
     ]);
     const diasPeriodo = Math.max(1, (ate.getTime() - de.getTime()) / 86_400_000);
     return responder(reply, req.query.formato, 'ocupacao', motos.map((m) => {

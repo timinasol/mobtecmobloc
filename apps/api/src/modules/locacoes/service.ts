@@ -7,8 +7,9 @@ import {
   type LocacaoCreateInput,
   type LocacaoListQuery,
   type LocacaoRenovarInput,
+  type LocacaoUpdateInput,
 } from '@mobloc/shared';
-import { BusinessRuleError, ConflictError, NotFoundError } from '@/lib/errors';
+import { BusinessRuleError, ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import type { TenantPrisma } from '@/lib/prisma';
 import { buildMeta } from '@/lib/pagination';
 import { registrarAuditoria, type AuditContext } from '@/modules/audit/audit.service';
@@ -212,6 +213,79 @@ export class LocacaoService {
     // Contratos pendentes (e envelopes na Clicksign) são cancelados fora da transação (chamada externa).
     await this.hooks.contratos?.cancelarDaLocacao(this.tenantId, id);
     return { ...(await this.repo.findById(id))!, pagamentosAEstornar: r };
+  }
+
+  /**
+   * Edição pela equipe. Encerrada/cancelada: só observações. Mudança de valor ou caução ajusta a cobrança em aberto
+   * (sem cobrança já enviada ao cliente ou à maquininha). Vencida com nova devolução no futuro volta a ATIVA
+   * (o job de vencimentos desbloqueia a moto se o bloqueio foi do sistema por vencimento).
+   */
+  async editar(id: string, input: LocacaoUpdateInput, audit: AuditContext) {
+    return this.db.$transaction(async (tx) => {
+      const repo = new LocacaoRepository(tx, this.tenantId);
+      const loc = await repo.findById(id);
+      if (!loc) throw new NotFoundError('Locação', { id });
+      const fechada = loc.status === 'CANCELADA' || loc.status === 'ENCERRADA';
+      if (fechada && (input.dataInicio || input.dataFim || input.valorCentavos !== undefined || input.caucaoCentavos !== undefined)) {
+        throw new BusinessRuleError('Locação encerrada ou cancelada: só as observações podem ser alteradas', 'LOCACAO_FECHADA');
+      }
+      const dataInicio = input.dataInicio ?? loc.dataInicio;
+      const dataFim = input.dataFim ?? loc.dataFim;
+      if (dataFim.getTime() <= dataInicio.getTime()) throw new ValidationError('A devolução precisa ser depois do início', undefined, 'DATAS_INVALIDAS');
+
+      const difValor = (input.valorCentavos ?? loc.valorCentavos) - loc.valorCentavos;
+      const difCaucao = (input.caucaoCentavos ?? loc.caucaoCentavos) - loc.caucaoCentavos;
+      let pagamentoAjustado: { id: string; de: number; para: number } | null = null;
+      if (difValor || difCaucao) {
+        const aberto = loc.pagamentos.find((p) => (p.tipo === 'LOCACAO' || p.tipo === 'RENOVACAO') && (p.status === 'PENDENTE' || p.status === 'ATRASADO'));
+        if (!aberto) {
+          throw new BusinessRuleError('O pagamento desta locação já foi recebido ou cancelado. Para mudar o valor, lance uma cobrança à parte no financeiro.', 'PAGAMENTO_NAO_ABERTO');
+        }
+        const naMaquininha = await tx.cobrancaMaquininha.count({ where: { pagamentoId: aberto.id, tenantId: this.tenantId, status: 'AGUARDANDO' } });
+        if (aberto.gatewayId || naMaquininha) {
+          throw new BusinessRuleError('Já existe uma cobrança enviada (PIX, cartão ou maquininha) com o valor antigo. Cancele a cobrança na maquininha ou espere o PIX vencer antes de mudar o valor.', 'COBRANCA_ENVIADA');
+        }
+        const para = aberto.valorCentavos + difValor + (aberto.tipo === 'LOCACAO' ? difCaucao : 0);
+        if (para < 1) throw new ValidationError('O valor a cobrar precisa ser maior que zero', undefined, 'VALOR_INVALIDO');
+        await tx.pagamento.update({ where: { id: aberto.id, tenantId: this.tenantId }, data: { valorCentavos: para } });
+        pagamentoAjustado = { id: aberto.id, de: aberto.valorCentavos, para };
+      }
+
+      const voltaAtiva = loc.status === 'VENCIDA' && dataFim.getTime() > this.now().getTime();
+      const dados = {
+        ...(input.dataInicio ? { dataInicio } : {}),
+        ...(input.dataFim ? { dataFim } : {}),
+        ...(input.valorCentavos !== undefined ? { valorCentavos: input.valorCentavos } : {}),
+        ...(input.caucaoCentavos !== undefined ? { caucaoCentavos: input.caucaoCentavos } : {}),
+        ...(input.observacoes !== undefined ? { observacoes: input.observacoes || null } : {}),
+        ...(voltaAtiva ? { status: 'ATIVA' as const } : {}),
+      };
+      await tx.locacao.update({ where: { id, tenantId: this.tenantId }, data: dados });
+      const antes = Object.fromEntries(Object.keys(dados).map((k) => [k, loc[k as keyof typeof dados]]));
+      await registrarAuditoria(tx, audit, { acao: 'LOCACAO_EDITADA', entidade: 'Locacao', entidadeId: id, antes, depois: { ...dados, pagamentoAjustado } });
+      return (await repo.findById(id))!;
+    });
+  }
+
+  /**
+   * Exclui (soft delete) uma locação que não está com a moto na rua. Não iniciada: cancela antes (libera a moto e
+   * cancela cobranças). Pagamentos já recebidos continuam no financeiro.
+   */
+  async excluir(id: string, motivo: string, audit: AuditContext) {
+    const loc = await this.repo.findById(id);
+    if (!loc) throw new NotFoundError('Locação', { id });
+    if (loc.status === 'ATIVA' || loc.status === 'VENCIDA') {
+      throw new BusinessRuleError('A moto ainda está com o cliente. Registre a devolução (vistoria) antes de excluir.', 'LOCACAO_EM_USO');
+    }
+    const renovacoes = await this.db.locacao.count({ where: { tenantId: this.tenantId, locacaoOrigemId: id, deletedAt: null, status: { not: 'CANCELADA' } } });
+    if (renovacoes) throw new BusinessRuleError('Esta locação tem renovações. Exclua as renovações antes.', 'LOCACAO_COM_RENOVACAO');
+    if (loc.status !== 'CANCELADA' && loc.status !== 'ENCERRADA') await this.cancelar(id, motivo, audit);
+    await this.db.$transaction(async (tx) => {
+      await tx.locacao.update({ where: { id, tenantId: this.tenantId }, data: { deletedAt: new Date() } });
+      const pagos = loc.pagamentos.filter((p) => p.status === 'PAGO').map((p) => p.id);
+      await registrarAuditoria(tx, audit, { acao: 'LOCACAO_EXCLUIDA', entidade: 'Locacao', entidadeId: id, antes: { status: loc.status }, depois: { motivo, pagamentosMantidos: pagos } });
+    });
+    return { ok: true as const };
   }
 
   /** Troca de moto durante a locação (ex.: pane): nova moto DISPONIVEL → LOCADA, anterior → MANUTENCAO. */

@@ -1,12 +1,12 @@
 'use client';
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, PageHeader, Select } from '@/components/ui/primitives';
 import { Tabela } from '@/components/ui/table';
 import { Badge } from '@/components/ui/primitives';
-import { patch, post, useAcao, useGet } from '@/hooks/use-api';
+import { del, patch, post, useAcao, useGet } from '@/hooks/use-api';
 import { brl, reaisParaCentavos } from '@/lib/utils';
 import { mascaraMoeda, rotuloDuracaoPlano } from '@mobloc/shared';
 import { rotulo } from '@/lib/rotulos';
@@ -40,6 +40,16 @@ function PlanoDialog({ plano, onFechar }: { plano: Plano | null; onFechar: () =>
   const qtdValida = Number.isInteger(qtd) && qtd >= 1 && qtd <= (f.unidade === 'horas' ? 720 : 366);
   const body = () => ({ nome: f.nome, tipo: f.tipo, duracaoDias: f.unidade === 'horas' ? Math.max(1, Math.ceil(qtd / 24)) : qtd, duracaoHoras: f.unidade === 'horas' ? qtd : null, valorCentavos: reaisParaCentavos(f.valor), caucaoCentavos: reaisParaCentavos(f.caucao || '0'), franquiaKm: f.franquiaKm ? Number(f.franquiaKm) : null, ativo: f.ativo });
   const acao = useAcao(() => (plano ? patch(`/planos/${plano.id}`, body()) : post('/planos', body())), { sucesso: 'Plano salvo', onSucesso: onFechar });
+  const [confirmar, setConfirmar] = useState(false);
+  const excluir = useAcao(() => del(`/planos/${plano?.id}`), { sucesso: 'Plano excluído', onSucesso: onFechar });
+  if (plano && confirmar) {
+    return (
+      <Dialog aberto onFechar={onFechar} titulo={`Excluir o plano ${plano.nome}?`}>
+        <p className="text-sm text-muted">O plano some da lista e do app do cliente e não pode mais ser escolhido. Locações já abertas com ele continuam iguais. Se quiser só pausar, desmarque Ativo.</p>
+        <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={() => setConfirmar(false)}>Voltar</Button><Button variant="danger" loading={excluir.isPending} onClick={() => excluir.mutate(undefined)}>Excluir plano</Button></div>
+      </Dialog>
+    );
+  }
   return (
     <Dialog aberto onFechar={onFechar} titulo={plano ? 'Editar plano' : 'Novo plano'}>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -59,7 +69,10 @@ function PlanoDialog({ plano, onFechar }: { plano: Plano | null; onFechar: () =>
         <Field label="Franquia (km, vazio = livre)"><Input type="number" value={f.franquiaKm} onChange={(e) => setF({ ...f, franquiaKm: e.target.value })} /></Field>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.ativo} onChange={(e) => setF({ ...f, ativo: e.target.checked })} /> Ativo</label>
       </div>
-      <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={onFechar}>Cancelar</Button><Button loading={acao.isPending} disabled={!f.nome || !f.valor || !qtdValida} onClick={() => acao.mutate(undefined)}>Salvar</Button></div>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {plano && <Button variant="ghost" className="text-red-600" onClick={() => setConfirmar(true)}><Trash2 className="h-4 w-4" aria-hidden /> Excluir plano</Button>}
+        <div className="ml-auto flex gap-2"><Button variant="outline" onClick={onFechar}>Cancelar</Button><Button loading={acao.isPending} disabled={!f.nome || !f.valor || !qtdValida} onClick={() => acao.mutate(undefined)}>Salvar</Button></div>
+      </div>
     </Dialog>
   );
 }
