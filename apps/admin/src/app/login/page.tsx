@@ -3,6 +3,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { ArrowRight, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, Field, Input } from '@/components/ui/primitives';
 import { useAuth } from '@/lib/auth';
@@ -32,10 +33,21 @@ export default function LoginPage() {
   }, []);
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-5 p-4">
+      <Image src="/logo-mobloc.png" alt="Mobloc" width={170} height={40} priority />
+      {/* Locatário não entra aqui: a Área do cliente é outro acesso. */}
+      <section aria-labelledby="titulo-cliente" className="w-full max-w-sm rounded-xl border-2 border-brand-blue bg-white p-5">
+        <h2 id="titulo-cliente" className="flex items-center gap-2 font-semibold text-brand-navy">
+          <UserRound className="h-5 w-5 text-brand-blue" aria-hidden /> Aluga ou quer alugar uma moto?
+        </h2>
+        <p className="mt-1 text-sm text-muted">Clientes entram pela Área do cliente, não por este painel.</p>
+        <Link href="/app/entrar" className="mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-brand-blue text-sm font-semibold text-white hover:bg-brand-blue/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue">
+          Ir para a Área do cliente <ArrowRight className="h-4 w-4" aria-hidden />
+        </Link>
+      </section>
       <Card className="w-full max-w-sm p-8">
-        <Image src="/logo-mobloc.png" alt="Mobloc" width={170} height={40} className="mx-auto" priority />
-        <p className="mt-2 text-center text-sm text-muted">Painel de gestão</p>
+        <h1 className="text-center text-lg font-semibold text-brand-navy">Acesso da equipe</h1>
+        <p className="mt-1 text-center text-sm text-muted">Painel de gestão Mobloc</p>
         <form
           className="mt-8 space-y-4"
           onSubmit={async (e) => {
@@ -70,9 +82,6 @@ export default function LoginPage() {
           <Button className="w-full" loading={carregando}>Entrar</Button>
         </form>
       </Card>
-      <p className="mt-4 text-center text-sm text-muted">
-        Aluga uma moto? <Link href="/app/entrar" className="inline-flex min-h-11 items-center font-medium text-brand-blue hover:underline">Entre no Mobloc</Link>
-      </p>
     </main>
   );
 }

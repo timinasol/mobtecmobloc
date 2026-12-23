@@ -39,7 +39,8 @@ function Entrar() {
     <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-4 py-8">
       <div className="mb-8 text-center">
         <Image src="/logo-mobloc.png" alt="Mobloc" width={220} height={50} className="mx-auto h-auto w-[200px]" priority />
-        <p className="mt-3 text-sm text-muted">Sua moto elétrica, sem burocracia</p>
+        <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-brand-blue px-3 py-1 text-xs font-bold uppercase tracking-wider text-white">Área do cliente</p>
+        <p className="mt-3 text-sm text-muted">Alugue, pague e acompanhe sua moto elétrica</p>
       </div>
       <form onSubmit={enviar} noValidate>
         <h1 className="sr-only">Entrar</h1>

@@ -1,5 +1,6 @@
 'use client';
-import { Check, Clock, MessageCircle } from 'lucide-react';
+import Link from 'next/link';
+import { Check, Clock, MessageCircle, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { brl, cn } from '@/lib/utils';
 import { CAUCAO, GARANTIA_HORA, PLANOS_HORA, PLANOS_PERIODO, linkWhatsApp, reais } from './dados';
@@ -56,16 +57,22 @@ export function Planos() {
                 <p className="mt-4 rounded-lg bg-bg px-3 py-2 text-sm">
                   {p.porDia === p.valor ? 'Ideal para testar' : <>Sai <strong>~{reais(p.porDia)}</strong> por dia</>}
                 </p>
-                <a
-                  href={linkWhatsApp(`Olá! Quero alugar uma moto no plano ${p.nome.toLowerCase()} (${brl(p.valor)}).`)}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <Link
+                  href="/app/cadastro"
                   className={cn(
-                    'mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-lg text-sm font-semibold transition-colors',
+                    'mt-6 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 py-2 text-center text-sm font-semibold leading-tight transition-colors',
                     p.destaque ? 'bg-brand-blue text-white hover:bg-brand-blue/90' : 'bg-brand-navy/5 text-brand-navy hover:bg-brand-navy/10',
                   )}
                 >
-                  <MessageCircle className="h-4 w-4" aria-hidden /> Quero esse
+                  <UserRound className="h-4 w-4 shrink-0" aria-hidden /> Alugar pela Área do cliente
+                </Link>
+                <a
+                  href={linkWhatsApp(`Olá! Tenho dúvidas sobre o plano ${p.nome.toLowerCase()} (${brl(p.valor)}).`)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 inline-flex min-h-11 items-center justify-center gap-1 text-sm font-medium text-muted hover:text-brand-navy"
+                >
+                  <MessageCircle className="h-4 w-4" aria-hidden /> Dúvidas? WhatsApp
                 </a>
               </article>
             ))}

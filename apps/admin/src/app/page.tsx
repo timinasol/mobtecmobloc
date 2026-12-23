@@ -4,16 +4,18 @@ import {
   BatteryCharging,
   Bike,
   ChevronDown,
-  FileSignature,
   Headphones,
   IdCard,
   Leaf,
   Menu,
   MessageCircle,
   PiggyBank,
+  QrCode,
   ShieldCheck,
+  UserRound,
   Wallet,
 } from 'lucide-react';
+import { AreaCliente } from '@/components/site/area-cliente';
 import { Planos } from '@/components/site/planos';
 import { CartaoMoto } from '@/components/site/cartao-moto';
 import { Revelar } from '@/components/site/revelar';
@@ -35,10 +37,10 @@ const BENEFICIOS = [
 ];
 
 const PASSOS = [
-  { icone: MessageCircle, titulo: 'Chama no WhatsApp', texto: 'Conta qual plano você quer. A gente tira suas dúvidas na hora.' },
-  { icone: FileSignature, titulo: 'Cadastro rápido', texto: 'Documento com foto e selfie. Contrato assinado pelo celular.' },
-  { icone: Wallet, titulo: 'Paga o plano', texto: 'PIX, cartão (crédito ou débito) ou dinheiro na loja. A caução pode ser parcelada no crédito.' },
-  { icone: Bike, titulo: 'Retira e roda', texto: 'Vistoria rápida na retirada e pronto: é só sair rodando.' },
+  { icone: UserRound, titulo: 'Crie sua conta', texto: 'Na Área do cliente, pelo celular: seus dados e uma selfie. Sem baixar app.' },
+  { icone: Bike, titulo: 'Escolha moto e plano', texto: 'Veja as motos disponíveis, as cores e o preço de cada plano, com a caução.' },
+  { icone: Wallet, titulo: 'Pague e assine', texto: 'PIX ou cartão na Área do cliente, ou no balcão. O contrato você assina pelo celular.' },
+  { icone: QrCode, titulo: 'Libere com o QR', texto: 'Vistoria rápida na retirada, aponte a câmera para o QR da moto e saia rodando.' },
 ];
 
 const REQUISITOS = [
@@ -76,7 +78,7 @@ export default function Home() {
       <header className="sticky top-0 z-50 border-b border-border bg-white/85 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
           <Link href="/" aria-label="Mobloc, início">
-            <Image src="/logo-mobloc.png" alt="Mobloc" width={128} height={29} priority className="h-auto w-[128px]" />
+            <Image src="/logo-mobloc.png" alt="Mobloc" width={128} height={29} priority className="h-auto w-[108px] sm:w-[128px]" />
           </Link>
           <nav aria-label="Principal" className="hidden gap-7 text-sm font-medium md:flex">
             {NAV.map(([href, rotulo]) => (
@@ -84,20 +86,20 @@ export default function Home() {
             ))}
           </nav>
           <div className="flex items-center gap-2">
-            <Link href="/app" className="hidden h-10 items-center rounded-lg px-3 text-sm font-semibold text-brand-navy hover:text-brand-blue md:inline-flex">
-              Minha conta
-            </Link>
-            <Link href="/login" className="hidden h-10 items-center rounded-lg px-3 text-sm font-medium text-muted hover:text-brand-navy lg:inline-flex">
-              Área da equipe
-            </Link>
             <a
               href={linkWhatsApp()}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-10 items-center gap-2 rounded-lg bg-brand-blue px-4 text-sm font-semibold text-white hover:bg-brand-blue/90"
+              className="hidden h-11 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-brand-navy ring-1 ring-border hover:bg-bg md:inline-flex"
             >
-              <MessageCircle className="h-4 w-4" aria-hidden /> Alugar
+              <MessageCircle className="h-4 w-4 text-success" aria-hidden /> WhatsApp
             </a>
+            <Link
+              href="/app"
+              className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-lg bg-brand-blue px-3 text-sm font-semibold text-white hover:bg-brand-blue/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue sm:px-4"
+            >
+              <UserRound className="h-4 w-4" aria-hidden /> Área do cliente
+            </Link>
             <details className="group relative md:hidden">
               <summary className="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-lg hover:bg-bg" aria-label="Abrir menu">
                 <Menu className="h-5 w-5" aria-hidden />
@@ -106,8 +108,9 @@ export default function Home() {
                 {NAV.map(([href, rotulo]) => (
                   <a key={href} href={href} className="block rounded-lg px-3 py-3 text-sm font-medium hover:bg-bg">{rotulo}</a>
                 ))}
-                <Link href="/app" className="block rounded-lg px-3 py-3 text-sm font-semibold text-brand-navy hover:bg-bg">Minha conta</Link>
-                <Link href="/login" className="block rounded-lg px-3 py-3 text-sm text-muted hover:bg-bg">Área da equipe</Link>
+                <Link href="/app" className="mt-1 flex items-center gap-2 rounded-lg bg-brand-blue px-3 py-3 text-sm font-semibold text-white"><UserRound className="h-4 w-4" aria-hidden /> Área do cliente</Link>
+                <div className="my-2 border-t border-border" />
+                <Link href="/login" className="block rounded-lg px-3 py-3 text-xs text-muted hover:bg-bg">Acesso da equipe Mobloc</Link>
               </nav>
             </details>
           </div>
@@ -148,14 +151,17 @@ export default function Home() {
                 Moto 100% elétrica, <strong className="text-white">sem CNH</strong>, a partir de <strong className="text-white">R$ 37 por dia</strong> no plano mensal. Economia e liberdade para o seu dia a dia.
               </p>
               <div data-reveal style={{ '--reveal-delay': '300ms' } as React.CSSProperties} className="mt-8 flex flex-col gap-3 sm:flex-row">
-                <BotaoWhatsApp />
-                <a
-                  href="#planos"
-                  className="inline-flex h-12 items-center justify-center rounded-lg px-6 font-semibold text-white ring-1 ring-white/40 hover:bg-white/10"
+                <Link
+                  href="/app/cadastro"
+                  className="inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-white px-5 font-bold text-brand-navy hover:bg-white/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow"
                 >
-                  Ver planos
-                </a>
+                  <UserRound className="h-5 w-5" aria-hidden /> Alugar pela Área do cliente
+                </Link>
+                <BotaoWhatsApp texto="Dúvidas no WhatsApp" className="whitespace-nowrap px-5" />
               </div>
+              <p data-reveal style={{ '--reveal-delay': '350ms' } as React.CSSProperties} className="mt-3 text-sm text-white/70">
+                Já é cliente? <Link href="/app/entrar" className="inline-flex min-h-11 items-center font-semibold text-white underline underline-offset-4">Entre na Área do cliente</Link> · <a href="#planos" className="inline-flex min-h-11 items-center font-semibold text-white underline underline-offset-4">Ver planos</a>
+              </p>
               <ul data-reveal style={{ '--reveal-delay': '400ms' } as React.CSSProperties} className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/80">
                 <li className="flex items-center gap-2"><IdCard className="h-4 w-4 text-brand-yellow" aria-hidden /> Sem CNH</li>
                 <li className="flex items-center gap-2"><BatteryCharging className="h-4 w-4 text-brand-yellow" aria-hidden /> Recarga na tomada</li>
@@ -165,6 +171,8 @@ export default function Home() {
             <Vitrine />
           </div>
         </section>
+
+        <AreaCliente />
 
         {/* Benefícios */}
         <section aria-labelledby="titulo-beneficios" className="bg-white">
@@ -200,7 +208,7 @@ export default function Home() {
         {/* Como funciona */}
         <section id="como-funciona" aria-labelledby="titulo-como" className="scroll-mt-16 bg-white">
           <div className="mx-auto max-w-6xl px-4 py-20">
-            <h2 id="titulo-como" data-reveal className="text-3xl font-extrabold sm:text-4xl">Da conversa à moto em 4 passos</h2>
+            <h2 id="titulo-como" data-reveal className="text-3xl font-extrabold sm:text-4xl">Tudo pela Área do cliente, em 4 passos</h2>
             <ol className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {PASSOS.map(({ icone: I, titulo, texto }, i) => (
                 <li key={titulo} data-reveal style={{ '--reveal-delay': `${i * 100}ms` } as React.CSSProperties} className="rounded-2xl bg-bg p-6 transition-transform duration-300 hover:-translate-y-1">
@@ -277,8 +285,13 @@ export default function Home() {
               <h2 id="titulo-cta" className="text-4xl font-extrabold uppercase italic leading-none sm:text-5xl">
                 Conquiste a sua <span className="text-brand-green">liberdade!</span>
               </h2>
-              <p className="mt-4 text-white/80">Consulte os planos e a disponibilidade pelo WhatsApp {WHATSAPP_EXIBICAO}.</p>
-              <BotaoWhatsApp className="mt-8 w-full sm:w-auto" />
+              <p className="mt-4 text-white/80">Crie sua conta na Área do cliente e alugue pelo celular. Dúvidas? WhatsApp {WHATSAPP_EXIBICAO}.</p>
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+                <Link href="/app/cadastro" className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-white px-6 font-bold text-brand-navy hover:bg-white/90">
+                  <UserRound className="h-5 w-5" aria-hidden /> Criar minha conta
+                </Link>
+                <BotaoWhatsApp className="w-full sm:w-auto" />
+              </div>
             </div>
             <Image
               src={CORES[0]!.imagem}
@@ -302,8 +315,8 @@ export default function Home() {
             <a href={linkWhatsApp()} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-navy hover:text-brand-blue">
               WhatsApp {WHATSAPP_EXIBICAO}
             </a>
-            <Link href="/app" className="hover:text-brand-navy">Minha conta (locatário)</Link>
-            <Link href="/login" className="hover:text-brand-navy">Área da equipe</Link>
+            <Link href="/app" className="font-semibold text-brand-blue hover:text-brand-navy">Área do cliente</Link>
+            <Link href="/login" className="hover:text-brand-navy">Acesso da equipe</Link>
             <div className="flex gap-4">
               <Link href="/privacidade" className="hover:text-brand-navy">Privacidade</Link>
               <Link href="/termos" className="hover:text-brand-navy">Termos</Link>
