@@ -5,7 +5,7 @@ import { contagemRegressiva, duracaoCurta, hexDaCor, percentualRestante } from '
 import { dataHora } from '@/lib/utils';
 
 const VERDE = '#2E9E5B';
-const AMARELO = '#FCC917';
+const AMARELO = '#FCCA18';
 const VERMELHO = '#D64545';
 
 function useAgora(ms: number) {
@@ -48,7 +48,7 @@ export function TempoLocacao({ inicio, fim, corMoto, rotuloInicio = 'Início', r
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs text-muted">{vencida ? 'Venceu há' : naoComecou ? 'Começa em' : 'Tempo restante'}</p>
-          <p className="text-2xl font-bold tabular-nums" style={{ color: vencida ? VERMELHO : '#2B3A58' }} aria-hidden>
+          <p className="text-2xl font-bold tabular-nums" style={{ color: vencida ? VERMELHO : '#2A3A59' }} aria-hidden>
             {contagemRegressiva(vencida ? -restante : naoComecou ? ini - agora : restante)}
           </p>
         </div>

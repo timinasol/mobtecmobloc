@@ -16,7 +16,7 @@ cifrados (AES-256-GCM com `DOCUMENT_ENCRYPTION_KEY`) na tabela `integracoes` e n
 |---|---|---|
 | Traccar | ✅ passa a valer para a empresa no lugar do `.env` | `GET /api/devices?uniqueId=` |
 | Pagar.me | ✅ idem (cobranças, cartões, webhook com o Basic Auth da empresa, chave pública do webapp) | `GET /charges/{id}` inexistente → 404 = chave aceita |
-| Clicksign | ✅ idem (ambiente produção/sandbox, canal do link, prazo) | leitura de documento inexistente → 404 (`TODO(clicksign)`) |
+| Clicksign | ✅ idem (ambiente produção/sandbox, canal do link, prazo) | `GET /envelopes?page[size]=1` com o token |
 | WhatsApp / E-mail (SMTP) | ✅ idem para as notificações da empresa | e-mail: login SMTP (`verify`) |
 | Omie | 🔑 só credenciais por enquanto | `ListarEmpresas` em `https://app.omie.com.br/api/v1/geral/empresas/` |
 | Stone, Banco (boleto/PIX), ERP Genesis | 🔑 só credenciais por enquanto (`TODO(integracao)`) | — |
@@ -188,14 +188,20 @@ Use os cartões de teste da Pagar.me; para PIX em sandbox, simule o pagamento pe
 3. Clicksign → **Configurações → Webhooks** → novo: URL `https://API_MOBLOC/api/v1/webhooks/assinaturas`, eventos `sign`, `auto_close`, `close`, `document_closed`, `refusal`, `cancel`, `deadline`. Copie o **segredo** para `CLICKSIGN_WEBHOOK_SECRET`.
 4. `SIGNATURE_PROVIDER=interno` volta para a assinatura dentro do webapp (útil em desenvolvimento).
 
-### Pontos a confirmar (`TODO(clicksign)`)
-| Onde | O que confirmar |
+### Conferido na documentação da API v3 (dez/2026)
+| Onde | Como ficou |
 |---|---|
-| `enviarEnvelope()` | Atributos opcionais do envelope (`locale`, `auto_close`, `remind_interval`, `deadline_at`) |
-| `baixarAssinado()` | Campo do link do PDF assinado em `GET /envelopes/{id}/documents/{id}` (esperado `data.links.files.signed`) |
-| `cancelar()` | Cancelamento via `PATCH status=canceled` (ou `DELETE` em rascunho) |
-| `validarWebhook()` | Header do HMAC (esperado `Content-Hmac: sha256=<hex>`) |
-| `normalizarWebhookClicksign()` | Campos de documento/envelope no payload v3 (o contrato é localizado por `document.key`, envelope ou `metadata.contratoId`) |
+| `enviarEnvelope()` | Envelope com `locale`, `auto_close`, `remind_interval` (1/2/3/7/14), `deadline_at` (RFC 3339) e `block_after_refusal`; documento em `content_base64` (`data:application/pdf;base64,…`) com `metadata` como **objeto** (`{ contratoId }`); signatário com nome de 2+ palavras, CPF formatado e celular com 10–11 dígitos **sem o 55** (sem celular válido o token vai por e-mail); requisitos `agree` (`sign`) e `provide_evidence`; ativa com `PATCH status=running` e notifica com `POST /envelopes/{id}/notifications` |
+| `baixarAssinado()` | `GET /envelopes/{id}/documents/{id}` → `data.links.files.signed` (link vale 5 minutos; baixado na hora) |
+| `cancelar()` | `PATCH /envelopes/{id}/documents/{id}` com `status=canceled`; envelope ainda em rascunho → `DELETE /envelopes/{id}` |
+| `testarConexao()` | `GET /envelopes?page[size]=1` (o botão **Testar conexão** do painel) |
+| `validarWebhook()` | `Content-Hmac: sha256=<hex>` (HMAC-SHA256 do corpo cru com o segredo do webhook) |
+| `normalizarWebhookClicksign()` | `{ event: { name, data }, document: { key, status, metadata } }`; o contrato é achado por `document.key`, envelope ou `metadata.contratoId` |
+
+IPs de origem do webhook (se houver firewall): produção `34.204.113.69`, sandbox `3.232.199.65`.
+
+### Contrato padrão
+O modelo padrão é a minuta "Contrato de Locação EMUI" revisada pelo jurídico (`apps/api/src/modules/contratos/template-padrao.ts`), com o **Anexo I – Ordem de Locação** preenchido pela locação e o PDF timbrado com a marca. Os dados da locadora (razão social, endereço, foro, contato, valor de reposição e limite em caso de roubo) ficam em **Configurações → Contratos → Dados da locadora no contrato**. Empresa que ainda usava o modelo antigo sem alterações passa para o novo automaticamente (nova versão, auditada); modelo editado pela empresa não é trocado.
 
 ---
 

@@ -34,8 +34,8 @@ export function CheckinQr({ motoId, nome, chassi }: { motoId: string; nome: stri
     if (!w) return;
     w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Etiqueta ${escapar(nome)}</title>
 <style>body{font-family:Poppins,Arial,sans-serif;display:flex;justify-content:center;padding:24px}
-.e{border:2px solid #2B3A58;border-radius:16px;padding:20px;text-align:center;width:300px}
-h1{font-size:18px;color:#2B3A58;margin:0 0 4px}p{margin:4px 0;font-size:12px;color:#444}svg{width:240px;height:240px;margin:12px 0}</style></head>
+.e{border:2px solid #2A3A59;border-radius:16px;padding:20px;text-align:center;width:300px}
+h1{font-size:18px;color:#2A3A59;margin:0 0 4px}p{margin:4px 0;font-size:12px;color:#444}svg{width:240px;height:240px;margin:12px 0}</style></head>
 <body><div class="e"><h1>Check-in Mobloc</h1><p>Aponte a câmera do celular para este código e libere a moto</p>${html}<p><strong>${escapar(nome)}</strong></p><p>Chassi ${escapar(chassi)}</p></div>
 <script>window.onload=function(){window.print()}</script></body></html>`);
     w.document.close();

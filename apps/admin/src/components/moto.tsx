@@ -21,7 +21,7 @@ export function MotoIcone({ cor, tamanho = 'md', className }: { cor: string | nu
       aria-label={`Moto ${cor || 'sem cor cadastrada'}`}
       className={cn('inline-flex shrink-0 items-center justify-center rounded-full', caixa, className)}
       // Cor clara (branca, prata) ganha fundo escuro para aparecer no branco.
-      style={{ backgroundColor: clara ? '#2B3A58' : `${hex}1F` }}
+      style={{ backgroundColor: clara ? '#2A3A59' : `${hex}1F` }}
     >
       <Bike className={icone} style={{ color: hex }} aria-hidden />
     </span>

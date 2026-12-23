@@ -9,7 +9,7 @@
   "orientation": "portrait",
   "lang": "pt-BR",
   "background_color": "#F7F7F7",
-  "theme_color": "#2B3A58",
+  "theme_color": "#2A3A59",
   "icons": [
     { "src": "/webapp/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/webapp/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

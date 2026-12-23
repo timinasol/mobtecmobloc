@@ -28,11 +28,11 @@ const UBERLANDIA: [number, number] = [-18.9186, -48.2772];
 function corMoto(m: PontoMoto) {
   if (m.bloqueada) return '#D64545';
   if (m.online === false) return '#9AA1B1';
-  if (m.status === 'LOCADA') return '#2E66A5';
+  if (m.status === 'LOCADA') return '#2D65A2';
   if (m.status === 'DISPONIVEL') return '#2E9E5B';
-  return '#FCC917';
+  return '#FCCA18';
 }
-const corCerca: Record<string, string> = { PERMITIDA: '#2E9E5B', PATIO: '#2E66A5', PROIBIDA: '#D64545' };
+const corCerca: Record<string, string> = { PERMITIDA: '#2E9E5B', PATIO: '#2D65A2', PROIBIDA: '#D64545' };
 
 function Ajustar({ pontos }: { pontos: Array<[number, number]> }) {
   const map = useMap();
@@ -75,12 +75,12 @@ export default function MapaFrota({
       {ajustar && <Ajustar pontos={pontos} />}
       <Cliques onClick={onClickMapa} />
       {cercas.map((c) => (
-        <Polygon key={c.id} positions={c.geojson.coordinates[0]!.map(([lng, lat]) => [lat!, lng!] as [number, number])} pathOptions={{ color: corCerca[c.tipo] ?? '#2E66A5', weight: 2, fillOpacity: 0.08 }}>
+        <Polygon key={c.id} positions={c.geojson.coordinates[0]!.map(([lng, lat]) => [lat!, lng!] as [number, number])} pathOptions={{ color: corCerca[c.tipo] ?? '#2D65A2', weight: 2, fillOpacity: 0.08 }}>
           <Popup>{c.nome} ({rotulo(c.tipo).toLowerCase()})</Popup>
         </Polygon>
       ))}
-      {rota && rota.length > 1 && <Polyline positions={rota} pathOptions={{ color: '#2E66A5', weight: 4 }} />}
-      {desenho && desenho.length > 0 && <Polygon positions={desenho} pathOptions={{ color: '#FCC917', dashArray: '6 6', weight: 3 }} />}
+      {rota && rota.length > 1 && <Polyline positions={rota} pathOptions={{ color: '#2D65A2', weight: 4 }} />}
+      {desenho && desenho.length > 0 && <Polygon positions={desenho} pathOptions={{ color: '#FCCA18', dashArray: '6 6', weight: 3 }} />}
       {comPosicao.map((m) => (
         <CircleMarker key={m.id} center={[m.ultimaLat!, m.ultimaLng!]} radius={9} pathOptions={{ color: '#fff', weight: 2, fillColor: corMoto(m), fillOpacity: 1 }} eventHandlers={{ click: () => onClickMoto?.(m) }}>
           <Popup>

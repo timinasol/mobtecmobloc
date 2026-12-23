@@ -9,7 +9,7 @@ import { CORES, MOTO_ALTURA, MOTO_LARGURA, type CorMoto } from './dados';
 const LUZ: Record<CorMoto['id'], string> = {
   azul: '#2F6BFF',
   vermelha: '#FF3B3B',
-  preta: '#2E66A5',
+  preta: '#2D65A2',
   branca: '#7FB2FF',
 };
 

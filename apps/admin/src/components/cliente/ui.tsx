@@ -131,7 +131,7 @@ export function ItemLink({ href, children, icone, perigo }: { href: string; chil
   );
 }
 
-export function Barra({ pct, cor = '#FCC917', rotulo }: { pct: number; cor?: string; rotulo: string }) {
+export function Barra({ pct, cor = '#FCCA18', rotulo }: { pct: number; cor?: string; rotulo: string }) {
   const v = Math.max(0, Math.min(100, pct));
   return (
     <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-border" role="progressbar" aria-label={rotulo} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v)}>

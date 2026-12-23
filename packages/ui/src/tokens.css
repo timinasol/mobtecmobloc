@@ -1,7 +1,13 @@
 :root {
-  --brand-navy: #2b3a58;
-  --brand-blue: #2e66a5;
-  --brand-yellow: #fcc917;
+  /* Manual de Identidade v4 */
+  --brand-navy: #2a3a59;
+  --brand-blue: #2d65a2;
+  --brand-yellow: #fcca18;
+  --brand-green: #1be23b;
+  --brand-deep: #0a2463;
+  --brand-sky: #19a7ff;
+  --nevoa: #eef2f7;
+  --grafite: #3b4252;
   --bg: #f7f7f7;
   --font-sans: 'Poppins', 'Nunito', system-ui, sans-serif;
 }

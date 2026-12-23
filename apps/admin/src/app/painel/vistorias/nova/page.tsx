@@ -93,7 +93,7 @@ function NovaVistoria() {
     ctx.lineWidth = 2.5;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#2B3A58';
+    ctx.strokeStyle = '#2A3A59';
     setAssinou(false);
     let desenhando = false;
     const pos = (e: PointerEvent) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] as const; };

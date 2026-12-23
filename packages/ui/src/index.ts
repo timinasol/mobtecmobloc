@@ -3,13 +3,19 @@
  * Fonte única para o painel (Tailwind) e o app (React Native).
  */
 export const colors = {
-  brandNavy: '#2B3A58', // texto principal, header, "mob"
-  brandBlue: '#2E66A5', // primária: botões, links, "loc"
-  brandYellow: '#FCC917', // energia: bateria, CTA secundário, alertas positivos
+  // Manual de Identidade v4
+  brandNavy: '#2A3A59', // azul-noite: texto principal, header, "mob"
+  brandBlue: '#2D65A2', // azul Mobloc: botões, links, "loc"
+  brandYellow: '#FCCA18', // amarelo-raio: energia, bateria (nunca sobre branco)
+  brandGreen: '#1BE23B', // verde elétrico: selo "100% elétrico"
+  brandDeep: '#0A2463', // azul profundo: fundos de destaque
+  brandSky: '#19A7FF', // azul-céu: "loc" da logo negativa
+  nevoa: '#EEF2F7',
+  grafite: '#3B4252',
   bg: '#F7F7F7', // fundo claro
   white: '#FFFFFF',
   success: '#2E9E5B',
-  warning: '#FCC917',
+  warning: '#FCCA18',
   danger: '#D64545',
   muted: '#6B7489',
 } as const;

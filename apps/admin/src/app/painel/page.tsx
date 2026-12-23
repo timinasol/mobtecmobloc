@@ -57,7 +57,7 @@ export default function Dashboard() {
           <CardTitle>Frota no mapa</CardTitle>
           <Mapa motos={motos} cercas={cercas} />
           <div className="mt-3 flex flex-wrap gap-4 text-xs text-muted">
-            {[['#2E9E5B', 'Disponível'], ['#2E66A5', 'Locada'], ['#FCC917', 'Reservada/manutenção'], ['#D64545', 'Bloqueada'], ['#9AA1B1', 'Offline']].map(([c, t]) => (
+            {[['#2E9E5B', 'Disponível'], ['#2D65A2', 'Locada'], ['#FCCA18', 'Reservada/manutenção'], ['#D64545', 'Bloqueada'], ['#9AA1B1', 'Offline']].map(([c, t]) => (
               <span key={t} className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ background: c }} />{t}</span>
             ))}
           </div>
