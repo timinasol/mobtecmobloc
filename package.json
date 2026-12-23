@@ -17,7 +17,6 @@
     "db:seed": "pnpm --filter @mobloc/api db:seed",
     "db:studio": "pnpm --filter @mobloc/api db:studio",
     "dev:admin": "pnpm --filter @mobloc/admin dev",
-    "dev:mobile": "pnpm --filter @mobloc/mobile dev",
     "dev:all": "turbo run dev --filter=@mobloc/api --filter=@mobloc/admin",
     "worker": "pnpm --filter @mobloc/api worker"
   },

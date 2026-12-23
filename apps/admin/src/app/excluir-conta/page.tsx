@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { Contato, DocumentoLegal, Secao } from '@/components/site/documento-legal';
 
 export const metadata: Metadata = { title: 'Excluir conta', description: 'Como excluir sua conta do app Mobloc e o que acontece com seus dados.' };
@@ -8,7 +9,7 @@ export default function ExcluirConta() {
     <DocumentoLegal titulo="Excluir sua conta Mobloc" resumo="Você pode excluir sua conta do app Mobloc a qualquer momento, sem falar com ninguém.">
       <Secao titulo="Pelo app">
         <ol className="list-decimal space-y-2 pl-6">
-          <li>Abra o app Mobloc e entre na sua conta.</li>
+          <li>Abra o Mobloc em <Link href="/app/entrar" className="text-brand-blue underline">/app</Link> (ou pelo ícone na tela de início) e entre na sua conta.</li>
           <li>Toque em <strong>Perfil</strong>.</li>
           <li>Toque em <strong>Excluir minha conta</strong> e confirme.</li>
         </ol>

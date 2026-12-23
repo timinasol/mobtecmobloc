@@ -15,7 +15,7 @@ function escapar(t: string) {
   return t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
-/** Etiqueta de check-in da moto: o cliente lê este QR no app para liberar a moto. */
+/** Etiqueta de check-in da moto: o QR leva ao webapp (/app/checkin/<token>), que libera a moto. */
 export function CheckinQr({ motoId, nome, chassi }: { motoId: string; nome: string; chassi: string }) {
   const { tem } = useAuth();
   const { data } = useGet<Qr>(`/motos/${motoId}/checkin-qr`);
@@ -36,7 +36,7 @@ export function CheckinQr({ motoId, nome, chassi }: { motoId: string; nome: stri
 <style>body{font-family:Poppins,Arial,sans-serif;display:flex;justify-content:center;padding:24px}
 .e{border:2px solid #2B3A58;border-radius:16px;padding:20px;text-align:center;width:300px}
 h1{font-size:18px;color:#2B3A58;margin:0 0 4px}p{margin:4px 0;font-size:12px;color:#444}svg{width:240px;height:240px;margin:12px 0}</style></head>
-<body><div class="e"><h1>Check-in Mobloc</h1><p>Abra o app Mobloc e leia este código para liberar a moto</p>${html}<p><strong>${escapar(nome)}</strong></p><p>Chassi ${escapar(chassi)}</p></div>
+<body><div class="e"><h1>Check-in Mobloc</h1><p>Aponte a câmera do celular para este código e libere a moto</p>${html}<p><strong>${escapar(nome)}</strong></p><p>Chassi ${escapar(chassi)}</p></div>
 <script>window.onload=function(){window.print()}</script></body></html>`);
     w.document.close();
   }
@@ -50,7 +50,7 @@ h1{font-size:18px;color:#2B3A58;margin:0 0 4px}p{margin:4px 0;font-size:12px;col
             <QRCodeSVG value={data.texto} size={160} level="M" aria-label={`QR Code de check-in de ${nome}`} />
           </div>
           <div className="flex-1 space-y-3 text-sm">
-            <p className="text-muted">Cole a etiqueta na moto. Depois da vistoria de entrega, o cliente lê este código no app e a moto é liberada.</p>
+            <p className="text-muted">Cole a etiqueta na moto. Depois da vistoria de entrega, o cliente aponta a câmera do celular para este código, abre o Mobloc e libera a moto.</p>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={imprimir}><Printer className="h-4 w-4" /> Imprimir etiqueta</Button>
               {tem('motos.gerenciar') && <Button variant="outline" onClick={() => setTrocar(true)}><RefreshCw className="h-4 w-4" /> Trocar QR</Button>}

@@ -42,9 +42,6 @@ jobs:
       - run: pnpm --filter @mobloc/api build
       - run: pnpm --filter @mobloc/admin build
         env: { NEXT_PUBLIC_API_URL: https://apimobloc.mobtec.com.br }
-      - name: Bundle do app (Android)
-        run: pnpm --filter @mobloc/mobile exec expo export --platform android --output-dir /tmp/dist-android
-        env: { CI: "1", EXPO_OFFLINE: "1" }
 
   docker:
     runs-on: ubuntu-latest

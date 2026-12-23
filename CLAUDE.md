@@ -9,7 +9,7 @@ SaaS **multi-tenant** de locação de **motos elétricas sem placa** da Mobloc.
 
 - O veículo é identificado pelo **chassi (VIN, 17 caracteres)**; **número do motor** e **IMEI do rastreador** são identificadores secundários.
 - Toda a frota é rastreada por um **Traccar** próprio. Nós **consumimos** o rastreamento (telemetria, comandos de bloqueio, webhooks).
-- Partes: **API** (`apps/api`), **Painel de Gestão + site institucional** (`apps/admin`) e **App do Cliente** Android/iOS (`apps/mobile`, somente o locatário).
+- Partes: **API** (`apps/api`) e **Painel de Gestão + site institucional + webapp do locatário** (`apps/admin`; o locatário usa `/app`, PWA instalável — não há app de loja).
 
 Identidade visual (`packages/ui`): `brand-navy #2B3A58`, `brand-blue #2E66A5` (primária), `brand-yellow #FCC917` (energia/bateria), `bg #F7F7F7`. Fonte Poppins.
 
@@ -19,8 +19,7 @@ Identidade visual (`packages/ui`): `brand-navy #2B3A58`, `brand-blue #2E66A5` (p
 mobloc/
 ├─ apps/
 │  ├─ api/        Fastify 5 + Prisma 6 + PostgreSQL/PostGIS + BullMQ + Socket.IO
-│  ├─ admin/      Next.js 15 (App Router) + Tailwind + TanStack Query + Leaflet — painel e site
-│  └─ mobile/     Expo SDK 54 + Expo Router — app do locatário
+│  └─ admin/      Next.js 15 (App Router) + Tailwind + TanStack Query + Leaflet — painel (/painel), site (/) e webapp do locatário (/app)
 ├─ packages/
 │  ├─ shared/     enums, schemas Zod, regras puras (VIN, máquina de estados, vencimento, trava de bloqueio,
 │  │              régua de cobrança, CPF, vistoria, template de contrato)
@@ -42,7 +41,7 @@ integrations/                   Ports & Adapters
   tracker/       TrackerService  → TraccarTrackerService | MockTrackerService     (TRACKER_PROVIDER)
   payment/       PaymentGateway  → PagarmeGateway | MockPaymentGateway            (PAYMENT_PROVIDER)
   storage/       StorageService  → S3StorageService | LocalStorage (disco) | Memory (STORAGE_PROVIDER)
-  notification/  NotificationService (push Expo, e-mail, WhatsApp)               (NOTIFICATION_PROVIDER)
+  notification/  NotificationService (Web Push do navegador, e-mail, WhatsApp)  (NOTIFICATION_PROVIDER)
   signature/     SignatureProvider → ClicksignProvider | Mock | null (interno)   (SIGNATURE_PROVIDER)
 jobs/            TarefasAgendadas (funções idempotentes) + scheduler BullMQ; worker.ts = processo dedicado
 plugins/         context, auth (JWT + `requirePermission`), error-handler, swagger, realtime (Socket.IO), metrics (Prometheus)
@@ -70,7 +69,7 @@ o plugin `realtime` repassa ao painel/app e o `metrics` conta.
    O cadastro espelha o formulário "Necessário" do Traccar: **Nome\*, Identificador\*** (`imeiRastreador` = `uniqueId` do device: IMEI, serial ou outro ID), **CPF/CNPJ do pagador\*** (só dígitos, com dígito verificador), Nº Nota e **Chassi\***; motor, marca, modelo, cor, ano etc. ficam em "Extra" (opcionais).
 2. **Status da moto** — transições só pela tabela `TRANSICOES_MOTO` (`MANUTENCAO → LOCADA` proibido; manutenção concluída volta a `DISPONIVEL`).
 3. **Planos** — diário, semanal, quinzenal, mensal, personalizado (em dias ou **em horas**: `duracaoHoras` vale mais que `duracaoDias`; use sempre `calcularFimPlano`/`rotuloDuracaoPlano` de shared, nunca `duracaoDias` direto); valor, caução, franquia. Centavos (Int). Alterações auditadas. Contrato: `{{plano.duracao}}` ("4 horas", "7 dias").
-4. **Fluxo de locação** — cadastro (pelo app ou pela equipe no painel: `POST /clientes`, permissão `clientes.cadastrar`, consentimento LGPD presencial, cliente cria a senha pelo link de primeiro acesso de 7 dias em `/redefinir-senha`; selfie tirada no balcão — webcam ou arquivo — fica como `conferenciaPresencialSchema`; no cadastro do painel a verificação de identidade é obrigatória e um `DOCUMENTOS_IDENTIDADE` (selfie, CNH, RG frente) aprova o KYC na hora) → **KYC aprovado** (só selfie com **prova de vida** no app — ML Kit no aparelho, desafios sorteados piscar/sorrir/virar o rosto, `shared/prova-vida.ts`; criptografada; a equipe aprova no painel; lista restritiva bloqueia) → abertura (transação + lock otimista; moto `RESERVADA`; 1º pagamento = valor + caução; **contrato gerado**) → pagamento → **assinatura no app** (`PENDENTE_VISTORIA`) → **vistoria de entrega** (exige pagamento inicial pago; moto `LOCADA`; locação `ATIVA` — ou, com `checkinQrCode` ligado e moto com QR, `AGUARDANDO_CHECKIN` com a moto bloqueada) → **check-in por QR Code** (`modules/checkin`: o cliente lê no app o QR colado na moto, `mobloc://checkin/<token>`; confere cadastro, reserva, contrato, pagamento e vistoria e a distância do celular até a moto, `raioCheckinMetros`; desbloqueia e só então a locação vira `ATIVA` com o tempo contando do check-in; a equipe pode liberar pelo painel, `POST /locacoes/:id/checkin-manual`; QR gerado/trocado na página da moto) → renovações (aditivo + fatura; início no fim da anterior) → **vistoria de devolução** (avarias, acerto de caução, `ENCERRADA`, moto `DISPONIVEL` ou `MANUTENCAO`). Também: cancelamento (antes de iniciar) e troca de moto.
+4. **Fluxo de locação** — cadastro (pelo app ou pela equipe no painel: `POST /clientes`, permissão `clientes.cadastrar`, consentimento LGPD presencial, cliente cria a senha pelo link de primeiro acesso de 7 dias em `/redefinir-senha`; selfie tirada no balcão — webcam ou arquivo — fica como `conferenciaPresencialSchema`; no cadastro do painel a verificação de identidade é obrigatória e um `DOCUMENTOS_IDENTIDADE` (selfie, CNH, RG frente) aprova o KYC na hora) → **KYC aprovado** (só selfie com **prova de vida** no webapp — MediaPipe Face Landmarker no celular, `lib/cliente/rosto.ts`, versão `web-1`; desafios sorteados piscar/sorrir/virar o rosto, `shared/prova-vida.ts`; criptografada; a equipe aprova no painel; lista restritiva bloqueia) → abertura (transação + lock otimista; moto `RESERVADA`; 1º pagamento = valor + caução; **contrato gerado**) → pagamento → **assinatura no webapp** (`PENDENTE_VISTORIA`) → **vistoria de entrega** (exige pagamento inicial pago; moto `LOCADA`; locação `ATIVA` — ou, com `checkinQrCode` ligado e moto com QR, `AGUARDANDO_CHECKIN` com a moto bloqueada) → **check-in por QR Code** (`modules/checkin`: o QR colado na moto é o link `${APP_URL}/app/checkin/<token>` — a câmera comum abre o webapp, que também tem leitor próprio; etiquetas antigas `mobloc://checkin/<token>` seguem valendo; confere cadastro, reserva, contrato, pagamento e vistoria e a distância do celular até a moto, `raioCheckinMetros`; desbloqueia e só então a locação vira `ATIVA` com o tempo contando do check-in; a equipe pode liberar pelo painel, `POST /locacoes/:id/checkin-manual`; QR gerado/trocado na página da moto) → renovações (aditivo + fatura; início no fim da anterior) → **vistoria de devolução** (avarias, acerto de caução, `ENCERRADA`, moto `DISPONIVEL` ou `MANUTENCAO`). Também: cancelamento (antes de iniciar) e troca de moto.
 5. **Reserva** — pelo app ou painel: moto `RESERVADA` por 30 min aguardando pagamento; paga → `CONFIRMADA` por `reservaHoras`; expira por job (moto liberada; pagamento vira crédito/estorno, financeiro notificado); conversão em locação reaproveita o pagamento.
 6. **⚠️ Bloqueio por inadimplência** (`jobs/tarefas.ts` + `etapaCobranca` em shared)
    - Lembretes (padrão D-2 e D0) → no vencimento `ATRASADO` + notificação (push/WhatsApp/e-mail) → após `toleranciaHoras` **bloqueio automático** (`origem SISTEMA`).
@@ -83,17 +82,24 @@ o plugin `realtime` repassa ao painel/app e o `metrics` conta.
 7. **⚠️ Vistoria por chassi** — `validarVistoria` exige chassi conferido = cadastrado, fotos obrigatórias (frente, traseira, laterais, painel, **chassi gravado**, enviadas por `POST /uploads`), checklist padrão completo, hodômetro, bateria e assinatura do cliente. Devolução compara com a entrega (`compararVistorias`), registra **avarias**, abate da caução e cobra o excedente (pagamento `AVARIA`). No painel, `/painel/vistorias/nova` é um passo a passo para celular (locação → chassi → fotos guiadas → checklist → bateria/km → avarias → assinatura com o dedo).
 8. **⚠️ Cercas virtuais** — polígonos PostGIS (`geography(Polygon)` + GIST). A cada posição, `MonitorService` usa `ST_Covers` e o estado anterior (`moto_geofence_estado`) para detectar **ENTRADA/SAÍDA** → `EventoGeofence`, alerta, push ao locatário e, com ação `BLOQUEIO`, **bloqueio progressivo** via `BloqueioService` (respeita a trava; agenda se em movimento).
 9. **Bateria e movimento** — bateria < `bateriaMinima` → alerta + push (deduplicado); moto em movimento sem locação ou bloqueada → alerta de violação; rastreador sem comunicação → `RASTREADOR_OFFLINE` (job).
-10. **Contrato** — template versionado por tenant (`{{variaveis}}`, validado ao publicar), PDF (pdfkit) com SHA-256 no storage. Assinatura por **Clicksign** (`SIGNATURE_PROVIDER=clicksign`, porta `SignatureProvider`): envelope com token por e-mail/WhatsApp/SMS, webhook HMAC → PDF assinado salvo e locação avançada; recusa/expiração cancela e avisa a equipe; cancelar a locação cancela o envelope. Alternativa `interno` (dev): assinatura no app com leitura completa, desenho/selfie, IP/dispositivo/geolocalização e PDF final com página de evidências.
+10. **Contrato** — template versionado por tenant (`{{variaveis}}`, validado ao publicar), PDF (pdfkit) com SHA-256 no storage. Assinatura por **Clicksign** (`SIGNATURE_PROVIDER=clicksign`, porta `SignatureProvider`): envelope com token por e-mail/WhatsApp/SMS, webhook HMAC → PDF assinado salvo e locação avançada; recusa/expiração cancela e avisa a equipe; cancelar a locação cancela o envelope. Alternativa `interno` (dev): assinatura no webapp com leitura completa, desenho/selfie, IP/dispositivo/geolocalização e PDF final com página de evidências.
 11. **Auditoria** — ações sensíveis via `registrarAuditoria()` na mesma transação; consulta em `/admin/auditoria`.
 12. **LGPD** — consentimento no cadastro, documentos criptografados (AES-256-GCM) com acesso auditado, `GET /me/lgpd/exportar`, `DELETE /me` (anonimização, mantendo registros financeiros obrigatórios).
-13. **Pagamentos** — sem boleto (enum `BOLETO` só legado). Online: PIX e cartão de crédito (parcelas 1–12) pelo app/`POST /pagamentos/:id/cobrar`. Balcão: `POST /pagamentos/:id/baixa-manual` com `partes` (dinheiro com troco, PIX, cartão da maquininha crédito/débito, parcelas, bandeira, NSU — `shared/recebimento.ts`), várias formas = `MULTIPLO`, tabela `pagamento_partes`; soma diferente do devido só com observação. Conferência antes de confirmar no painel (`ReceberDialog`). **Maquininha Cielo Smart** (`modules/maquininha`, Order Manager): o Receber manda a parte cartão/PIX para a maquininha (`POST /maquininha/cobrancas`), o cliente paga no app Pedidos do terminal; webhook `/webhooks/cielo` só dispara a consulta autenticada; pago o valor todo → baixa automática (`tentarBaixaAutomatica`), dividido → a equipe confirma no Receber; pedido parado 1 h expira.
+13. **Pagamentos** — sem boleto (enum `BOLETO` só legado). Online: PIX e cartão de crédito (parcelas 1–12) pelo webapp/`POST /pagamentos/:id/cobrar`. Balcão: `POST /pagamentos/:id/baixa-manual` com `partes` (dinheiro com troco, PIX, cartão da maquininha crédito/débito, parcelas, bandeira, NSU — `shared/recebimento.ts`), várias formas = `MULTIPLO`, tabela `pagamento_partes`; soma diferente do devido só com observação. Conferência antes de confirmar no painel (`ReceberDialog`). **Maquininha Cielo Smart** (`modules/maquininha`, Order Manager): o Receber manda a parte cartão/PIX para a maquininha (`POST /maquininha/cobrancas`), o cliente paga no app Pedidos do terminal; webhook `/webhooks/cielo` só dispara a consulta autenticada; pago o valor todo → baixa automática (`tentarBaixaAutomatica`), dividido → a equipe confirma no Receber; pedido parado 1 h expira.
 14. **Acesso e log da equipe** — login com `manterConectado` (sessão `JWT_LEMBRAR_EXPIRES_IN`, padrão 30 d; usuário desativado perde a sessão longa em até 1 min). `atividades_usuario` registra login, senha errada, logout (`POST /auth/sair`) e telas abertas (`POST /auth/tela`, enviado pelo layout do painel); `GET /admin/atividades` junta com o `AuditLog` (Configurações → Atividade).
-15. **Moto por nome e cor** — equipe e cliente acham a moto pelo `nome` e pela `cor` (ícone na cor: `MotoIcone`/`MotoNome`/`SeletorMoto` no painel, `MotoIcone` no app; `hexDaCor` em shared); chassi é identificação, não o jeito de procurar.
+15. **Moto por nome e cor** — equipe e cliente acham a moto pelo `nome` e pela `cor` (ícone na cor: `MotoIcone`/`MotoNome`/`SeletorMoto` no painel, `MotoIcone` também no webapp; `hexDaCor` em shared); chassi é identificação, não o jeito de procurar.
 16. **Atendimento** — chamados com SLA por categoria (acidente/roubo = urgente → alerta crítico), chat em tempo real, respostas rápidas.
 17. **Permissões por perfil** — catálogo em `shared/permissoes.ts` (padrões = regras originais); a empresa edita a matriz em Configurações → Permissões (`Tenant.permissoes`, auditado, cache de 30 s). Rotas da equipe usam `app.requirePermission('modulo.acao')`; `requireRole` só para o app do cliente e o que não é configurável. ADMIN/SUPER_ADMIN têm tudo e só o ADMIN edita a matriz. Permissão nova: adicione ao catálogo com o padrão certo, use na rota e no painel (`tem(...)`). Catálogo **por tela**: em cada `grupo` (tela do menu) uma permissão `tipo: 'tela'` (abre a tela/menu) e as `tipo: 'acao'` (botões); no painel, marcar ação marca a tela. Permissão nova que sai de outra leva `herda` + entra em `LEGADO`/`_conhecidas` (`gravarMatrizPermissoes`) para ninguém perder acesso em matriz já salva.
 18. **Integrações por empresa** — Configurações → Integrações (só ADMIN): catálogo em `shared/integracoes.ts`, segredos cifrados na tabela `integracoes`. `app.integracoes` (`IntegracoesRuntime`) entrega o adaptador da empresa (`tracker(t)`, `pagamento(t)`, `assinatura(t)`, `transports(t)`) com fallback no `.env`; use-o em vez de `app.tracker`/`app.payment`/`app.signature` em código novo. `maquininha(t)` entrega a Cielo Smart (sem fallback no `.env`). Pagar.me fica `oculto` no catálogo até ser configurado. Omie, Stone, banco e Genesis só guardam credenciais (`TODO(integracao)`). WhatsApp pela **Evolution API** (serviço `whatsapp` do compose, só rede interna): o ADMIN conecta o número por QR Code em Integrações → WhatsApp. O estado vem do `connectionState` (conexão viva) — o `connectionStatus` do banco da Evolution fica velho. Mensagens em tempo real: ao conferir/conectar, a API configura o webhook da instância (`WHATSAPP_WEBHOOK_BASE_URL`, no deploy `http://api:3333`, cabeçalho `x-mobloc-whatsapp` assinado com HMAC do `JWT_SECRET`) → `POST /webhooks/whatsapp/:tenantId` → tabela `mensagens_whatsapp` (sem duplicar por `waId`, cliente achado por DDD + 8 dígitos) → evento `whatsapp:mensagem` no Socket.IO; a equipe lê e responde em Atendimento → WhatsApp (`/whatsapp/*`, permissão `suporte.atender`).
 
-O app **não** expõe bloqueio nem rastreamento em tempo real (só status e bateria).
+O webapp **não** expõe bloqueio nem rastreamento em tempo real (só status e bateria).
+
+### Webapp do locatário (`apps/admin/src/app/app`)
+- Rotas: `(publico)` (entrar, cadastro, recuperar) e `(conta)` (minha moto, motos, pagamentos, suporte, perfil, contrato, renovar, check-in, verificação, vistorias, notificações), menu de abas embaixo, largura de celular.
+- Sessão própria (`lib/cliente/api.ts`, chave `mobloc.cliente.token`), separada da sessão da equipe; 401 → `/app/entrar?voltar=`. Login de equipe no `/app` é recusado e cliente no `/login` é mandado para `/app/entrar`.
+- Recursos do navegador no lugar dos nativos: câmera (`getUserMedia` + `BarcodeDetector`/jsQR para o QR; `<input capture>` para fotos), geolocalização, assinatura em canvas, PIX por `qrcode.react` + área de transferência.
+- PWA: `public/app.webmanifest` (escopo `/app`) e `public/sw-app.js` (notificações e clique). Web Push: `GET /me/push/config` (chave VAPID), `POST/DELETE /me/push/inscricoes` (tabela `inscricoes_push`); chaves VAPID derivadas do `JWT_SECRET` (ou `WEB_PUSH_*`). No iPhone, push só com o webapp na tela de início — WhatsApp e e-mail seguem como reforço.
+- MediaPipe: o modelo fica em `public/mediapipe/face_landmarker.task`; os `.wasm` são copiados de `node_modules` no `dev`/`build` (`scripts/copiar-mediapipe.mjs`, fora do git).
 
 ## 4. Padrões de código
 - TypeScript `strict`; **sem `any`**; `import type`. Imports `@/` em API, painel e app.
@@ -114,8 +120,7 @@ docker compose up -d
 pnpm i
 pnpm db:migrate && pnpm db:seed
 pnpm dev            # API :3333 (Swagger /docs) — JOBS_IN_PROCESS=true roda os jobs junto
-pnpm dev:admin      # painel + site :3000
-pnpm dev:mobile     # app (Expo)
+pnpm dev:admin      # painel + site + webapp (/app) :3000
 pnpm test && pnpm lint && pnpm typecheck
 ```
 
@@ -124,8 +129,8 @@ Seed: `admin@` / `financeiro@` / `operacao@` / `atendimento@` / `vistoriador@` /
 ## 6. Variáveis de ambiente (API)
 Ver `apps/api/.env.example` (validadas em `src/config/env.ts`; em produção exige CORS restrito, JWT forte, chave de criptografia e Basic Auth do webhook Pagar.me).
 Grupos: servidor, banco/Redis, JWT, rastreamento (`TRACKER_*`, `TRACCAR_*`, `BLOCK_MAX_SPEED_KMH`), pagamentos (`PAYMENT_PROVIDER`, `PAGARME_*`),
-armazenamento (`STORAGE_PROVIDER`, `S3_*`, `DOCUMENT_ENCRYPTION_KEY`), notificações (`NOTIFICATION_PROVIDER`, `EXPO_ACCESS_TOKEN`, `SMTP_URL`, `WHATSAPP_*`),
-jobs/app (`JOBS_IN_PROCESS`, `APP_URL`, `METRICS_TOKEN`, `DOCS_ENABLED`).
+armazenamento (`STORAGE_PROVIDER`, `S3_*`, `DOCUMENT_ENCRYPTION_KEY`), notificações (`NOTIFICATION_PROVIDER`, `WEB_PUSH_*` opcional, `SMTP_URL`, `WHATSAPP_*`),
+jobs/webapp (`JOBS_IN_PROCESS`, `APP_URL` = endereço do painel, onde fica o `/app`, `METRICS_TOKEN`, `DOCS_ENABLED`).
 Por tenant (`/admin/configuracoes`): tolerância, bloqueio automático, lembretes, reserva, bateria mínima, rastreador online, SLA, validade do PIX.
 
 ## 7. Jobs (BullMQ — `jobs/scheduler.ts`)
@@ -143,20 +148,19 @@ Por tenant (`/admin/configuracoes`): tolerância, bloqueio automático, lembrete
 - Produção: ver [`DEPLOY.md`](./DEPLOY.md) — `docker-compose.prod.yml` (Caddy HTTPS → `admin` + `api`; `migrate` → `api` + `worker`), `deploy/mobloc.sh`. API sem estado; escale horizontalmente (Socket.IO multi-instância exigirá o adapter Redis — ponto de extensão).
 - Observabilidade: logs pino com `x-request-id`; `/health` (banco, Redis, storage); `/metrics` Prometheus (Bearer `METRICS_TOKEN`).
 - Backup: `scripts/backup-postgres.sh` (pg_dump → S3 com retenção), agendar diariamente.
-- CI: `.github/workflows/ci.yml` roda as migrations em **PostGIS real**, testes e builds (API, painel, bundle Android).
+- CI: `.github/workflows/ci.yml` roda as migrations em **PostGIS real**, testes e builds (API e painel/webapp).
 
 ## 9. Commits
-Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:`), com escopo (`feat(api):`, `feat(admin):`, `feat(mobile):`). Pequenos e atômicos.
+Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:`), com escopo (`feat(api):`, `feat(admin):`, `feat(shared):`). Pequenos e atômicos.
 
 ## 10. Pontos de extensão pendentes
 Detalhes e passo a passo em [`INTEGRACOES.md`](./INTEGRACOES.md).
 - `TODO(tracker)` — confirmar endpoints/atributos da instância Traccar.
 - `TODO(clicksign)` — confirmar atributos do envelope, link do PDF assinado, cancelamento, header HMAC e payload do webhook v3.
 - `TODO(cielo)` — confirmar nomes dos produtos/parcelas nas transações de produção da Cielo Smart.
-- `TODO(pagarme)` — confirmar idempotência, atualização de cliente, cartões (parcelas), webhook e tokenização no app.
+- `TODO(pagarme)` — confirmar idempotência, atualização de cliente, cartões (parcelas), webhook e tokenização no webapp.
 - `TODO(notificacao)` — WhatsApp oficial (Meta Cloud API) se a empresa trocar a Evolution; e-mail e WhatsApp (Evolution) já funcionam pelo painel.
-- App: **atualização automática** sem conta Expo — `expo-updates` aponta para a própria API (`/api/v1/app-updates`, protocolo Expo Updates v1, proxy das releases `app-update-*` do GitHub publicadas pelo `app-update.yml` a cada mudança do app na main). `runtimeVersion` = `version` do app.json: mudou algo nativo (lib nativa, permissão, plugin, SDK)? **Suba `version`** — o APK novo sai pelo `apk.yml` e as atualizações passam a valer para ele.
-- `TODO(push)` — `eas init` (projectId); `TODO(lojas)` — links das lojas; `TODO(config)` — contatos da central por tenant.
+- `TODO(config)` — contatos da central por tenant.
 - Melhorias futuras: adapter Redis do Socket.IO para múltiplas instâncias, Sentry/OpenTelemetry, modelo `ModeloMoto` para catálogo e curva de bateria por modelo.
 
 ## UI/UX skills

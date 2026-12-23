@@ -48,13 +48,11 @@ Copie a pasta `backups/` para fora da VPS (outro servidor/S3) — backup só na 
 No `traccar.xml` do servidor Traccar (ver `INTEGRACOES.md` §1), use
 `https://API_DOMAIN/api/v1/webhooks/tracker?token=<TRACKER_WEBHOOK_SECRET do .env.prod>` e reinicie o Traccar.
 
-## 5. App (Android/iOS) — EAS
-1. Crie a conta gratuita em https://expo.dev e, no PC: `cd apps/mobile && npx eas-cli login && npx eas-cli init`
-   (preenche `extra.eas.projectId` no `app.json` — commite).
-2. Ajuste `EXPO_PUBLIC_API_URL` em `apps/mobile/eas.json` para `https://API_DOMAIN`.
-3. **APK de teste** (instala direto no Android, sem loja): `npx eas-cli build -p android --profile preview` → link para baixar.
-4. **Google Play** (conta de desenvolvedor, US$ 25): `npx eas-cli build -p android --profile production` e
-   `npx eas-cli submit -p android` (precisa da chave de conta de serviço — `google-play-service-account.json`, fora do git).
-5. **App Store** (Apple Developer, US$ 99/ano): `npx eas-cli build -p ios --profile production` e `npx eas-cli submit -p ios`
-   (preencha `ascAppId` e `appleTeamId` em `eas.json`).
-6. Atualize os links das lojas no site (`TODO(lojas)`).
+## 5. Webapp do locatário (`/app`)
+Não há app de loja: o locatário usa o webapp em `https://PAINEL_DOMAIN/app`, que sobe junto com o painel (serviço `admin`).
+- **Instalar no celular:** Android/Chrome oferece “Instalar”; no iPhone é Safari → Compartilhar → “Adicionar à Tela de Início”.
+- **Notificações do navegador (Web Push):** funcionam sozinhas; as chaves VAPID saem do `JWT_SECRET`. Para fixá-las mesmo trocando o
+  `JWT_SECRET`, preencha `WEB_PUSH_PUBLIC_KEY`/`WEB_PUSH_PRIVATE_KEY` no `.env.prod` (`npx web-push generate-vapid-keys`). No iPhone,
+  só chegam com o webapp instalado na tela de início (iOS 16.4+); WhatsApp e e-mail continuam como reforço.
+- **QR do check-in:** a etiqueta leva `https://PAINEL_DOMAIN/app/checkin/<token>` (precisa de `APP_URL` certo no `.env.prod`); a câmera
+  comum do celular abre o link. Etiquetas antigas (`mobloc://`) seguem valendo pelo leitor do webapp.

@@ -15,7 +15,7 @@ cifrados (AES-256-GCM com `DOCUMENT_ENCRYPTION_KEY`) na tabela `integracoes` e n
 | Integração | No painel | Teste de conexão (só leitura) |
 |---|---|---|
 | Traccar | ✅ passa a valer para a empresa no lugar do `.env` | `GET /api/devices?uniqueId=` |
-| Pagar.me | ✅ idem (cobranças, cartões, webhook com o Basic Auth da empresa, chave pública do app) | `GET /charges/{id}` inexistente → 404 = chave aceita |
+| Pagar.me | ✅ idem (cobranças, cartões, webhook com o Basic Auth da empresa, chave pública do webapp) | `GET /charges/{id}` inexistente → 404 = chave aceita |
 | Clicksign | ✅ idem (ambiente produção/sandbox, canal do link, prazo) | leitura de documento inexistente → 404 (`TODO(clicksign)`) |
 | WhatsApp / E-mail (SMTP) | ✅ idem para as notificações da empresa | e-mail: login SMTP (`verify`) |
 | Omie | 🔑 só credenciais por enquanto | `ListarEmpresas` em `https://app.omie.com.br/api/v1/geral/empresas/` |
@@ -112,11 +112,11 @@ Documentação: https://docs.cielo.com.br/cielo-smart (integração remota / Ord
 | `lerPedidoCielo()` | Nomes reais de `primary_product_name` (CREDITO/DEBITO/PIX) e `number_of_quotas` nas transações de produção |
 | Webhook | A Cielo não documenta assinatura: a URL só dispara a consulta autenticada |
 
-## 2b. Pagamentos online no app — Pagar.me (API Core v5)
+## 2b. Pagamentos online no webapp — Pagar.me (API Core v5)
 
-> No painel o cartão Pagar.me fica escondido enquanto não estiver configurado (o balcão usa a Cielo). O código segue pronto para PIX/cartão online no app.
+> No painel o cartão Pagar.me fica escondido enquanto não estiver configurado (o balcão usa a Cielo). O código segue pronto para PIX/cartão online no webapp.
 
-**Arquivos:** `apps/api/src/integrations/payment/pagarme.gateway.ts` (servidor) e `apps/mobile/src/lib/pagarme.ts` (tokenização no app).
+**Arquivos:** `apps/api/src/integrations/payment/pagarme.gateway.ts` (servidor) e `apps/admin/src/lib/cliente/pagarme.ts` (tokenização no navegador do cliente).
 
 ### Passo a passo
 1. Dashboard Pagar.me → **Configurações → Chaves**: copie a **chave secreta** (`sk_test_...` em sandbox) e a **pública** (`pk_test_...`).
@@ -133,11 +133,11 @@ Documentação: https://docs.cielo.com.br/cielo-smart (integração remota / Ord
    - URL: `https://API_MOBLOC/api/v1/webhooks/pagamentos`
    - Autenticação: usuário/senha = `PAGARME_WEBHOOK_USER` / `PAGARME_WEBHOOK_PASSWORD`
    - Eventos: `charge.paid`, `charge.payment_failed`, `charge.refunded`, `order.paid`, `order.payment_failed`
-4. Se exigido pela sua conta, libere o app/domínio para tokenização com a chave pública.
+4. Se exigido pela sua conta, libere o domínio do painel (onde fica o webapp `/app`) para tokenização com a chave pública.
 
 ### O que já funciona
 - Cliente criado no gateway na primeira cobrança (`cus_...` salvo no perfil).
-- **PIX** (QR + copia-e-cola, expiração configurável), **boleto** (linha digitável/PDF), **cartão** (token gerado no app, nunca passa pela API; cartões salvos `card_...`).
+- **PIX** (QR + copia-e-cola, expiração configurável), **boleto** (linha digitável/PDF), **cartão** (token gerado no navegador do cliente, nunca passa pela API; cartões salvos `card_...`).
 - **Webhook idempotente** (pelo `id` do evento) → pagamento confirmado → locação/reserva atualizadas → **desbloqueio automático** se a moto estava bloqueada por inadimplência.
 - Estorno/cancelamento (`DELETE /charges/{id}`), baixa manual, conciliação (`POST /pagamentos/conciliar`), exportação CSV para ERP.
 
@@ -149,10 +149,10 @@ Documentação: https://docs.cielo.com.br/cielo-smart (integração remota / Ord
 | `criarCobranca()` (boleto) | Tipo do boleto (DM/BDP), multa e juros desejados |
 | `salvarCartao()` | `POST /customers/{id}/cards` com `{ token }` |
 | `validarWebhook()` | Basic Auth (padrão) ou assinatura, se a sua conta oferecer |
-| `apps/mobile/src/lib/pagarme.ts` | `POST /core/v5/tokens?appId={PUBLIC_KEY}` |
+| `apps/admin/src/lib/cliente/pagarme.ts` | `POST /core/v5/tokens?appId={PUBLIC_KEY}` |
 
 ### Teste em sandbox
-Use os cartões de teste da Pagar.me; para PIX em sandbox, simule o pagamento pelo Dashboard e veja a fatura mudar para **Pago** no painel (Financeiro) e no app.
+Use os cartões de teste da Pagar.me; para PIX em sandbox, simule o pagamento pelo Dashboard e veja a fatura mudar para **Pago** no painel (Financeiro) e no webapp.
 
 ---
 
@@ -162,7 +162,7 @@ Use os cartões de teste da Pagar.me; para PIX em sandbox, simule o pagamento pe
 
 ### Como funciona
 1. Ao abrir uma locação (ou renovação), a API gera o PDF do contrato/aditivo e cria na Clicksign: **envelope → documento (PDF base64, com `metadata.contratoId`) → signatário (nome, e-mail, CPF, celular, nascimento) → requisitos** (`agree`/`sign` + `provide_evidence` com token por e-mail, WhatsApp ou SMS) → **ativa** (`running`) → **notifica** o cliente.
-2. O cliente assina pelo link da Clicksign (o app mostra a orientação e o botão **Reenviar link**; o painel também reenvia).
+2. O cliente assina pelo link da Clicksign (o webapp mostra a orientação e o botão **Reenviar link**; o painel também reenvia).
 3. O webhook `POST /api/v1/webhooks/assinaturas` (validado por **HMAC-SHA256**) recebe os eventos:
    - `sign` → assinatura registrada · `auto_close`/`close`/`document_closed` → a API **baixa o PDF assinado** (com a trilha de evidências da Clicksign), guarda no storage com SHA-256, marca o contrato **ASSINADO** e avança a locação (contrato → `PENDENTE_VISTORIA`; aditivo → `ATIVA`), notificando o cliente;
    - `refusal`/`cancel`/`deadline` → contrato cancelado (motivo salvo) e equipe avisada para reenviar.
@@ -186,7 +186,7 @@ Use os cartões de teste da Pagar.me; para PIX em sandbox, simule o pagamento pe
    CLICKSIGN_PRAZO_DIAS=7
    ```
 3. Clicksign → **Configurações → Webhooks** → novo: URL `https://API_MOBLOC/api/v1/webhooks/assinaturas`, eventos `sign`, `auto_close`, `close`, `document_closed`, `refusal`, `cancel`, `deadline`. Copie o **segredo** para `CLICKSIGN_WEBHOOK_SECRET`.
-4. `SIGNATURE_PROVIDER=interno` volta para a assinatura dentro do app (útil em desenvolvimento).
+4. `SIGNATURE_PROVIDER=interno` volta para a assinatura dentro do webapp (útil em desenvolvimento).
 
 ### Pontos a confirmar (`TODO(clicksign)`)
 | Onde | O que confirmar |
@@ -203,11 +203,11 @@ Use os cartões de teste da Pagar.me; para PIX em sandbox, simule o pagamento pe
 
 | Canal | Status | Configuração |
 |---|---|---|
-| Push (Expo) | ✅ pronto | `NOTIFICATION_PROVIDER=real`, opcional `EXPO_ACCESS_TOKEN`; no app, `eas init` preenche `extra.eas.projectId` (`TODO(push)`) |
+| Notificação do navegador (Web Push) | ✅ pronto | `NOTIFICATION_PROVIDER=real`. Chaves VAPID derivadas do `JWT_SECRET` (ou `WEB_PUSH_PUBLIC_KEY`/`WEB_PUSH_PRIVATE_KEY`/`WEB_PUSH_SUBJECT`). O locatário liga em Perfil → Notificações; no iPhone só com o webapp na tela de início |
 | E-mail | ✅ pronto (nodemailer) | `SMTP_URL` (`smtps://usuario:senha@servidor:465`) + `SMTP_FROM`, ou pelo painel |
 | WhatsApp | ✅ Evolution API na VPS | Serviço `whatsapp` do compose (chave `EVOLUTION_API_KEY` gerada pelo `mobloc.sh`). Painel → Integrações → WhatsApp: provedor Evolution, servidor `http://whatsapp:8080`, **Conectar número** (QR Code) e **Enviar teste**. Provedor genérico: endpoint próprio que recebe `{ to, text }` com Bearer |
 
-Sem `real`, as notificações ficam registradas no banco (histórico no app) e no log. E-mail e WhatsApp configurados no painel valem para a empresa mesmo com `log`.
+Sem `real`, as notificações ficam registradas no banco (histórico no webapp) e no log. E-mail e WhatsApp configurados no painel valem para a empresa mesmo com `log`.
 
 **E-mail do domínio:** em Integrações → E-mail (SMTP), use `smtps://usuario%40dominio:senha@smtp.provedor:465` (o `@` do usuário vira `%40`; caracteres especiais da senha também precisam ser codificados) e o remetente `Mobloc <nao-responda@dominio>`. "Testar conexão" faz o login no servidor sem enviar e-mail.
 
@@ -230,5 +230,3 @@ Gere `DOCUMENT_ENCRYPTION_KEY` com `openssl rand -base64 32` (obrigatório em pr
 | Marcador | Onde | O quê |
 |---|---|---|
 | `TODO(config)` | `apps/api/src/modules/suporte/routes.ts` | WhatsApp/telefone da central (mover para configuração do tenant) |
-| `TODO(lojas)` | `apps/admin/src/app/page.tsx` | Links da Google Play / App Store |
-| `eas.json` | `apps/mobile` | `ascAppId` / `appleTeamId` da App Store e chave da Google Play |

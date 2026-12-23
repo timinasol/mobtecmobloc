@@ -84,6 +84,9 @@ export default function Home() {
             ))}
           </nav>
           <div className="flex items-center gap-2">
+            <Link href="/app" className="hidden h-10 items-center rounded-lg px-3 text-sm font-semibold text-brand-navy hover:text-brand-blue md:inline-flex">
+              Minha conta
+            </Link>
             <Link href="/login" className="hidden h-10 items-center rounded-lg px-3 text-sm font-medium text-muted hover:text-brand-navy lg:inline-flex">
               Área da equipe
             </Link>
@@ -103,6 +106,7 @@ export default function Home() {
                 {NAV.map(([href, rotulo]) => (
                   <a key={href} href={href} className="block rounded-lg px-3 py-3 text-sm font-medium hover:bg-bg">{rotulo}</a>
                 ))}
+                <Link href="/app" className="block rounded-lg px-3 py-3 text-sm font-semibold text-brand-navy hover:bg-bg">Minha conta</Link>
                 <Link href="/login" className="block rounded-lg px-3 py-3 text-sm text-muted hover:bg-bg">Área da equipe</Link>
               </nav>
             </details>
@@ -298,6 +302,7 @@ export default function Home() {
             <a href={linkWhatsApp()} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-navy hover:text-brand-blue">
               WhatsApp {WHATSAPP_EXIBICAO}
             </a>
+            <Link href="/app" className="hover:text-brand-navy">Minha conta (locatário)</Link>
             <Link href="/login" className="hover:text-brand-navy">Área da equipe</Link>
             <div className="flex gap-4">
               <Link href="/privacidade" className="hover:text-brand-navy">Privacidade</Link>
