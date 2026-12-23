@@ -44,3 +44,17 @@ export type ErrorResponse = z.infer<typeof errorResponseSchema>;
 
 /** Valor monetário em centavos (inteiro, não-negativo). */
 export const centavosSchema = z.number().int().nonnegative();
+
+/** Exclusão de vários registros de uma vez: cada um passa pelas mesmas regras da exclusão individual. */
+export const exclusaoLoteSchema = z.object({
+  ids: z.array(idSchema).min(1).max(100).transform((ids) => [...new Set(ids)]),
+  motivo: z.string().trim().min(3).max(500),
+});
+export type ExclusaoLote = z.infer<typeof exclusaoLoteSchema>;
+
+/** Resultado por item: o que foi excluído e o que ficou, com o motivo (mesma mensagem da exclusão individual). */
+export const resultadoExclusaoLoteSchema = z.object({
+  excluidos: z.array(z.string()),
+  recusados: z.array(z.object({ id: z.string(), code: z.string(), mensagem: z.string() })),
+});
+export type ResultadoExclusaoLote = z.infer<typeof resultadoExclusaoLoteSchema>;

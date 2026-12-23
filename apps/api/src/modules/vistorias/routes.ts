@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { CHECKLIST_PADRAO, FOTOS_OBRIGATORIAS, idParamSchema, vistoriaCreateSchema, vistoriaListQuerySchema } from '@mobloc/shared';
+import { CHECKLIST_PADRAO, exclusaoLoteSchema, FOTOS_OBRIGATORIAS, idParamSchema, resultadoExclusaoLoteSchema, vistoriaCreateSchema, vistoriaListQuerySchema } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { security } from '@/lib/route-schemas';
 import { buildMeta, toSkipTake } from '@/lib/pagination';
@@ -8,6 +8,9 @@ import { lerConfiguracoesTenant } from '@mobloc/shared';
 import { BloqueioService } from '@/modules/rastreamento/bloqueio.service';
 import { MOTIVO_BLOQUEIO_CHECKIN } from '@/modules/checkin/service';
 import { VistoriaService } from './service';
+import { excluirEmLote } from '@/lib/lote';
+import { BusinessRuleError, NotFoundError } from '@/lib/errors';
+import { registrarAuditoria } from '@/modules/audit/audit.service';
 
 export const vistoriaRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Vistorias'];
@@ -19,7 +22,7 @@ export const vistoriaRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.get('/', { preHandler: ler, schema: { tags, summary: 'Listar vistorias', security, querystring: vistoriaListQuerySchema } }, async (req) => {
     const { db, tenantId } = requestContext(req);
-    const where = { tenantId, ...(req.query.motoId ? { motoId: req.query.motoId } : {}), ...(req.query.locacaoId ? { locacaoId: req.query.locacaoId } : {}), ...(req.query.tipo ? { tipo: req.query.tipo } : {}) };
+    const where = { tenantId, deletedAt: null, ...(req.query.motoId ? { motoId: req.query.motoId } : {}), ...(req.query.locacaoId ? { locacaoId: req.query.locacaoId } : {}), ...(req.query.tipo ? { tipo: req.query.tipo } : {}) };
     const [data, total] = await Promise.all([
       db.vistoria.findMany({ where, include: { moto: { select: { nome: true, cor: true, chassi: true, modelo: true } }, vistoriador: { select: { nome: true } }, _count: { select: { avarias: true, fotos: true } } }, orderBy: { realizadaEm: 'desc' }, ...toSkipTake(req.query) }),
       db.vistoria.count({ where }),
@@ -46,6 +49,36 @@ export const vistoriaRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.get('/avarias', { preHandler: ler, schema: { tags, summary: 'Avarias registradas', security, querystring: z.object({ locacaoId: z.string().optional() }) } }, async (req) => {
     const { db, tenantId } = requestContext(req);
-    return db.avaria.findMany({ where: { tenantId, ...(req.query.locacaoId ? { locacaoId: req.query.locacaoId } : {}) }, include: { pagamento: { select: { id: true, status: true } } }, orderBy: { createdAt: 'desc' }, take: 200 });
+    return db.avaria.findMany({ where: { tenantId, vistoria: { deletedAt: null }, ...(req.query.locacaoId ? { locacaoId: req.query.locacaoId } : {}) }, include: { pagamento: { select: { id: true, status: true } } }, orderBy: { createdAt: 'desc' }, take: 200 });
   });
+
+  app.post(
+    '/excluir-lote',
+    {
+      preHandler: app.requirePermission('vistorias.excluir'),
+      schema: {
+        tags,
+        summary: 'Excluir várias vistorias de uma vez',
+        description: 'Só de locação encerrada, cancelada ou excluída: com a moto na rua ou esperando liberação, a vistoria é a prova da entrega e fica. Avarias cobradas continuam no financeiro. Até 100 por vez. Auditado.',
+        security,
+        body: exclusaoLoteSchema,
+        response: { 200: resultadoExclusaoLoteSchema },
+      },
+    },
+    async (req) => {
+      const ctx = requestContext(req);
+      return excluirEmLote(req.body.ids, async (id) => {
+        const v = await ctx.db.vistoria.findFirst({ where: { id, tenantId: ctx.tenantId, deletedAt: null }, select: { tipo: true, locacao: { select: { status: true, deletedAt: true } } } });
+        if (!v) throw new NotFoundError('Vistoria');
+        const finalizada = v.locacao.deletedAt || v.locacao.status === 'ENCERRADA' || v.locacao.status === 'CANCELADA';
+        if (!finalizada) {
+          throw new BusinessRuleError('A locação desta vistoria ainda está em andamento: a vistoria é a prova da entrega da moto. Encerre ou cancele a locação antes.', 'VISTORIA_EM_USO');
+        }
+        await ctx.db.$transaction(async (tx) => {
+          await tx.vistoria.update({ where: { id, tenantId: ctx.tenantId }, data: { deletedAt: new Date() } });
+          await registrarAuditoria(tx, ctx.audit, { acao: 'VISTORIA_EXCLUIDA', entidade: 'Vistoria', entidadeId: id, antes: { tipo: v.tipo, statusLocacao: v.locacao.status }, depois: { motivo: req.body.motivo } });
+        });
+      });
+    },
+  );
 };

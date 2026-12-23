@@ -1,9 +1,10 @@
 import { criarContratoService } from '@/modules/contratos/factory';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { formatarBRL, idParamSchema, rastreadorOnline, lerConfiguracoesTenant, reservaCreateSchema, Role, rotuloMotoCliente } from '@mobloc/shared';
+import { formatarBRL, idParamSchema, rastreadorOnline, lerConfiguracoesTenant, reservaCreateSchema, Role, rotuloMotoCliente, exclusaoLoteSchema, resultadoExclusaoLoteSchema } from '@mobloc/shared';
 import { requestContext, type RequestContext } from '@/lib/request-context';
 import { security } from '@/lib/route-schemas';
+import { excluirEmLote } from '@/lib/lote';
 import { BusinessRuleError, ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import { registrarAuditoria } from '@/modules/audit/audit.service';
 import { LocacaoService } from '@/modules/locacoes/service';
@@ -63,7 +64,7 @@ export const reservaRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/', { preHandler: app.requirePermission('reservas.ver'), schema: { tags, summary: 'Fila de reservas', security, querystring: z.object({ status: z.enum(['AGUARDANDO_PAGAMENTO', 'CONFIRMADA', 'CONVERTIDA', 'EXPIRADA', 'CANCELADA']).optional() }) } }, async (req) => {
     const { db, tenantId } = requestContext(req);
     return db.reserva.findMany({
-      where: { tenantId, ...(req.query.status ? { status: req.query.status } : {}) },
+      where: { tenantId, deletedAt: null, ...(req.query.status ? { status: req.query.status } : {}) },
       include: { cliente: { select: { id: true, nome: true, telefone: true } }, moto: { select: { nome: true, id: true, chassi: true, modelo: true, cor: true } }, pagamentos: { select: { id: true, status: true, valorCentavos: true } } },
       orderBy: { expiraEm: 'asc' },
       take: 200,
@@ -102,7 +103,39 @@ export const reservaRoutes: FastifyPluginAsyncZod = async (app) => {
     const ctx = requestContext(req);
     return cancelarReserva(ctx, req.params.id, req.body.motivo);
   });
+
+  app.post(
+    '/excluir-lote',
+    {
+      preHandler: app.requirePermission('reservas.excluir'),
+      schema: {
+        tags,
+        summary: 'Excluir várias reservas de uma vez',
+        description: 'Aguardando pagamento: cancela (libera a moto) e exclui. Expirada, cancelada ou convertida: exclui. Paga e ainda valendo: recusada (cancele pela reserva para tratar o estorno). Pagamentos recebidos ficam no financeiro. Até 100 por vez. Auditado.',
+        security,
+        body: exclusaoLoteSchema,
+        response: { 200: resultadoExclusaoLoteSchema },
+      },
+    },
+    async (req) => {
+      const ctx = requestContext(req);
+      return excluirEmLote(req.body.ids, (id) => excluirReserva(ctx, id, req.body.motivo));
+    },
+  );
 };
+
+async function excluirReserva(ctx: RequestContext, id: string, motivo: string) {
+  const r = await ctx.db.reserva.findFirst({ where: { id, tenantId: ctx.tenantId, deletedAt: null }, select: { status: true } });
+  if (!r) throw new NotFoundError('Reserva');
+  if (r.status === 'CONFIRMADA') {
+    throw new BusinessRuleError('Reserva paga e ainda valendo: cancele pela reserva (o pagamento vai para estorno ou crédito) antes de excluir.', 'RESERVA_PAGA');
+  }
+  if (r.status === 'AGUARDANDO_PAGAMENTO') await cancelarReserva(ctx, id, motivo);
+  await ctx.db.$transaction(async (tx) => {
+    await tx.reserva.update({ where: { id, tenantId: ctx.tenantId }, data: { deletedAt: new Date() } });
+    await registrarAuditoria(tx, ctx.audit, { acao: 'RESERVA_EXCLUIDA', entidade: 'Reserva', entidadeId: id, antes: { status: r.status }, depois: { motivo } });
+  });
+}
 
 async function cancelarReserva(ctx: RequestContext, id: string, motivo: string, clienteId?: string) {
   return ctx.db.$transaction(async (tx) => {
@@ -177,7 +210,7 @@ export const meReservaRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.get('/reservas', { preHandler: cliente, schema: { tags, summary: 'Minhas reservas', security } }, async (req) => {
     const { db, tenantId, userId } = requestContext(req);
-    const lista = await db.reserva.findMany({ where: { tenantId, clienteId: userId }, include: { moto: { select: { id: true, cor: true } }, pagamentos: { omit: { gatewayPayload: true } } }, orderBy: { createdAt: 'desc' } });
+    const lista = await db.reserva.findMany({ where: { tenantId, clienteId: userId, deletedAt: null }, include: { moto: { select: { id: true, cor: true } }, pagamentos: { omit: { gatewayPayload: true } } }, orderBy: { createdAt: 'desc' } });
     return lista.map((r) => ({ ...r, moto: motoParaCliente(r.moto) }));
   });
 

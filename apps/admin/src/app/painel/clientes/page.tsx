@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { buttonVariants } from '@/components/ui/button';
 import { Input, PageHeader, Select } from '@/components/ui/primitives';
 import { Paginacao, Tabela } from '@/components/ui/table';
+import { ExcluirSelecionados, useSelecaoLote } from '@/components/excluir-lote';
 import { Status } from '@/components/status';
 import { useGet } from '@/hooks/use-api';
 import type { Paginado } from '@/lib/api';
@@ -19,6 +20,8 @@ export default function ClientesPage() {
   const { tem } = useAuth();
   const [f, setF] = useState({ busca: '', statusKyc: '', page: 1 });
   const { data: r, isLoading } = useGet<Paginado<Cliente>>('/clientes', f);
+  const podeExcluir = tem('clientes.excluir');
+  const sel = useSelecaoLote(r?.data, (c) => c.id, (c) => [c.nome, c.cpf].filter(Boolean).join(' · '));
   return (
     <>
       <PageHeader
@@ -35,7 +38,7 @@ export default function ClientesPage() {
           {['EM_ANALISE', 'PENDENTE', 'APROVADO', 'REPROVADO'].map((s) => <option key={s}>{s}</option>)}
         </Select>
       </div>
-      <Tabela carregando={isLoading} linhas={r?.data} chave={(c) => c.id} onClick={(c) => router.push(`/painel/clientes/${c.id}`)} colunas={[
+      <Tabela carregando={isLoading} linhas={r?.data} chave={(c) => c.id} selecao={podeExcluir ? sel.selecao : undefined} onClick={(c) => router.push(`/painel/clientes/${c.id}`)} colunas={[
         { titulo: 'Nome', render: (c) => <>{c.nome}{c.clienteProfile?.listaRestritiva && <span className="ml-2 text-xs text-danger">● restrito</span>}</> },
         { titulo: 'CPF', render: (c) => c.cpf ?? '—' },
         { titulo: 'Contato', render: (c) => <span className="text-xs">{c.email}<br />{c.telefone}</span> },
@@ -44,6 +47,10 @@ export default function ClientesPage() {
         { titulo: 'Cadastro', render: (c) => data(c.createdAt) },
       ]} />
       <Paginacao meta={r?.meta} onPage={(page) => setF({ ...f, page })} />
+      {podeExcluir && (
+        <ExcluirSelecionados caminho="/clientes" marcados={sel.marcados} definir={sel.definir} nome={sel.nome} entidade={['cliente', 'clientes', 'o']} invalidar={['/clientes']}
+          regra="Apaga os dados pessoais e os documentos de cada um (LGPD). Locações, pagamentos e contratos ficam no financeiro, sem o nome. Quem tem locação em andamento, reserva ativa ou cobrança em aberto fica." />
+      )}
     </>
   );
 }

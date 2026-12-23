@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { MotoNome, SeletorMoto } from '@/components/moto';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, PageHeader, Select, Textarea } from '@/components/ui/primitives';
+import { ExcluirSelecionados, useSelecaoLote } from '@/components/excluir-lote';
 import { Tabela } from '@/components/ui/table';
 import { Status } from '@/components/status';
 import { post, useAcao, useGet } from '@/hooks/use-api';
@@ -25,6 +26,8 @@ export default function ReservasPage() {
   const converter = useAcao((id: string) => post(`/reservas/${id}/converter`), { sucesso: 'Reserva convertida em locação' });
   const operar = tem('reservas.operar');
   const podeCobrar = tem('pagamentos.cobrar');
+  const podeExcluir = tem('reservas.excluir');
+  const sel = useSelecaoLote(data, (r) => r.id, (r) => `${r.cliente.nome} · ${[r.moto.modelo, r.moto.cor].filter(Boolean).join(' ')} · ${dataHora(r.expiraEm)}`);
   return (
     <>
       <PageHeader
@@ -36,7 +39,7 @@ export default function ReservasPage() {
         <option value="">Todas</option>
         {['AGUARDANDO_PAGAMENTO', 'CONFIRMADA', 'CONVERTIDA', 'EXPIRADA', 'CANCELADA'].map((s) => <option key={s}>{s}</option>)}
       </Select>
-      <Tabela carregando={isLoading} linhas={data} chave={(r) => r.id} colunas={[
+      <Tabela carregando={isLoading} linhas={data} chave={(r) => r.id} selecao={podeExcluir ? sel.selecao : undefined} colunas={[
         { titulo: 'Cliente', render: (r) => <>{r.cliente.nome}{r.peloApp && <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-brand-blue"><Smartphone className="h-3 w-3" aria-hidden /> App</span>}<br /><span className="text-xs text-muted">{r.cliente.telefone}</span></> },
         { titulo: 'Moto', render: (r) => <MotoNome moto={r.moto} /> },
         { titulo: 'Pagamento', render: (r) => r.pagamentos[0] ? <><Status valor={r.pagamentos[0].status} /> {brl(r.pagamentos[0].valorCentavos)}</> : '—' },
@@ -53,6 +56,10 @@ export default function ReservasPage() {
       <NovaReserva aberto={nova} onFechar={() => setNova(false)} podeCobrar={podeCobrar} onCriada={(pagamentoId) => { setNova(false); if (podeCobrar) setCobrar(pagamentoId); }} />
       <CobrarDialog pagamentoId={cobrar} onFechar={() => setCobrar(null)} />
       <CancelarReserva reserva={cancelando} onFechar={() => setCancelando(null)} />
+      {podeExcluir && (
+        <ExcluirSelecionados caminho="/reservas" marcados={sel.marcados} definir={sel.definir} nome={sel.nome} entidade={['reserva', 'reservas', 'a']} invalidar={['/reservas', '/motos']}
+          regra="Aguardando pagamento: é cancelada (a moto volta para a frota) e excluída. Expiradas, canceladas e convertidas: excluídas. Paga e ainda valendo fica: cancele pela reserva para tratar o estorno." />
+      )}
     </>
   );
 }

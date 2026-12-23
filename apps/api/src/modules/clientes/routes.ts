@@ -23,6 +23,8 @@ import { gerarTokenSenha, linkDefinirSenha } from '@/lib/token-acesso';
 import { hashSenha } from '@/modules/auth/service';
 import { registrarAuditoria } from '@/modules/audit/audit.service';
 import { LgpdService } from '@/modules/me/lgpd.service';
+import { excluirEmLote } from '@/lib/lote';
+import { exclusaoLoteSchema, resultadoExclusaoLoteSchema } from '@mobloc/shared';
 import { avisarEquipe } from '@/modules/alertas/equipe';
 
 const perfilSelect = {
@@ -182,10 +184,32 @@ export const clienteRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (req) => {
       const ctx = requestContext(req);
-      const user = await ctx.db.user.findFirst({ where: { id: req.params.id, tenantId: ctx.tenantId, role: 'CLIENTE', deletedAt: null }, select: { id: true } });
-      if (!user) throw new NotFoundError('Cliente');
-      await new LgpdService(app.prisma).anonimizar(ctx.tenantId, user.id, ctx.audit, app.storage, true);
+      await excluirCliente(ctx, req.params.id);
       return { ok: true as const };
+    },
+  );
+
+  async function excluirCliente(ctx: ReturnType<typeof requestContext>, id: string) {
+    const user = await ctx.db.user.findFirst({ where: { id, tenantId: ctx.tenantId, role: 'CLIENTE', deletedAt: null }, select: { id: true } });
+    if (!user) throw new NotFoundError('Cliente');
+    await new LgpdService(app.prisma).anonimizar(ctx.tenantId, user.id, ctx.audit, app.storage, true);
+  }
+
+  app.post(
+    '/excluir-lote',
+    {
+      preHandler: app.requirePermission('clientes.excluir'),
+      schema: {
+        tags,
+        summary: 'Excluir vários clientes de uma vez (anonimização LGPD de cada um). Os que têm locação em andamento, reserva ativa ou cobrança em aberto voltam recusados, com o motivo. Até 100 por vez. Auditado',
+        security,
+        body: exclusaoLoteSchema,
+        response: { 200: resultadoExclusaoLoteSchema, ...erros },
+      },
+    },
+    async (req) => {
+      const ctx = requestContext(req);
+      return excluirEmLote(req.body.ids, (id) => excluirCliente(ctx, id));
     },
   );
 

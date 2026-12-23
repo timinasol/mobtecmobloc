@@ -3,7 +3,8 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { errorResponseSchema, idParamSchema, locacaoCreateSchema, locacaoListQuerySchema, locacaoListResponseSchema, locacaoRenovarSchema, locacaoResponseSchema, Role } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { LocacaoService } from './service';
-import { encerrarLocacaoSchema, locacaoUpdateSchema, trocarMotoSchema } from '@mobloc/shared';
+import { encerrarLocacaoSchema, exclusaoLoteSchema, locacaoUpdateSchema, resultadoExclusaoLoteSchema, trocarMotoSchema } from '@mobloc/shared';
+import { excluirEmLote } from '@/lib/lote';
 import { z } from 'zod';
 import { avisarLocacaoNova } from './avisos';
 
@@ -157,6 +158,25 @@ export const locacaoRoutes: FastifyPluginAsyncZod = async (app) => {
     async (req) => {
       const { ctx, service } = svc(req);
       return service.excluir(req.params.id, req.body.motivo, ctx.audit);
+    },
+  );
+
+  app.post(
+    '/excluir-lote',
+    {
+      preHandler: app.requirePermission('locacoes.excluir'),
+      schema: {
+        tags: ['Locações'],
+        summary: 'Excluir várias locações de uma vez',
+        description: 'Cada uma segue as regras da exclusão individual; as recusadas voltam com o motivo. Até 100 por vez. Auditado.',
+        security,
+        body: exclusaoLoteSchema,
+        response: { 200: resultadoExclusaoLoteSchema, ...erros },
+      },
+    },
+    async (req) => {
+      const { ctx, service } = svc(req);
+      return excluirEmLote(req.body.ids, (id) => service.excluir(id, req.body.motivo, ctx.audit));
     },
   );
 

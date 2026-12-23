@@ -8,6 +8,7 @@ import { MotoNome, SeletorMoto } from '@/components/moto';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, PageHeader, Select, Textarea } from '@/components/ui/primitives';
 import { Paginacao, Tabela } from '@/components/ui/table';
+import { ExcluirSelecionados, useSelecaoLote } from '@/components/excluir-lote';
 import { SeletorCliente } from '@/components/seletor-cliente';
 import { Status } from '@/components/status';
 import { post, useAcao, useGet } from '@/hooks/use-api';
@@ -22,6 +23,8 @@ export default function LocacoesPage() {
   const [f, setF] = useState({ status: '', statusPagamento: '', page: 1 });
   const [nova, setNova] = useState(false);
   const { data: r, isLoading } = useGet<Paginado<LocacaoResponse>>('/locacoes', f);
+  const podeExcluir = tem('locacoes.excluir');
+  const sel = useSelecaoLote(r?.data, (l) => l.id, (l) => [l.cliente?.nome, l.moto?.nome || l.moto?.modelo, `${data(l.dataInicio)} → ${data(l.dataFim)}`].filter(Boolean).join(' · '));
   return (
     <>
       <PageHeader titulo="Locações" descricao="Contratos, renovações e encerramentos" acoes={tem('locacoes.operar') && <Button onClick={() => setNova(true)}><Plus className="h-4 w-4" /> Abrir locação</Button>} />
@@ -35,7 +38,7 @@ export default function LocacoesPage() {
           {['PENDENTE', 'PAGO', 'ATRASADO'].map((s) => <option key={s}>{s}</option>)}
         </Select>
       </div>
-      <Tabela carregando={isLoading} linhas={r?.data} chave={(l) => l.id} onClick={(l) => router.push(`/painel/locacoes/${l.id}`)} colunas={[
+      <Tabela carregando={isLoading} linhas={r?.data} chave={(l) => l.id} selecao={podeExcluir ? sel.selecao : undefined} onClick={(l) => router.push(`/painel/locacoes/${l.id}`)} colunas={[
         { titulo: 'Cliente', render: (l) => l.cliente?.nome ?? '—' },
         { titulo: 'Moto', render: (l) => <MotoNome moto={l.moto} /> },
         { titulo: 'Plano', render: (l) => <>{l.plano?.nome}{l.locacaoOrigemId && <span className="ml-1 text-xs text-brand-blue">renovação</span>}</> },
@@ -46,6 +49,10 @@ export default function LocacoesPage() {
       ]} />
       <Paginacao meta={r?.meta} onPage={(page) => setF({ ...f, page })} />
       <NovaLocacao aberto={nova} onFechar={() => setNova(false)} />
+      {podeExcluir && (
+        <ExcluirSelecionados caminho="/locacoes" marcados={sel.marcados} definir={sel.definir} nome={sel.nome} entidade={['locação', 'locações', 'a']} invalidar={['/locacoes', '/motos']}
+          regra="As que ainda não começaram são canceladas antes (a moto volta para a frota). Com a moto na rua (ativa ou vencida) ou com renovações, a locação fica. Pagamentos recebidos continuam no financeiro." />
+      )}
     </>
   );
 }

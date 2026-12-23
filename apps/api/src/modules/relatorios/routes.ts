@@ -74,7 +74,7 @@ export const relatorioRoutes: FastifyPluginAsyncZod = async (app) => {
   app.get('/km-rodado', { preHandler: pre, schema: { tags, summary: 'Km rodado por moto (vistorias entrega × devolução)', security, querystring: periodoQuerySchema } }, async (req, reply) => {
     const { db, tenantId } = requestContext(req);
     const { de, ate } = periodo(req.query);
-    const devolucoes = await db.vistoria.findMany({ where: { tenantId, tipo: 'DEVOLUCAO', realizadaEm: { gte: de, lte: ate } }, select: { hodometroKm: true, locacaoId: true, moto: { select: { chassi: true, modelo: true } }, locacao: { select: { vistorias: { where: { tipo: 'ENTREGA' }, select: { hodometroKm: true } } } } } });
+    const devolucoes = await db.vistoria.findMany({ where: { tenantId, deletedAt: null, tipo: 'DEVOLUCAO', realizadaEm: { gte: de, lte: ate } }, select: { hodometroKm: true, locacaoId: true, moto: { select: { chassi: true, modelo: true } }, locacao: { select: { vistorias: { where: { tipo: 'ENTREGA', deletedAt: null }, select: { hodometroKm: true } } } } } });
     return responder(reply, req.query.formato, 'km-rodado', devolucoes.map((v) => ({ chassi: v.moto.chassi, modelo: v.moto.modelo, locacao: v.locacaoId, km: v.hodometroKm !== null && v.locacao.vistorias[0]?.hodometroKm != null ? Math.round((v.hodometroKm - v.locacao.vistorias[0].hodometroKm) * 10) / 10 : null })));
   });
 };

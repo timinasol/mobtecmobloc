@@ -115,7 +115,7 @@ export class VistoriaService {
   }
 
   async comparar(locacaoId: string) {
-    const vistorias = await this.db.vistoria.findMany({ where: { locacaoId, tenantId: this.tenantId }, include: { fotos: true, avarias: true } });
+    const vistorias = await this.db.vistoria.findMany({ where: { locacaoId, tenantId: this.tenantId, deletedAt: null }, include: { fotos: true, avarias: true } });
     const entrega = vistorias.find((v) => v.tipo === 'ENTREGA');
     const devolucao = vistorias.find((v) => v.tipo === 'DEVOLUCAO');
     const comUrls = async (v: (typeof vistorias)[number] | undefined) =>

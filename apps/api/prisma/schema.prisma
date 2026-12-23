@@ -656,6 +656,8 @@ model Vistoria {
   realizadaEm          DateTime     @default(now())
   createdAt            DateTime     @default(now())
   updatedAt            DateTime     @updatedAt
+  /// Excluída pela equipe (só de locação encerrada/cancelada); fica para auditoria
+  deletedAt            DateTime?
 
   tenant      Tenant         @relation(fields: [tenantId], references: [id])
   locacao     Locacao        @relation(fields: [locacaoId], references: [id])
@@ -897,6 +899,8 @@ model Reserva {
   locacaoId String?       @unique
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
+  /// Excluída pela equipe (só reserva sem dinheiro pendente); fica para auditoria
+  deletedAt DateTime?
 
   tenant     Tenant      @relation(fields: [tenantId], references: [id])
   cliente    User        @relation(fields: [clienteId], references: [id])

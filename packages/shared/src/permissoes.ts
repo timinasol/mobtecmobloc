@@ -50,6 +50,7 @@ export const CATALOGO_PERMISSOES = [
   // Reservas
   { chave: 'reservas.ver', grupo: 'Reservas', tipo: 'tela', rotulo: 'Abrir as reservas', padrao: TODOS },
   { chave: 'reservas.operar', grupo: 'Reservas', tipo: 'acao', rotulo: 'Criar, confirmar, cancelar e converter reservas', padrao: [O, A] },
+  { chave: 'reservas.excluir', grupo: 'Reservas', tipo: 'acao', rotulo: 'Excluir reservas (uma ou várias de uma vez)', padrao: [] },
   // Clientes
   { chave: 'clientes.ver', grupo: 'Clientes', tipo: 'tela', rotulo: 'Abrir clientes, ficha e documentos', padrao: [A, F, O] },
   { chave: 'clientes.cadastrar', grupo: 'Clientes', tipo: 'acao', rotulo: 'Cadastrar clientes e enviar documentos', padrao: [A, O] },
@@ -61,6 +62,7 @@ export const CATALOGO_PERMISSOES = [
   // Vistorias
   { chave: 'vistorias.ver', grupo: 'Vistorias', tipo: 'tela', rotulo: 'Abrir as vistorias feitas', padrao: [O, V, A, F] },
   { chave: 'vistorias.realizar', grupo: 'Vistorias', tipo: 'acao', rotulo: 'Fazer vistorias de entrega e devolução', padrao: [O, V] },
+  { chave: 'vistorias.excluir', grupo: 'Vistorias', tipo: 'acao', rotulo: 'Excluir vistorias de locações já encerradas ou canceladas', padrao: [] },
   { chave: 'vistorias.liberar_moto', grupo: 'Vistorias', tipo: 'acao', rotulo: 'Liberar a moto lendo o QR Code dela (desbloqueio na entrega)', padrao: [O, V], herda: 'vistorias.realizar' },
   // Financeiro
   { chave: 'pagamentos.ver', grupo: 'Financeiro', tipo: 'tela', rotulo: 'Abrir o financeiro e as faturas', padrao: TODOS },

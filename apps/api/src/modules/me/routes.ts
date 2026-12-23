@@ -248,7 +248,7 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.get('/vistorias', { preHandler: cliente, schema: { tags, summary: 'Minhas vistorias (entrega/devolução) com fotos e checklist', security } }, async (req) => {
     const { db, userId, tenantId } = requestContext(req);
-    const vistorias = await db.vistoria.findMany({ where: { tenantId, locacao: { clienteId: userId } }, include: { fotos: true, avarias: true }, orderBy: { realizadaEm: 'desc' } });
+    const vistorias = await db.vistoria.findMany({ where: { tenantId, deletedAt: null, locacao: { clienteId: userId } }, include: { fotos: true, avarias: true }, orderBy: { realizadaEm: 'desc' } });
     return Promise.all(
       // Chassi conferido é dado interno da vistoria: o cliente vê fotos, checklist, km, bateria e avarias.
       vistorias.map(async ({ chassiConferido: _chassi, ...v }) => ({ ...v, fotos: await Promise.all(v.fotos.filter((f) => f.posicao !== 'CHASSI').map(async (f) => ({ ...f, url: f.storageKey ? await app.storage.signedUrl(f.storageKey) : f.url }))) })),
