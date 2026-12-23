@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useState } from 'react';
 import Link from 'next/link';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { linkDoAlerta } from '@/components/layout/avisos';
 import { MotoNome } from '@/components/moto';
@@ -23,10 +24,10 @@ export default function AlertasPage() {
   const { data, isLoading, refetch } = useGet<Lista>('/alertas', f);
   useRealtime('alerta', useCallback(() => void refetch(), [refetch]));
   const resolver = useAcao((id: string) => post(`/alertas/${id}/resolver`, {}), { sucesso: 'Alerta resolvido', invalidar: [['/alertas']] });
-  const marcarVistos = useAcao(() => post<{ vistos: number }>('/alertas/vistos', {}), { sucesso: 'Avisos informativos marcados como vistos', invalidar: [['/alertas']] });
+  const marcarVistos = useAcao(() => post<{ vistos: number }>('/alertas/vistos', { todos: true }), { invalidar: [['/alertas']], onSucesso: (r) => toast.success(r.vistos ? `${r.vistos} ${r.vistos === 1 ? 'aviso marcado' : 'avisos marcados'} como visto${r.vistos === 1 ? '' : 's'}.` : 'Nenhum aviso em aberto.') });
   return (
     <>
-      <PageHeader titulo="Central de alertas" descricao="Toda movimentação da operação, em tempo real. O sino no menu toca um som a cada aviso novo." acoes={tem('alertas.resolver') && <Button variant="outline" onClick={() => marcarVistos.mutate(undefined)}>Marcar informativos como vistos</Button>} />
+      <PageHeader titulo="Central de alertas" descricao="Toda movimentação da operação, em tempo real. O sino no menu toca um som a cada aviso novo." acoes={tem('alertas.resolver') && <Button variant="outline" loading={marcarVistos.isPending} onClick={() => marcarVistos.mutate(undefined)}>Marcar todos como vistos</Button>} />
       <div className="mb-4 flex flex-wrap gap-2">
         {Object.entries(data?.abertosPorTipo ?? {}).map(([t, n]) => <Badge key={t} tom="amarelo">{rotulo(t)}: {n}</Badge>)}
       </div>

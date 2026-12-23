@@ -33,16 +33,16 @@ export const alertaRoutes: FastifyPluginAsyncZod = async (app) => {
     preHandler: app.requirePermission('alertas.resolver'),
     schema: {
       tags,
-      summary: 'Marcar avisos como vistos (sino do painel): os ids informados ou todos os informativos (INFO) em aberto',
+      summary: 'Marcar avisos como vistos: os ids informados, todos os em aberto (todos: true) ou, sem nada, só os informativos (INFO)',
       security,
-      body: z.object({ ids: z.array(z.string()).max(200).optional() }),
+      body: z.object({ ids: z.array(z.string()).max(200).optional(), todos: z.boolean().optional() }),
       response: { 200: z.object({ vistos: z.number().int() }) },
     },
   }, async (req) => {
     const { db, tenantId, userId } = requestContext(req);
     const ids = req.body.ids;
     const r = await db.alerta.updateMany({
-      where: { tenantId, resolvido: false, ...(ids?.length ? { id: { in: ids } } : { severidade: 'INFO' }) },
+      where: { tenantId, resolvido: false, ...(ids?.length ? { id: { in: ids } } : req.body.todos ? {} : { severidade: 'INFO' }) },
       data: { resolvido: true, resolvidoPorId: userId, resolvidoEm: new Date() },
     });
     return { vistos: r.count };

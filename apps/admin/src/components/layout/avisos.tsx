@@ -150,12 +150,14 @@ export function Sino({ className }: { className?: string }) {
   if (!pode) return null;
 
   const marcar = async (ids?: string[]) => {
-    await post('/alertas/vistos', ids ? { ids } : {});
+    const r = await post<{ vistos: number }>('/alertas/vistos', ids ? { ids } : { todos: true });
     await qc.invalidateQueries({ queryKey: ['/alertas'] });
+    if (!ids) toast.success(r.vistos ? `${r.vistos} ${r.vistos === 1 ? 'aviso marcado' : 'avisos marcados'} como visto${r.vistos === 1 ? '' : 's'}.` : 'Nenhum aviso em aberto.');
   };
   const abrir = (a: AlertaLista) => {
     setAberto(false);
-    if (podeMarcar && a.severidade === 'INFO') void marcar([a.id]);
+    // Abrir um aviso conta como visto.
+    if (podeMarcar) void marcar([a.id]);
     router.push(linkDoAlerta(a.tipo, a.dados?.link));
   };
   const alternarSom = () => {
@@ -246,8 +248,8 @@ export function Sino({ className }: { className?: string }) {
 
           <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-3">
             {podeMarcar ? (
-              <button type="button" onClick={() => void marcar()} className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-sm font-medium text-brand-blue hover:bg-bg" title="Fecha os avisos informativos; os que pedem ação continuam">
-                <Check className="h-4 w-4" aria-hidden /> Marcar como vistos
+              <button type="button" onClick={() => void marcar()} className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-sm font-medium text-brand-blue hover:bg-bg">
+                <Check className="h-4 w-4" aria-hidden /> Marcar todos como vistos
               </button>
             ) : <span />}
             <Link href="/painel/alertas" onClick={() => setAberto(false)} className="flex h-9 items-center whitespace-nowrap rounded-lg px-2 text-sm font-medium text-brand-blue hover:bg-bg">

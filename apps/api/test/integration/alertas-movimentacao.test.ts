@@ -69,4 +69,17 @@ describe('alertas de movimentação no sino do painel', () => {
     expect((await api('POST', '/alertas/vistos', base.tokenPara(Role.ATENDIMENTO), { ids: [kyc.id] })).json()).toEqual({ vistos: 1 });
     expect((await api('POST', '/alertas/vistos', base.clienteToken, {})).statusCode).toBe(403);
   });
+
+  it('"marcar todos como vistos" fecha os de todas as gravidades', async () => {
+    await ctx.prisma.alerta.createMany({
+      data: [
+        { tenantId: base.tenant.id, tipo: 'CLIENTE_NOVO', severidade: 'INFO', mensagem: 'Novo cliente' },
+        { tenantId: base.tenant.id, tipo: 'PAGAMENTO_INFORMADO', severidade: 'ATENCAO', mensagem: 'PIX para conferir' },
+        { tenantId: base.tenant.id, tipo: 'MOVIMENTO_SEM_LOCACAO', severidade: 'CRITICO', mensagem: 'Moto andando' },
+      ],
+    });
+    expect((await api('POST', '/alertas/vistos', base.tokenPara(Role.ATENDIMENTO), { todos: true })).json()).toEqual({ vistos: 3 });
+    expect(await ctx.prisma.alerta.count({ where: { resolvido: false } })).toBe(0);
+    expect((await api('POST', '/alertas/vistos', base.tokenPara(Role.ATENDIMENTO), { todos: true })).json()).toEqual({ vistos: 0 });
+  });
 });
