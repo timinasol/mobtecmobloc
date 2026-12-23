@@ -24,6 +24,17 @@ export const tenantConfiguracoesSchema = z.object({
   checkinQrCode: z.boolean().default(true),
   /** Distância máxima (m) entre o celular e a última posição da moto para aceitar o check-in. */
   raioCheckinMetros: z.number().int().min(50).max(5000).default(300),
+  /** Dados da locadora no contrato (Configurações → Contrato). Vazios: usa o nome e o CNPJ da empresa. */
+  contratoRazaoSocial: z.string().max(200).default(''),
+  contratoEndereco: z.string().max(300).default(''),
+  /** Comarca do foro e local da assinatura, ex.: "Araguari/MG". */
+  contratoCidade: z.string().max(100).default(''),
+  /** Telefone, WhatsApp ou e-mail de suporte (Anexo I). */
+  contratoContato: z.string().max(200).default(''),
+  /** Valor de reposição do equipamento (Anexo I), em centavos. */
+  contratoValorReposicaoCentavos: z.number().int().min(0).default(1_099_900),
+  /** Limite de responsabilidade do locatário em caso de roubo (cláusula 8.5). Vazio: a frase não entra. */
+  contratoLimiteRoubo: z.string().max(200).default(''),
 });
 export type TenantConfiguracoes = z.infer<typeof tenantConfiguracoesSchema>;
 

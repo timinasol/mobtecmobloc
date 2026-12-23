@@ -8,6 +8,7 @@ import { Botao, Cartao, Carregando, Tela, Vazio } from '@/components/cliente/ui'
 import { apiCliente } from '@/lib/cliente/api';
 import { useAcao, useGet } from '@/lib/cliente/hooks';
 import { comprimirImagem, localizacaoAtual } from '@/lib/cliente/navegador';
+import { TextoContrato } from '@/components/contrato/texto-contrato';
 
 interface Contrato { id: string; tipo: string; status: string; conteudoRenderizado: string; provedorAssinatura?: string; statusExterno?: string | null }
 
@@ -157,11 +158,7 @@ export default function ContratoTela() {
   return (
     <Tela voltar="/app" titulo={c.tipo === 'CONTRATO' ? 'Contrato de locação' : 'Aditivo de renovação'} sub="Leia até o fim para assinar." className="pb-56">
       <article className="rounded-2xl border border-border bg-white p-4 text-[15px] leading-relaxed text-brand-navy shadow-sm">
-        {(c.conteudoRenderizado ?? '').split(/\n{2,}/).map((par, i) => (
-          <p key={i} className="mb-3 whitespace-pre-line last:mb-0">
-            {par}
-          </p>
-        ))}
+        <TextoContrato texto={c.conteudoRenderizado ?? ''} />
         <div ref={fimTexto} aria-hidden className="h-px" />
       </article>
       <button type="button" onClick={() => void abrirPdf()} className="mx-auto mt-3 flex min-h-11 items-center gap-2 px-3 text-sm font-semibold text-brand-blue">

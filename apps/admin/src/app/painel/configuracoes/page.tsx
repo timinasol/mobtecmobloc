@@ -13,7 +13,7 @@ import { Permissoes } from './permissoes';
 import { Atividade } from './atividade';
 import { rotulo } from '@/lib/rotulos';
 
-interface Config { empresa: { nome: string; cnpj: string; slug: string }; parametros: Record<string, number | boolean | number[]>; integracoes: Record<string, string> }
+interface Config { empresa: { nome: string; cnpj: string; slug: string }; parametros: Record<string, number | boolean | number[] | string>; integracoes: Record<string, string> }
 type Aba = 'Parâmetros' | 'Integrações' | 'Usuários' | 'Atividade' | 'Permissões' | 'Contratos' | 'Auditoria';
 
 export default function ConfiguracoesPage() {
@@ -141,6 +141,46 @@ function NovoUsuario({ aberto, onFechar }: { aberto: boolean; onFechar: () => vo
   );
 }
 
+function DadosLocadora() {
+  const { data } = useGet<Config>('/admin/configuracoes');
+  const { tem } = useAuth();
+  const [f, setF] = useState({ contratoRazaoSocial: '', contratoEndereco: '', contratoCidade: '', contratoContato: '', reposicao: '', contratoLimiteRoubo: '' });
+  useEffect(() => {
+    if (!data) return;
+    const p = data.parametros;
+    setF({
+      contratoRazaoSocial: String(p.contratoRazaoSocial ?? ''), contratoEndereco: String(p.contratoEndereco ?? ''), contratoCidade: String(p.contratoCidade ?? ''),
+      contratoContato: String(p.contratoContato ?? ''), contratoLimiteRoubo: String(p.contratoLimiteRoubo ?? ''),
+      reposicao: (Number(p.contratoValorReposicaoCentavos ?? 0) / 100).toFixed(2).replace('.', ','),
+    });
+  }, [data]);
+  const centavos = Math.round(Number(f.reposicao.replace(/\./g, '').replace(',', '.')) * 100);
+  const salvar = useAcao(() => patch('/admin/configuracoes', {
+    contratoRazaoSocial: f.contratoRazaoSocial, contratoEndereco: f.contratoEndereco, contratoCidade: f.contratoCidade,
+    contratoContato: f.contratoContato, contratoLimiteRoubo: f.contratoLimiteRoubo, contratoValorReposicaoCentavos: Number.isFinite(centavos) ? centavos : 0,
+  }), { sucesso: 'Dados do contrato salvos' });
+  if (!data) return null;
+  const pode = tem('configuracoes.editar');
+  const campo = (k: keyof typeof f, rot: string, dica = '', ph = '') => (
+    <Field label={rot} dica={dica}><Input value={f[k]} placeholder={ph} disabled={!pode} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></Field>
+  );
+  return (
+    <Card className="mb-6">
+      <CardTitle>Dados da locadora no contrato</CardTitle>
+      <p className="mb-4 text-sm text-muted">Entram no preâmbulo, no foro e no Anexo I. Valem para os próximos contratos gerados.</p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {campo('contratoRazaoSocial', 'Razão social', `Vazio: usa “${data.empresa.nome}”`, 'MOBTEC LTDA')}
+        {campo('contratoEndereco', 'Endereço da sede', '', 'Praça Manoel Bonito nº 164, Centro, Araguari-MG, CEP 38.440-076')}
+        {campo('contratoCidade', 'Cidade do foro e da assinatura', '', 'Araguari/MG')}
+        {campo('contratoContato', 'Contato de suporte (Anexo I)', '', 'WhatsApp (34) 99807-0274')}
+        {campo('reposicao', 'Valor de reposição do equipamento (R$)', 'Usado em furto, roubo ou não devolução', '10.999,00')}
+        {campo('contratoLimiteRoubo', 'Limite em caso de roubo (cláusula 8.5)', 'Ex.: “R$ 2.000,00” ou “20% do valor de reposição”. Vazio: a frase não entra.')}
+      </div>
+      {pode ? <Button className="mt-4" loading={salvar.isPending} onClick={() => salvar.mutate(undefined)}>Salvar dados do contrato</Button> : <p className="mt-4 text-xs text-muted">Seu perfil pode ver, mas não alterar estes dados.</p>}
+    </Card>
+  );
+}
+
 interface Template { id: string; nome: string; tipo: string; versao: number; conteudo: string; ativo: boolean; createdAt: string }
 function Templates() {
   const { data } = useGet<Template[]>('/contratos/templates');
@@ -149,7 +189,12 @@ function Templates() {
   const publicar = useAcao(() => post('/contratos/templates', { nome: editar!.nome, tipo: editar!.tipo, conteudo }), { sucesso: 'Nova versão publicada', onSucesso: () => setEditar(null) });
   return (
     <>
-      <p className="mb-4 text-sm text-muted">Variáveis: {'{{empresa.nome}} {{empresa.cnpj}} {{cliente.nome}} {{cliente.cpf}} {{cliente.endereco}} {{moto.chassi}} {{moto.numeroMotor}} {{moto.marca}} {{moto.modelo}} {{moto.cor}} {{moto.ano}} {{plano.nome}} {{plano.duracao}} {{plano.duracaoDias}} {{locacao.valor}} {{locacao.caucao}} {{locacao.dataInicio}} {{locacao.dataFim}} {{data.hoje}}'}</p>
+      <DadosLocadora />
+      <details className="mb-4 rounded-lg border border-border bg-white p-3 text-sm">
+        <summary className="min-h-8 cursor-pointer font-medium text-brand-navy">Como escrever o modelo</summary>
+        <p className="mt-2 text-muted">Linha com <code># </code> vira título, <code>## </code> vira cláusula, <code>| campo | valor |</code> vira tabela, <code>---</code> começa nova página e <code>**texto**</code> fica em negrito. <code>{'{{?variavel}}'}</code> some quando vazia.</p>
+        <p className="mt-2 break-words font-mono text-xs text-muted">{'{{empresa.razaoSocial}} {{empresa.cnpj}} {{empresa.qualificacao}} {{empresa.foro}} {{empresa.localData}} {{empresa.contato}} {{contrato.valorReposicao}} {{contrato.clausulaRoubo}} {{contrato.tabelaPlanos}} {{cliente.nome}} {{cliente.cpf}} {{cliente.nascimento}} {{cliente.endereco}} {{cliente.bairro}} {{cliente.cep}} {{cliente.cidade}} {{cliente.email}} {{cliente.whatsapp}} {{moto.nome}} {{moto.chassi}} {{moto.numeroMotor}} {{moto.marca}} {{moto.modelo}} {{moto.cor}} {{moto.ano}} {{plano.nome}} {{plano.duracao}} {{locacao.numero}} {{locacao.modalidade}} {{locacao.valor}} {{locacao.caucao}} {{locacao.dataInicio}} {{locacao.dataFim}} {{locacao.localRetirada}} {{locacao.observacoes}} {{data.hoje}} {{data.extenso}}'}</p>
+      </details>
       <Tabela linhas={data} chave={(t) => t.id} colunas={[
         { titulo: 'Template', render: (t) => t.nome },
         { titulo: 'Tipo', render: (t) => rotulo(t.tipo) },

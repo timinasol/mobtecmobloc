@@ -31,7 +31,7 @@ describe('plano por horas', () => {
     const l = loc.json() as { dataInicio: string; dataFim: string };
     expect(new Date(l.dataFim).getTime() - new Date(l.dataInicio).getTime()).toBe(4 * 3_600_000);
     const contrato = (await api('GET', '/me/contratos', base.clienteToken)).json()[0] as { conteudoRenderizado: string };
-    expect(contrato.conteudoRenderizado).toContain('com duração de 4 horas');
+    expect(contrato.conteudoRenderizado).toContain('Por hora – plano Passeio 4h (4 horas)');
 
     // Voltar para dias tira as horas.
     const dias = await api('PATCH', `/planos/${r.json().id}`, admin, { duracaoDias: 2, duracaoHoras: null });

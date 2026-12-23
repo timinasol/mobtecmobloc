@@ -1,5 +1,5 @@
 import type { PrismaClient, TipoContrato } from '@prisma/client';
-import { formatarBRL, formatarCpf, renderizarTemplate, rotuloDuracaoPlano, statusAposAssinatura } from '@mobloc/shared';
+import { formatarBRL, formatarCpf, lerConfiguracoesTenant, renderizarTemplate, rotuloDuracaoPlano, statusAposAssinatura } from '@mobloc/shared';
 import { BusinessRuleError, ConflictError, ExternalServiceError, NotFoundError, ValidationError } from '@/lib/errors';
 import type { FastifyBaseLogger } from 'fastify';
 import type { EventoAssinatura, SignatarioInput, SignatureProvider } from '@/integrations/signature';
@@ -10,7 +10,46 @@ import { gerarStorageKey } from '@/lib/storage-keys';
 import type { StorageService } from '@/integrations/storage';
 import { registrarAuditoria, type AuditContext } from '@/modules/audit/audit.service';
 import { gerarPdfContrato } from './pdf';
-import { TEMPLATE_ADITIVO_PADRAO, TEMPLATE_CONTRATO_PADRAO } from './template-padrao';
+import { TEMPLATE_ADITIVO_PADRAO, TEMPLATE_CONTRATO_PADRAO, TEMPLATE_CONTRATO_PADRAO_ANTERIOR } from './template-padrao';
+
+const cnpjFormatado = (c: string) => c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+const dataCurta = (d: Date) => d.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
+const telefoneBR = (t: string) => {
+  const d = t.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+  return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : t;
+};
+
+/** Modalidade da cláusula 2.1 a partir do plano. */
+export function modalidadeDoPlano(p: { duracaoDias: number; duracaoHoras: number | null }): string {
+  if (p.duracaoHoras && p.duracaoHoras > 0) return 'Por hora';
+  if (p.duracaoDias <= 1) return 'Diária';
+  if (p.duracaoDias === 7) return 'Semanal';
+  if (p.duracaoDias === 15) return 'Quinzenal';
+  if (p.duracaoDias >= 28 && p.duracaoDias <= 31) return 'Mensal';
+  return `Personalizada (${p.duracaoDias} dias)`;
+}
+
+/** Variáveis de empresa vindas de Configurações → Contrato (com o nome/CNPJ da empresa quando vazias). */
+export function variaveisEmpresa(tenant: { nome: string; cnpj: string; configuracoes: unknown }, dataExtenso = '') {
+  const cfg = lerConfiguracoesTenant(tenant.configuracoes);
+  const razaoSocial = cfg.contratoRazaoSocial || tenant.nome;
+  const cnpj = cnpjFormatado(tenant.cnpj);
+  return {
+    empresa: {
+      nome: tenant.nome,
+      razaoSocial,
+      cnpj,
+      qualificacao: `**${razaoSocial.toUpperCase()}**, empresa de direito privado${cfg.contratoEndereco ? `, situada na ${cfg.contratoEndereco}` : ''}, inscrita no CNPJ nº ${cnpj}, neste ato representada conforme seu contrato social.`,
+      foro: cfg.contratoCidade ? `da Comarca de ${cfg.contratoCidade}` : 'da comarca da sede da LOCADORA',
+      localData: `${cfg.contratoCidade ? `${cfg.contratoCidade}, ` : ''}${dataExtenso}.`,
+      contato: cfg.contratoContato || 'pelos canais de atendimento do aplicativo',
+    },
+    contrato: {
+      valorReposicao: formatarBRL(cfg.contratoValorReposicaoCentavos),
+      clausulaRoubo: cfg.contratoLimiteRoubo ? ` Em caso de roubo, comprovado por boletim de ocorrência, a responsabilidade do(a) **LOCATÁRIO(A)** ficará limitada a ${cfg.contratoLimiteRoubo}.` : '',
+    },
+  };
+}
 
 const dataBR = (d: Date) => d.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
 
@@ -51,8 +90,17 @@ export class ContratoService {
   async templateAtivo(tenantId: string, tipo: TipoContrato) {
     const db = forTenant(this.prisma, tenantId);
     const t = await db.contratoTemplate.findFirst({ where: { tenantId, tipo, ativo: true }, orderBy: { versao: 'desc' } });
+    // Quem nunca mexeu no modelo antigo passa a usar a minuta revisada (nova versão; contratos já gerados não mudam).
+    if (t && tipo === 'CONTRATO' && t.conteudo.trim() === TEMPLATE_CONTRATO_PADRAO_ANTERIOR.trim()) {
+      return db.$transaction(async (tx) => {
+        await tx.contratoTemplate.updateMany({ where: { tenantId, tipo }, data: { ativo: false } });
+        const novo = await tx.contratoTemplate.create({ data: { tenantId, tipo, versao: t.versao + 1, nome: 'Contrato EMUI (minuta revisada)', conteudo: TEMPLATE_CONTRATO_PADRAO, ativo: true } });
+        await registrarAuditoria(tx, { tenantId, usuarioId: null }, { acao: 'TEMPLATE_CONTRATO_VERSIONADO', entidade: 'ContratoTemplate', entidadeId: novo.id, depois: { tipo, versao: novo.versao, origem: 'modelo padrão atualizado' } });
+        return novo;
+      });
+    }
     if (t) return t;
-    return db.contratoTemplate.create({ data: { tenantId, tipo, versao: 1, nome: tipo === 'CONTRATO' ? 'Contrato padrão' : 'Aditivo padrão', conteudo: tipo === 'CONTRATO' ? TEMPLATE_CONTRATO_PADRAO : TEMPLATE_ADITIVO_PADRAO } });
+    return db.contratoTemplate.create({ data: { tenantId, tipo, versao: 1, nome: tipo === 'CONTRATO' ? 'Contrato EMUI (minuta revisada)' : 'Aditivo padrão', conteudo: tipo === 'CONTRATO' ? TEMPLATE_CONTRATO_PADRAO : TEMPLATE_ADITIVO_PADRAO } });
   }
 
   /** Nova versão de template (as anteriores ficam inativas, contratos antigos mantêm a versão usada). */
@@ -74,13 +122,15 @@ export class ContratoService {
   }
 
   private varsExemplo() {
+    const e = variaveisEmpresa({ nome: 'Empresa', cnpj: '00000000000100', configuracoes: { contratoLimiteRoubo: 'x' } });
     return {
-      empresa: { nome: 'Empresa', cnpj: '00.000.000/0001-00' },
-      cliente: { nome: 'Fulano', cpf: '000.000.000-00', endereco: 'Rua X, 1' },
-      moto: { chassi: 'X', numeroMotor: 'X', marca: 'X', modelo: 'X', cor: 'X', ano: 2025 },
+      empresa: e.empresa,
+      contrato: { ...e.contrato, tabelaPlanos: '| x | x |' },
+      cliente: { nome: 'Fulano', cpf: '000.000.000-00', endereco: 'Rua X, 1', bairro: 'x', cep: 'x', cidade: 'x', nascimento: 'x', email: 'x', whatsapp: 'x' },
+      moto: { nome: 'X', chassi: 'X', numeroMotor: 'X', marca: 'X', modelo: 'X', cor: 'X', ano: 2025 },
       plano: { nome: 'X', duracaoDias: 7, duracao: '7 dias' },
-      locacao: { valor: 'R$ 1,00', caucao: 'R$ 1,00', dataInicio: 'x', dataFim: 'x' },
-      data: { hoje: 'x' },
+      locacao: { numero: 'x', modalidade: 'x', valor: 'R$ 1,00', caucao: 'R$ 1,00', dataInicio: 'x', dataFim: 'x', localRetirada: 'x', observacoes: 'x' },
+      data: { hoje: 'x', extenso: 'x' },
     };
   }
 
@@ -89,21 +139,51 @@ export class ContratoService {
     const db = forTenant(this.prisma, tenantId);
     const loc = await db.locacao.findFirst({
       where: { id: locacaoId, tenantId },
-      include: { cliente: { include: { clienteProfile: true } }, moto: true, plano: true, tenant: true, contratos: { where: { status: { not: 'CANCELADO' } } } },
+      include: { cliente: { include: { clienteProfile: true } }, moto: { include: { pontoRetirada: true } }, plano: true, tenant: true, contratos: { where: { status: { not: 'CANCELADO' } } } },
     });
     if (!loc) throw new NotFoundError('Locação');
     if (loc.contratos.length) return loc.contratos[0]!;
     const tipo: TipoContrato = loc.locacaoOrigemId ? 'ADITIVO' : 'CONTRATO';
     const template = await this.templateAtivo(tenantId, tipo);
     const p = loc.cliente.clienteProfile;
-    const endereco = p?.logradouro ? `${p.logradouro}, ${p.numero ?? 's/n'}${p.complemento ? ' ' + p.complemento : ''} — ${p.bairro}, ${p.cidade}/${p.uf}, CEP ${p.cep}` : 'endereço não informado';
+    const ni = 'não informado';
+    const rua = p?.logradouro ? `${p.logradouro}, ${p.numero ?? 's/n'}${p.complemento ? ' ' + p.complemento : ''}` : ni;
+    const endereco = p?.logradouro ? `${rua} — ${p.bairro}, ${p.cidade}/${p.uf}, CEP ${p.cep}` : 'endereço não informado';
+    const planos = await db.plano.findMany({ where: { tenantId, ativo: true, deletedAt: null }, orderBy: [{ duracaoHoras: 'asc' }, { duracaoDias: 'asc' }] });
+    const hoje = new Date();
+    const extenso = hoje.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: 'numeric', month: 'long', year: 'numeric' });
+    const emp = variaveisEmpresa(loc.tenant, extenso);
+    const ponto = loc.moto.pontoRetirada;
     const conteudo = renderizarTemplate(template.conteudo, {
-      empresa: { nome: loc.tenant.nome, cnpj: loc.tenant.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') },
-      cliente: { nome: loc.cliente.nome, cpf: loc.cliente.cpf ? formatarCpf(loc.cliente.cpf) : 'não informado', endereco },
-      moto: { chassi: loc.moto.chassi, numeroMotor: loc.moto.numeroMotor ?? 'não informado', marca: loc.moto.marca || 'não informada', modelo: loc.moto.modelo || 'não informado', cor: loc.moto.cor || 'não informada', ano: loc.moto.ano },
+      empresa: emp.empresa,
+      contrato: {
+        ...emp.contrato,
+        tabelaPlanos: planos.map((pl) => `| ${pl.nome} (${rotuloDuracaoPlano(pl)}) | ${formatarBRL(pl.valorCentavos)}${pl.caucaoCentavos ? ` + caução ${formatarBRL(pl.caucaoCentavos)}` : ''} |`).join('\n') || '| Tabela | conforme informado na contratação |',
+      },
+      cliente: {
+        nome: loc.cliente.nome,
+        cpf: loc.cliente.cpf ? formatarCpf(loc.cliente.cpf) : ni,
+        endereco: tipo === 'CONTRATO' && template.conteudo.includes('{{cliente.bairro}}') ? rua : endereco,
+        bairro: p?.bairro || ni,
+        cep: p?.cep || ni,
+        cidade: p?.cidade ? `${p.cidade}${p.uf ? ' / ' + p.uf : ''}` : ni,
+        nascimento: p?.dataNascimento ? dataCurta(p.dataNascimento) : ni,
+        email: loc.cliente.email || ni,
+        whatsapp: loc.cliente.telefone ? telefoneBR(loc.cliente.telefone) : ni,
+      },
+      moto: { nome: loc.moto.nome, chassi: loc.moto.chassi, numeroMotor: loc.moto.numeroMotor ?? ni, marca: loc.moto.marca || 'não informada', modelo: loc.moto.modelo || ni, cor: loc.moto.cor || 'não informada', ano: loc.moto.ano },
       plano: { nome: loc.plano.nome, duracaoDias: loc.plano.duracaoDias, duracao: rotuloDuracaoPlano(loc.plano) },
-      locacao: { valor: formatarBRL(loc.valorCentavos), caucao: formatarBRL(loc.caucaoCentavos), dataInicio: dataBR(loc.dataInicio), dataFim: dataBR(loc.dataFim) },
-      data: { hoje: dataBR(new Date()) },
+      locacao: {
+        numero: loc.id.slice(-8).toUpperCase(),
+        modalidade: modalidadeDoPlano(loc.plano),
+        valor: formatarBRL(loc.valorCentavos),
+        caucao: loc.caucaoCentavos ? formatarBRL(loc.caucaoCentavos) : 'Não exigida',
+        dataInicio: dataBR(loc.dataInicio),
+        dataFim: dataBR(loc.dataFim),
+        localRetirada: ponto ? `${ponto.nome} — ${ponto.endereco}` : 'Ponto de locação combinado com a LOCADORA',
+        observacoes: loc.observacoes?.trim() || 'Nenhuma',
+      },
+      data: { hoje: dataBR(hoje), extenso },
     });
     const pdf = await gerarPdfContrato(tipo === 'CONTRATO' ? 'Contrato de locação' : 'Aditivo de renovação', conteudo);
     const key = gerarStorageKey(tenantId, 'contratos', 'application/pdf');
@@ -181,7 +261,7 @@ export class ContratoService {
     for (const c of pendentes) {
       const { provider } = await this.assinaturaDe(tenantId);
       if (c.envelopeId && provider) {
-        await provider.cancelar(c.envelopeId).catch((err) => this.externo.log?.warn({ err, envelopeId: c.envelopeId }, 'Falha ao cancelar envelope no provedor'));
+        await provider.cancelar(c.envelopeId, c.documentoExternoId).catch((err) => this.externo.log?.warn({ err, envelopeId: c.envelopeId }, 'Falha ao cancelar envelope no provedor'));
       }
       await db.contrato.update({ where: { id: c.id, tenantId }, data: { status: 'CANCELADO', statusExterno: c.envelopeId ? 'canceled' : c.statusExterno } });
     }
