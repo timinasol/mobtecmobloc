@@ -54,8 +54,9 @@ function Formulario() {
       <div className="mt-8 text-center">
         <CheckCircle2 className="mx-auto h-10 w-10 text-success" aria-hidden />
         <h1 className="mt-3 text-lg font-semibold">Senha criada!</h1>
-        <p className="mt-2 text-sm text-muted">Agora é só entrar no app Mobloc com seu CPF ou e-mail e essa senha.</p>
-        <Link href="/login" className="mt-6 inline-flex min-h-11 items-center text-sm font-medium text-brand-blue hover:underline">É da equipe? Entrar no painel</Link>
+        <p className="mt-2 text-sm text-muted">Agora é só entrar no Mobloc com seu CPF ou e-mail e essa senha.</p>
+        <Link href="/app/entrar" className="mt-6 inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-brand-blue px-5 text-base font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue focus-visible:ring-offset-2">Entrar no Mobloc</Link>
+        <Link href="/login" className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-brand-blue hover:underline">É da equipe? Entrar no painel</Link>
       </div>
     );
   }
@@ -80,7 +81,7 @@ function Formulario() {
   return (
     <>
       <h1 className="mt-6 text-center text-lg font-semibold">Crie sua senha</h1>
-      <p className="mt-1 text-center text-sm text-muted">Você vai usar essa senha para entrar no app.</p>
+      <p className="mt-1 text-center text-sm text-muted">Você vai usar essa senha para entrar no Mobloc.</p>
       <form noValidate onSubmit={enviar} className="mt-6 space-y-4">
         <Field label="Nova senha" obrigatorio erro={erros.senha} dica="Pelo menos 8 caracteres.">
           <Input

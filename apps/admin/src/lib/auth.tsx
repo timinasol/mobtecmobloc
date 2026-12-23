@@ -39,7 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const entrar = useCallback(async (login: string, senha: string, manterConectado = false) => {
     const r = await api<{ token: string; user: UsuarioLogado }>('/auth/login', { body: { login, senha, manterConectado } });
-    if (r.user.role === 'CLIENTE') throw new Error('Este painel é exclusivo da equipe Mobloc. Use o app.');
+    if (r.user.role === 'CLIENTE') throw new Error('Este painel é da equipe Mobloc. Locatário entra em /app/entrar.');
     tokenStore.set(r.token, manterConectado);
     window.localStorage.removeItem(USER_KEY);
     window.sessionStorage.removeItem(USER_KEY);

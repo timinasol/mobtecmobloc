@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -69,6 +70,9 @@ export default function LoginPage() {
           <Button className="w-full" loading={carregando}>Entrar</Button>
         </form>
       </Card>
+      <p className="mt-4 text-center text-sm text-muted">
+        Aluga uma moto? <Link href="/app/entrar" className="inline-flex min-h-11 items-center font-medium text-brand-blue hover:underline">Entre no Mobloc</Link>
+      </p>
     </main>
   );
 }

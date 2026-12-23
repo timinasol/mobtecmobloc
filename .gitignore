@@ -22,3 +22,6 @@ google-play-service-account.json
 # Pastas nativas geradas por `expo prebuild` (o APK de teste é gerado no CI)
 apps/mobile/android
 apps/mobile/ios
+
+# Gerado no build (scripts/copiar-mediapipe.mjs)
+apps/admin/public/mediapipe/wasm/
