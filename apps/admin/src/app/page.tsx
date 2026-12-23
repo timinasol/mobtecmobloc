@@ -45,11 +45,11 @@ const BENEFICIOS = [
 // Públicos do Manual de Identidade (p. 4).
 const PUBLICOS = [
   { icone: Briefcase, titulo: 'Para o seu dia a dia', quem: 'Morador e trabalhador', texto: 'Vá para o trabalho, a faculdade e os compromissos sem gastar com combustível nem estacionamento.', planos: 'Mês e planos recorrentes' },
-  { icone: MapPinned, titulo: 'Para conhecer a cidade', quem: 'Turista e hóspede', texto: 'Retire, rode e devolva. Ideal para passear no seu ritmo, com o suporte de quem conhece a cidade.', planos: 'Hora, diária e fim de semana' },
+  { icone: MapPinned, titulo: 'Para conhecer a cidade', quem: 'Turista e hóspede', texto: 'Retire, rode e devolva. Ideal para passear no seu ritmo, com o suporte de quem conhece a cidade.', planos: 'Diária e fim de semana' },
   { icone: Zap, titulo: 'Para rodar e faturar', quem: 'Entregador de app', texto: 'Moto pronta para rodar o dia todo, com recarga na tomada e custo baixo por quilômetro.', planos: 'Semana, quinzena e mês' },
 ];
 
-const MODALIDADES = ['Hora', 'Diária', 'Fim de semana', 'Semana', 'Quinzena', 'Mês'];
+const MODALIDADES = ['Diária', 'Fim de semana', 'Semana', 'Quinzena', 'Mês'];
 
 const VALORES = [
   { titulo: 'Simplicidade', texto: 'Pegue, ligue e vá. Tudo pelo celular.' },
@@ -74,9 +74,9 @@ const REQUISITOS = [
 
 const FAQ = [
   ['Preciso de CNH?', 'Não. Nossas motos elétricas são de baixa potência e dispensam CNH. Pedimos só documento oficial com foto e uma análise rápida de cadastro.'],
-  ['Como funciona a caução?', 'A caução é de R$ 600 e pode ser parcelada em 3x de R$ 200. Ela é devolvida quando você entrega a moto, descontadas eventuais avarias. Na locação por hora, a garantia é uma pré-autorização de ~R$ 300 no cartão.'],
+  ['Como funciona a caução?', 'A caução é de R$ 600 e pode ser parcelada em 3x de R$ 200. Ela é devolvida quando você entrega a moto, descontadas eventuais avarias.'],
   ['Serve para trabalhar com entrega?', 'Serve, e é para isso que ela foi pensada. Os planos semanal, quinzenal e mensal saem bem mais em conta por dia para quem roda todo dia com app.'],
-  ['Posso alugar por hora ou no fim de semana?', 'Pode. Tem locação por hora, diária, fim de semana, semana, quinzena e mês. Veja os valores em Planos ou chame no WhatsApp.'],
+  ['Posso alugar só no fim de semana?', 'Pode. Tem locação diária, fim de semana, semana, quinzena e mês. Veja os valores em Planos ou chame no WhatsApp.'],
   ['Como recarrego a bateria?', 'Na tomada, como um celular. A gente explica tudo na retirada.'],
   ['E se eu atrasar o pagamento?', 'Você recebe lembretes antes do vencimento. Depois do prazo de tolerância a moto é bloqueada remotamente, sempre com ela parada, e liberada assim que o pagamento é confirmado.'],
   ['Onde posso rodar?', `Dentro da área de circulação de ${CIDADE.split(',')[0]}, informada na contratação.`],

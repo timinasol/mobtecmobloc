@@ -8,7 +8,7 @@ const poppins = Poppins({ subsets: ['latin'], weight: ['400', '500', '600', '700
 
 export const metadata: Metadata = {
   title: { default: 'Mobloc — Locação de motos elétricas', template: '%s · Mobloc' },
-  description: 'Aluguel de motos elétricas sem CNH em Araguari/MG. Planos por hora, dia, semana, quinzena e mês. Fale pelo WhatsApp.',
+  description: 'Aluguel de motos elétricas sem CNH em Araguari/MG. Planos por dia, fim de semana, semana, quinzena e mês. Fale pelo WhatsApp.',
   icons: { icon: '/logo-mobloc.png' },
 };
 

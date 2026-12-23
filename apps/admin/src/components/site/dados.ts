@@ -45,21 +45,6 @@ export const PLANOS_PERIODO: PlanoPeriodo[] = [
 
 export const CAUCAO = { valor: 60000, parcelas: 3 };
 
-export interface PlanoHora {
-  nome: string;
-  valor: number;
-  detalhe: string;
-}
-
-export const PLANOS_HORA: PlanoHora[] = [
-  { nome: '1ª hora', valor: 1500, detalhe: 'Para um rolê rápido' },
-  { nome: 'Hora adicional', valor: 1200, detalhe: 'Cobrada após a 1ª hora' },
-  { nome: 'Pacote 4 horas', valor: 4000, detalhe: 'Sai R$ 10 por hora' },
-  { nome: 'Diária (a partir de 8 h)', valor: 6000, detalhe: 'Sai R$ 7,50 por hora' },
-];
-
-export const GARANTIA_HORA = 30000;
-
 /** Valor em reais sem centavos quando redondo (ex.: "R$ 60", "R$ 7,50"). */
 export const reais = (centavos: number) => brl(centavos).replace(/,00$/, '');
 
