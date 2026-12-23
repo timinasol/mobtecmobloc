@@ -104,13 +104,27 @@ Documentação: https://docs.cielo.com.br/cielo-smart (integração remota / Ord
 3. Número lógico de cada maquininha (ex.: `1234567-8`): na própria maquininha (menu de informações/ajuda) ou com a Cielo. Envio para uma maquininha específica só nos modelos **L400, L300 V4 e N950U** com Order Service ≥ 2.3.1; nos outros, deixe em branco e o pedido vai para todas as da loja.
 4. Painel → **Configurações → Integrações → Maquininha Cielo Smart**: Client-ID, Access Token, Merchant ID, ambiente (**Sandbox** para testar), maquininhas (`Balcão=1234567-8; Loja 2=7654321-0`) e quem paga o parcelamento (loja ou administradora). **Testar conexão** → **Ativar** → **Salvar**.
 5. No sandbox não existe maquininha física: o Receber mostra **Simular pagamento (teste)**.
-6. PIX na maquininha: habilite no site da Cielo, se ainda não tiver.
+6. PIX na maquininha: habilite no site da Cielo (minhaconta2.cielo.com.br → **Meu cadastro → Autorizações → Pix → Iniciar habilitação → Habilitação simplificada**), se ainda não tiver.
+7. O **EC da maquininha precisa ser o mesmo do Merchant ID** cadastrado no painel; senão o pedido não aparece no app Pedidos.
+8. Modelo **L300 V3 (LIO)**: depois de pagar, a equipe ainda toca **Pago** no próprio app Pedidos da maquininha. Nos demais modelos não há passo extra.
+
+### Testar numa maquininha física (antes da produção)
+As credenciais de **Sandbox** não chegam a uma maquininha de verdade. Para testar com o aparelho em mãos:
+1. Peça à Cielo (**integracaosmart@cielo.com.br**) as **credenciais de teste** e as informações de ativação (**CNPJ fictício** e **número lógico**).
+2. A maquininha de teste mostra *"Cuidado: Modo de desenvolvimento. Transação de pagamento proibida"* (se não mostrar, avise a Cielo). Precisa de **50% de bateria** e internet estável. Transações nesse modo não entram na agenda financeira do EC.
+3. Ativação: ligar → **Vamos lá** → Wi-Fi ou chip → **⋮ → Acessar funções técnicas → Prosseguir** → função **69 → Executar função** → **Senha ambiente** (Dev Console Cielo, ícone da chave) → ambiente **Certificação** → **Cancelar** → digitar o **CNPJ fictício** → **Continuar → Sim**.
+4. No painel, cadastre as credenciais de teste. A documentação não diz se elas usam o endereço de Sandbox ou de Produção: confirme com a Cielo ao recebê-las (`TODO(cielo)`).
+Referência: https://docs.cielo.com.br/cielo-smart/docs/ativando-uma-cielo-smart
+
+### Notificações da Cielo
+A Cielo reenvia a cada 15 min por 7 h quando o nosso endereço falha e, se 80% dos pedidos do EC falharem em 24 h, bloqueia as notificações do EC (desbloqueio pelo suporte da Cielo). Por isso `POST /api/v1/webhooks/cielo` sempre responde 200. Mesmo bloqueadas, a rotina `maquininha:sincronizar` e a consulta do painel continuam dando a baixa.
 
 ### Pontos a confirmar (`TODO(cielo)`)
 | Onde | O que confirmar |
 |---|---|
 | `lerPedidoCielo()` | Nomes reais de `primary_product_name` (CREDITO/DEBITO/PIX) e `number_of_quotas` nas transações de produção |
 | Webhook | A Cielo não documenta assinatura: a URL só dispara a consulta autenticada |
+| Credenciais de teste em maquininha física | Qual endereço (Sandbox ou Produção) elas usam |
 
 ## 2a. Pagamento no app do cliente — PIX na chave + cartão pela Cielo (Link de Pagamento)
 
