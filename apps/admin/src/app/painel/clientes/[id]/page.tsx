@@ -1,6 +1,7 @@
 'use client';
 import { use, useEffect, useState } from 'react';
-import { Copy, FileImage, KeyRound, MessageCircle, Send, ShieldCheck, ShieldAlert, Upload, UserCheck } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Copy, FileImage, KeyRound, MessageCircle, Send, ShieldCheck, ShieldAlert, Trash2, Upload, UserCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { conferenciaPresencialSchema, INSTRUCAO_DESAFIO, provaVidaSchema } from '@mobloc/shared';
 import { Button } from '@/components/ui/button';
@@ -10,7 +11,7 @@ import { Card, CardTitle, Field, Info, Input, PageHeader, Select, Textarea } fro
 import { Tabela } from '@/components/ui/table';
 import { CapturaDocumento } from '@/components/captura-documento';
 import { Status } from '@/components/status';
-import { patch, post, useAcao, useGet } from '@/hooks/use-api';
+import { del, patch, post, useAcao, useGet } from '@/hooks/use-api';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { lerLinkAcesso } from '@/lib/link-acesso';
@@ -32,6 +33,7 @@ export default function ClienteFicha({ params }: { params: Promise<{ id: string 
   const [decisao, setDecisao] = useState<null | 'APROVADO' | 'REPROVADO'>(null);
   const [restricao, setRestricao] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
+  const [excluir, setExcluir] = useState(false);
   if (!c) return null;
   const p = c.clienteProfile;
 
@@ -42,11 +44,16 @@ export default function ClienteFicha({ params }: { params: Promise<{ id: string 
 
   return (
     <>
-      <PageHeader titulo={c.nome} descricao={`Cliente desde ${data(c.createdAt)}`} acoes={tem('clientes.analisar') && (
+      <PageHeader titulo={c.nome} descricao={`Cliente desde ${data(c.createdAt)}`} acoes={(tem('clientes.analisar') || tem('clientes.excluir')) && (
         <>
-          <Button variant="outline" onClick={() => setDecisao('REPROVADO')}>Reprovar KYC</Button>
-          <Button onClick={() => setDecisao('APROVADO')}>Aprovar KYC</Button>
-          {tem('clientes.lista_restritiva') && <Button variant="ghost" onClick={() => setRestricao(true)}>{p?.listaRestritiva ? 'Remover da lista restritiva' : 'Lista restritiva'}</Button>}
+          {tem('clientes.analisar') && (
+            <>
+              <Button variant="outline" onClick={() => setDecisao('REPROVADO')}>Reprovar KYC</Button>
+              <Button onClick={() => setDecisao('APROVADO')}>Aprovar KYC</Button>
+              {tem('clientes.lista_restritiva') && <Button variant="ghost" onClick={() => setRestricao(true)}>{p?.listaRestritiva ? 'Remover da lista restritiva' : 'Lista restritiva'}</Button>}
+            </>
+          )}
+          {tem('clientes.excluir') && <Button variant="ghost" className="text-danger" onClick={() => setExcluir(true)}><Trash2 className="h-4 w-4" aria-hidden /> Excluir cliente</Button>}
         </>
       )} />
       <div className="grid gap-6 xl:grid-cols-3">
@@ -96,6 +103,7 @@ export default function ClienteFicha({ params }: { params: Promise<{ id: string 
         { titulo: 'Status', render: (l) => <Status valor={l.status} /> },
         { titulo: 'Pagamento', render: (l) => <Status valor={l.statusPagamento} /> },
       ]} />
+      <ExcluirCliente clienteId={id} nome={c.nome} aberto={excluir} onFechar={() => setExcluir(false)} />
       <DecisaoKyc clienteId={id} decisao={decisao} onFechar={() => setDecisao(null)} />
       <Restricao clienteId={id} aberto={restricao} restrito={!p?.listaRestritiva} onFechar={() => setRestricao(false)} />
       <Dialog aberto={!!preview} onFechar={() => setPreview(null)} titulo="Documento" largura="max-w-3xl">
@@ -264,4 +272,25 @@ function enderecoTexto(p: { logradouro: string | null; numero: string | null; ba
   const cidade = [p.cidade, p.uf].filter(Boolean).join('/');
   const partes = [rua, p.bairro, cidade, p.cep].filter((x): x is string => !!x);
   return partes.length ? partes.join(' — ') : null;
+}
+
+function ExcluirCliente({ clienteId, nome, aberto, onFechar }: { clienteId: string; nome: string; aberto: boolean; onFechar: () => void }) {
+  const router = useRouter();
+  const [digitado, setDigitado] = useState('');
+  const acao = useAcao(() => del(`/clientes/${clienteId}`, { confirmar: true }), { sucesso: 'Cliente excluído', invalidar: [['/clientes']], onSucesso: () => router.push('/painel/clientes') });
+  const confere = digitado.trim().toLowerCase() === nome.trim().toLowerCase();
+  return (
+    <Dialog aberto={aberto} onFechar={() => { setDigitado(''); onFechar(); }} titulo={`Excluir ${nome}?`}>
+      <div className="grid gap-2 text-sm text-muted">
+        <p>Apaga nome, CPF, e-mail, telefone, endereço, selfie e documentos. A pessoa perde o acesso à Área do cliente e pode se cadastrar de novo com o mesmo CPF.</p>
+        <p>Locações, pagamentos e contratos continuam no Financeiro, sem os dados pessoais, como a lei exige. Não dá para desfazer.</p>
+        <p>Só funciona sem locação em andamento, reserva ativa ou cobrança em aberto.</p>
+      </div>
+      <Field label={`Digite o nome do cliente para confirmar: ${nome}`} className="mt-4"><Input value={digitado} onChange={(e) => setDigitado(e.target.value)} autoComplete="off" /></Field>
+      <div className="mt-4 flex justify-end gap-2">
+        <Button variant="outline" onClick={() => { setDigitado(''); onFechar(); }}>Voltar</Button>
+        <Button variant="danger" disabled={!confere} loading={acao.isPending} onClick={() => acao.mutate(undefined)}>Excluir cliente</Button>
+      </div>
+    </Dialog>
+  );
 }

@@ -22,6 +22,7 @@ import { gerarStorageKey, TIPOS_PERMITIDOS } from '@/lib/storage-keys';
 import { gerarTokenSenha, linkDefinirSenha } from '@/lib/token-acesso';
 import { hashSenha } from '@/modules/auth/service';
 import { registrarAuditoria } from '@/modules/audit/audit.service';
+import { LgpdService } from '@/modules/me/lgpd.service';
 
 const perfilSelect = {
   statusKyc: true,
@@ -152,6 +153,28 @@ export const clienteRoutes: FastifyPluginAsyncZod = async (app) => {
       const mostrar = await aguardandoPrimeiraSenha(ctx.tenantId, user.id);
       await registrarAuditoria(ctx.db, ctx.audit, { acao: 'ACESSO_CLIENTE_ENVIADO', entidade: 'User', entidadeId: user.id, depois: { linkMostradoAEquipe: mostrar } });
       return reply.status(202).send({ ok: true as const, linkAcesso: mostrar ? link : null });
+    },
+  );
+
+  app.delete(
+    '/:id',
+    {
+      preHandler: app.requirePermission('clientes.excluir'),
+      schema: {
+        tags,
+        summary: 'Excluir cliente: apaga os dados pessoais e os documentos (anonimização LGPD). Locações, pagamentos e contratos ficam no financeiro, sem o nome. Recusado com locação em andamento, reserva ativa ou cobrança em aberto. Auditado',
+        security,
+        params: idParamSchema,
+        body: z.object({ confirmar: z.literal(true) }),
+        response: { 200: z.object({ ok: z.literal(true) }), ...erros },
+      },
+    },
+    async (req) => {
+      const ctx = requestContext(req);
+      const user = await ctx.db.user.findFirst({ where: { id: req.params.id, tenantId: ctx.tenantId, role: 'CLIENTE', deletedAt: null }, select: { id: true } });
+      if (!user) throw new NotFoundError('Cliente');
+      await new LgpdService(app.prisma).anonimizar(ctx.tenantId, user.id, ctx.audit, app.storage, true);
+      return { ok: true as const };
     },
   );
 

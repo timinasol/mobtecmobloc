@@ -26,12 +26,15 @@ export class LgpdService {
     return { geradoEm: new Date().toISOString(), titular: user, locacoes, pagamentos, notificacoes, chamados, mensagens, documentos };
   }
 
-  async anonimizar(tenantId: string, userId: string, audit: AuditContext, storage: StorageService) {
+  /** `pelaEquipe`: exclusão pedida no painel (fica registrada como tal na auditoria). */
+  async anonimizar(tenantId: string, userId: string, audit: AuditContext, storage: StorageService, pelaEquipe = false) {
     const db = forTenant(this.prisma, tenantId);
     const vigentes = await db.locacao.count({ where: { clienteId: userId, tenantId, status: { in: ['PENDENTE_ASSINATURA', 'PENDENTE_VISTORIA', 'AGUARDANDO_CHECKIN', 'PENDENTE_PAGAMENTO', 'ATIVA', 'VENCIDA'] } } });
-    if (vigentes) throw new BusinessRuleError('Encerre sua locação antes de excluir a conta', 'LOCACAO_VIGENTE');
+    if (vigentes) throw new BusinessRuleError('Há uma locação em andamento. Encerre ou cancele a locação antes de excluir a conta', 'LOCACAO_VIGENTE');
+    const reservas = await db.reserva.count({ where: { clienteId: userId, tenantId, status: { in: ['AGUARDANDO_PAGAMENTO', 'CONFIRMADA'] } } });
+    if (reservas) throw new BusinessRuleError('Há uma reserva ativa. Cancele a reserva antes de excluir a conta', 'RESERVA_ATIVA');
     const debitos = await db.pagamento.count({ where: { tenantId, locacao: { clienteId: userId }, status: { in: ['PENDENTE', 'ATRASADO'] } } });
-    if (debitos) throw new BusinessRuleError('Existem pagamentos em aberto', 'DEBITOS_EM_ABERTO');
+    if (debitos) throw new BusinessRuleError('Existem pagamentos em aberto. Receba ou cancele as cobranças antes de excluir a conta', 'DEBITOS_EM_ABERTO');
 
     const docs = await db.documento.findMany({ where: { userId, tenantId, deletedAt: null } });
     for (const d of docs) await storage.delete(d.storageKey).catch(() => undefined);
@@ -50,7 +53,7 @@ export class LgpdService {
       await tx.inscricaoPush.deleteMany({ where: { userId, tenantId } });
       await tx.cartaoSalvo.updateMany({ where: { userId, tenantId }, data: { deletedAt: new Date() } });
       await tx.mensagemChat.updateMany({ where: { clienteId: userId, tenantId, deAtendente: false }, data: { texto: '[mensagem removida — LGPD]', anexoKey: null } });
-      await registrarAuditoria(tx, audit, { acao: 'LGPD_ANONIMIZACAO', entidade: 'User', entidadeId: userId });
+      await registrarAuditoria(tx, audit, { acao: pelaEquipe ? 'CLIENTE_EXCLUIDO' : 'LGPD_ANONIMIZACAO', entidade: 'User', entidadeId: userId });
     });
   }
 }

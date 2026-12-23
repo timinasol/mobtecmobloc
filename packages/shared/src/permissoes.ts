@@ -54,6 +54,7 @@ export const CATALOGO_PERMISSOES = [
   { chave: 'clientes.ver', grupo: 'Clientes', tipo: 'tela', rotulo: 'Abrir clientes, ficha e documentos', padrao: [A, F, O] },
   { chave: 'clientes.cadastrar', grupo: 'Clientes', tipo: 'acao', rotulo: 'Cadastrar clientes e enviar documentos', padrao: [A, O] },
   { chave: 'clientes.trocar_senha', grupo: 'Clientes', tipo: 'acao', rotulo: 'Definir uma nova senha para o cliente', padrao: [A, O], herda: 'clientes.cadastrar' },
+  { chave: 'clientes.excluir', grupo: 'Clientes', tipo: 'acao', rotulo: 'Excluir cliente (apaga os dados pessoais; o financeiro fica)', padrao: [A] },
   { chave: 'clientes.analisar', grupo: 'Clientes', tipo: 'acao', rotulo: 'Aprovar ou reprovar cadastro (KYC)', padrao: [A] },
   { chave: 'clientes.lista_restritiva', grupo: 'Clientes', tipo: 'acao', rotulo: 'Incluir ou remover da lista restritiva', padrao: [] },
   // Vistorias
