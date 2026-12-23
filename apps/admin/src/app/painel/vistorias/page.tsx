@@ -19,7 +19,7 @@ export default function VistoriasPage() {
   const sel = useSelecaoLote(data?.data, (v) => v.id, (v) => `${v.tipo === 'ENTREGA' ? 'Entrega' : 'Devolução'} · ${[v.moto.nome || v.moto.modelo, v.moto.cor].filter(Boolean).join(' ')} · ${dataHora(v.realizadaEm)}`);
   return (
     <>
-      <PageHeader titulo="Vistorias" descricao="Entrega e devolução vinculadas ao chassi, com fotos, checklist e assinatura" acoes={<Link href="/painel/vistorias/nova"><Button><Plus className="h-4 w-4" /> Nova vistoria</Button></Link>} />
+      <PageHeader titulo="Vistorias" descricao="Entrega e devolução vinculadas ao chassi, com fotos, checklist e assinatura" acoes={tem('vistorias.realizar') && <Link href="/painel/vistorias/nova"><Button><Plus className="h-4 w-4" /> Nova vistoria</Button></Link>} />
       <Tabela carregando={isLoading} linhas={data?.data} chave={(v) => v.id} selecao={podeExcluir ? sel.selecao : undefined} colunas={[
         { titulo: 'Data', render: (v) => dataHora(v.realizadaEm) },
         { titulo: 'Tipo', render: (v) => v.tipo === 'ENTREGA' ? '📦 Entrega' : '↩️ Devolução' },

@@ -21,7 +21,7 @@ export const manutencaoRoutes: FastifyPluginAsyncZod = async (app) => {
     return { data, meta: buildMeta(req.query, total) };
   });
 
-  app.get('/preventivas-pendentes', { preHandler: gerir, schema: { tags, summary: 'Preventivas vencidas por km ou data', security } }, async (req) => {
+  app.get('/preventivas-pendentes', { preHandler: app.requirePermission('manutencoes.ver'), schema: { tags, summary: 'Preventivas vencidas por km ou data', security } }, async (req) => {
     const { db, tenantId } = requestContext(req);
     const ultimas = await db.manutencao.findMany({
       where: { tenantId, status: 'CONCLUIDA', OR: [{ proximaKm: { not: null } }, { proximaData: { not: null } }] },

@@ -25,7 +25,7 @@ export default function MotoDetalhe({ params }: { params: Promise<{ id: string }
   const tel = useGet<Telemetria>(`/motos/${id}/telemetria`);
   const { data: comandos } = useGet<Comando[]>('/rastreamento/comandos', { motoId: id });
   const { data: locacoes } = useGet<{ data: Array<{ id: string; status: string; dataInicio: string; dataFim: string; valorCentavos: number; cliente?: { nome: string } }> }>('/locacoes', { motoId: id, pageSize: 10 });
-  const { data: manut } = useGet<{ data: Array<{ id: string; tipo: string; status: string; descricao: string; abertaEm: string; custoCentavos: number }> }>('/manutencoes', { motoId: id });
+  const { data: manut } = useGet<{ data: Array<{ id: string; tipo: string; status: string; descricao: string; abertaEm: string; custoCentavos: number }> }>(tem('manutencoes.ver') ? '/manutencoes' : null, { motoId: id });
   const [bloqueio, setBloqueio] = useState<null | boolean>(null);
   const [mudarStatus, setMudarStatus] = useState(false);
   const [editar, setEditar] = useState(false);
@@ -109,6 +109,7 @@ export default function MotoDetalhe({ params }: { params: Promise<{ id: string }
             { titulo: 'Valor', render: (l) => brl(l.valorCentavos) },
             { titulo: 'Status', render: (l) => <Status valor={l.status} /> },
           ]} />
+          {tem('manutencoes.ver') && <>
           <CardTitle className="mt-6">Manutenções</CardTitle>
           <Tabela linhas={manut?.data} chave={(x) => x.id} vazio="Sem manutenções." colunas={[
             { titulo: 'Abertura', render: (x) => data(x.abertaEm) },
@@ -116,6 +117,7 @@ export default function MotoDetalhe({ params }: { params: Promise<{ id: string }
             { titulo: 'Descrição', render: (x) => x.descricao },
             { titulo: 'Status', render: (x) => <Status valor={x.status} /> },
           ]} />
+          </>}
         </div>
       </div>
 

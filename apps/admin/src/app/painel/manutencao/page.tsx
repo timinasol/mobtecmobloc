@@ -11,6 +11,7 @@ import { patch, post, useAcao, useGet } from '@/hooks/use-api';
 import { brl, data, reaisParaCentavos } from '@/lib/utils';
 import { mascaraMoeda } from '@mobloc/shared';
 import { rotulo } from '@/lib/rotulos';
+import { useAuth } from '@/lib/auth';
 
 interface OS { id: string; tipo: string; status: string; descricao: string; oficina: string | null; custoCentavos: number; abertaEm: string; concluidaEm: string | null; moto: { nome: string; cor: string; chassi: string; modelo: string; hodometroKm: number } }
 
@@ -18,11 +19,13 @@ export default function ManutencaoPage() {
   const [status, setStatus] = useState('');
   const { data: r, isLoading } = useGet<{ data: OS[] }>('/manutencoes', { status, pageSize: 50 });
   const { data: preventivas } = useGet<Array<{ id: string; moto: { nome: string; cor: string; chassi: string; modelo: string; hodometroKm: number }; proximaKm: number | null; proximaData: string | null }>>('/manutencoes/preventivas-pendentes');
+  const { tem } = useAuth();
+  const podeGerir = tem('manutencoes.gerenciar');
   const [nova, setNova] = useState(false);
   const [concluir, setConcluir] = useState<OS | null>(null);
   return (
     <>
-      <PageHeader titulo="Manutenção" descricao="Abrir uma OS coloca a moto em manutenção; ao concluir, ela volta a ficar disponível" acoes={<Button onClick={() => setNova(true)}><Plus className="h-4 w-4" /> Nova OS</Button>} />
+      <PageHeader titulo="Manutenção" descricao="Abrir uma OS coloca a moto em manutenção; ao concluir, ela volta a ficar disponível" acoes={podeGerir && <Button onClick={() => setNova(true)}><Plus className="h-4 w-4" /> Nova OS</Button>} />
       {!!preventivas?.length && (
         <Card className="mb-6 border-l-4 border-l-brand-yellow">
           <CardTitle>Preventivas vencidas</CardTitle>
@@ -37,7 +40,7 @@ export default function ManutencaoPage() {
         { titulo: 'Descrição', render: (o) => o.descricao },
         { titulo: 'Custo', render: (o) => brl(o.custoCentavos) },
         { titulo: 'Status', render: (o) => <Status valor={o.status} /> },
-        { titulo: '', render: (o) => ['ABERTA', 'EM_ANDAMENTO'].includes(o.status) && <Button size="sm" variant="outline" onClick={() => setConcluir(o)}>Concluir</Button> },
+        { titulo: '', render: (o) => podeGerir && ['ABERTA', 'EM_ANDAMENTO'].includes(o.status) && <Button size="sm" variant="outline" onClick={() => setConcluir(o)}>Concluir</Button> },
       ]} />
       <NovaOS aberto={nova} onFechar={() => setNova(false)} />
       <ConcluirOS os={concluir} onFechar={() => setConcluir(null)} />

@@ -10,16 +10,19 @@ import { Status } from '@/components/status';
 import { patch, post, useAcao, useGet } from '@/hooks/use-api';
 import { brl, dataHora, reaisParaCentavos } from '@/lib/utils';
 import { rotulo } from '@/lib/rotulos';
+import { useAuth } from '@/lib/auth';
 
 interface Sinistro { id: string; tipo: string; status: string; descricao: string; boletimOcorrencia: string | null; impactoCentavos: number; ocorridoEm: string; moto: { nome: string; cor: string; chassi: string; modelo: string }; locacao: { cliente: { nome: string } } | null }
 
 export default function SinistrosPage() {
   const { data, isLoading } = useGet<Sinistro[]>('/sinistros');
+  const { tem } = useAuth();
+  const podeGerir = tem('sinistros.gerenciar');
   const [novo, setNovo] = useState(false);
   const encerrar = useAcao((s: { id: string; impacto: string }) => patch(`/sinistros/${s.id}`, { status: 'ENCERRADO', impactoCentavos: reaisParaCentavos(s.impacto || '0') }), { sucesso: 'Sinistro encerrado' });
   return (
     <>
-      <PageHeader titulo="Sinistros e ocorrências" descricao="Roubo, furto ou acidente: a moto fica marcada como sinistrada" acoes={<Button onClick={() => setNovo(true)}><Plus className="h-4 w-4" /> Registrar</Button>} />
+      <PageHeader titulo="Sinistros e ocorrências" descricao="Roubo, furto ou acidente: a moto fica marcada como sinistrada" acoes={podeGerir && <Button onClick={() => setNovo(true)}><Plus className="h-4 w-4" /> Registrar</Button>} />
       <Tabela carregando={isLoading} linhas={data} chave={(s) => s.id} colunas={[
         { titulo: 'Ocorrido', render: (s) => dataHora(s.ocorridoEm) },
         { titulo: 'Tipo', render: (s) => rotulo(s.tipo) },
@@ -28,7 +31,7 @@ export default function SinistrosPage() {
         { titulo: 'B.O.', render: (s) => s.boletimOcorrencia ?? '—' },
         { titulo: 'Impacto', render: (s) => brl(s.impactoCentavos) },
         { titulo: 'Status', render: (s) => <Status valor={s.status} /> },
-        { titulo: '', render: (s) => s.status !== 'ENCERRADO' && <Button size="sm" variant="outline" onClick={() => { const impacto = window.prompt('Impacto financeiro (R$)', '0,00'); if (impacto !== null) encerrar.mutate({ id: s.id, impacto }); }}>Encerrar</Button> },
+        { titulo: '', render: (s) => podeGerir && s.status !== 'ENCERRADO' && <Button size="sm" variant="outline" onClick={() => { const impacto = window.prompt('Impacto financeiro (R$)', '0,00'); if (impacto !== null) encerrar.mutate({ id: s.id, impacto }); }}>Encerrar</Button> },
       ]} />
       <NovoSinistro aberto={novo} onFechar={() => setNovo(false)} />
     </>
