@@ -6,13 +6,14 @@ import { normalizarWebhookClicksign } from './clicksign.provider';
 export class MockSignatureProvider extends SignatureProvider {
   readonly provider = 'mock';
   readonly webhookSecret = 'mock-clicksign-secret';
+  override readonly widgetEndpoint = 'https://sandbox.clicksign.com';
   readonly envelopes = new Map<string, EnviarEnvelopeInput & { documentoId: string; signatarioId: string; status: string; notificacoes: number }>();
 
   async enviarEnvelope(input: EnviarEnvelopeInput): Promise<EnvelopeEnviado> {
     const envelopeId = randomUUID();
     const documentoId = randomUUID();
     const signatarioId = randomUUID();
-    this.envelopes.set(envelopeId, { ...input, documentoId, signatarioId, status: 'running', notificacoes: 1 });
+    this.envelopes.set(envelopeId, { ...input, documentoId, signatarioId, status: 'running', notificacoes: input.autenticacao === 'navegador' ? 0 : 1 });
     return { envelopeId, documentoId, signatarioId, status: 'running' };
   }
 

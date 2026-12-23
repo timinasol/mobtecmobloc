@@ -51,7 +51,9 @@ describe('check-in pelo QR Code da moto', () => {
     expect((await api('GET', '/me/locacao-atual', base.clienteToken)).json()).toMatchObject({ situacao: 'AGUARDANDO_CHECKIN' });
 
     const sit = (await api('GET', '/me/checkin', base.clienteToken)).json();
-    expect(sit).toMatchObject({ pronto: true, locacao: { id: locacaoId, moto: { modelo: 'Volt X3000' } } });
+    expect(sit).toMatchObject({ pronto: true, locacao: { id: locacaoId, moto: { nome: expect.stringMatching(/^Veículo .*Mobloc$/) } } });
+    // O cliente não vê modelo nem chassi: só a cor e a marca da locadora.
+    expect(sit.locacao.moto).not.toHaveProperty('modelo');
     expect(sit.itens.map((i: { item: string; ok: boolean }) => `${i.item}:${i.ok}`)).toEqual(['CADASTRO:true', 'RESERVA:true', 'CONTRATO:true', 'PAGAMENTO:true', 'VISTORIA:true']);
     expect(JSON.stringify(sit)).not.toContain('checkinToken');
 

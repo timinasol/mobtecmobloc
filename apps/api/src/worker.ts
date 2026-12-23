@@ -18,6 +18,7 @@ import { TarefasAgendadas } from '@/jobs/tarefas';
 import { iniciarAgendador } from '@/jobs/scheduler';
 import { PagamentoService } from '@/modules/pagamentos/service';
 import { MaquininhaService } from '@/modules/maquininha/service';
+import { CartaoOnlineService } from '@/modules/pagamentos/cartao-online';
 
 async function main() {
   const env = loadEnv();
@@ -40,7 +41,8 @@ async function main() {
   const bloqueio = new BloqueioService(prisma, (tenantId) => integracoes.tracker(tenantId), log, { blockMaxSpeedKmh: env.BLOCK_MAX_SPEED_KMH, notifier, events });
   const pagamentos = new PagamentoService({ prisma, gateway: (tenantId) => integracoes.pagamento(tenantId), notifier, events, bloqueio, log });
   const maquininha = new MaquininhaService({ prisma, maquininha: (tenantId) => integracoes.maquininha(tenantId), pagamentos, log });
-  const agendador = await iniciarAgendador(env.REDIS_URL, new TarefasAgendadas({ prisma, notifier, bloqueio, events, log, maquininha }), log);
+  const cartaoOnline = new CartaoOnlineService({ prisma, cartaoOnline: (tenantId) => integracoes.cartaoOnline(tenantId), pagamentos, log });
+  const agendador = await iniciarAgendador(env.REDIS_URL, new TarefasAgendadas({ prisma, notifier, bloqueio, events, log, maquininha, cartaoOnline }), log);
   log.info('Worker de tarefas iniciado');
   const sair = async () => {
     await agendador.fechar();

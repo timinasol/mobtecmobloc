@@ -20,3 +20,13 @@ describe('hexDaCor', () => {
     expect(corClara(hexDaCor('Preta'))).toBe(false);
   });
 });
+
+describe('rotuloMotoCliente', () => {
+  it('mostra só a cor (no masculino) e a marca', async () => {
+    const { rotuloMotoCliente } = await import('../src/cor-moto');
+    expect(rotuloMotoCliente('Preta')).toBe('Veículo Preto - Mobloc');
+    expect(rotuloMotoCliente('Azul Royal')).toBe('Veículo Azul Royal - Mobloc');
+    expect(rotuloMotoCliente('vermelha')).toBe('Veículo Vermelho - Mobloc');
+    expect(rotuloMotoCliente(null)).toBe('Veículo Mobloc');
+  });
+});

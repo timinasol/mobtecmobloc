@@ -100,6 +100,30 @@ export const CATALOGO_INTEGRACOES = [
     ],
   },
   {
+    id: 'cielo_link',
+    nome: 'Cielo — Link de Pagamento',
+    categoria: 'Pagamentos',
+    descricao: 'Cartão de crédito e débito no app do cliente, na tela segura da Cielo. A baixa sai sozinha quando a Cielo aprova.',
+    funcional: true,
+    testavel: true,
+    campos: [
+      { chave: 'clientId', rotulo: 'ClientId', tipo: 'texto', obrigatorio: true, dica: 'Site Cielo → Configurações → Dados cadastrais → Credenciais da API do Link de Pagamento.' },
+      { chave: 'clientSecret', rotulo: 'ClientSecret', tipo: 'segredo', obrigatorio: true },
+      { chave: 'parcelasMax', rotulo: 'Parcelas no crédito (máximo)', tipo: 'numero', padrao: '1', dica: 'De 1 a 12. Débito é sempre à vista.' },
+      {
+        chave: 'meios',
+        rotulo: 'Cartões aceitos no app',
+        tipo: 'selecao',
+        opcoes: [
+          { valor: 'credito_debito', rotulo: 'Crédito e débito' },
+          { valor: 'credito', rotulo: 'Só crédito' },
+          { valor: 'debito', rotulo: 'Só débito' },
+        ],
+        padrao: 'credito_debito',
+      },
+    ],
+  },
+  {
     id: 'pagarme',
     nome: 'Pagar.me',
     categoria: 'Pagamentos',
@@ -184,14 +208,15 @@ export const CATALOGO_INTEGRACOES = [
       { chave: 'ambiente', rotulo: 'Ambiente', tipo: 'selecao', opcoes: AMBIENTE, padrao: 'producao' },
       {
         chave: 'autenticacao',
-        rotulo: 'Envio do link de assinatura',
+        rotulo: 'Como o cliente assina',
         tipo: 'selecao',
         opcoes: [
+          { valor: 'navegador', rotulo: 'Dentro do app Mobloc (recomendado)' },
           { valor: 'whatsapp', rotulo: 'WhatsApp' },
           { valor: 'email', rotulo: 'E-mail' },
           { valor: 'sms', rotulo: 'SMS' },
         ],
-        padrao: 'whatsapp',
+        padrao: 'navegador',
       },
       { chave: 'prazoDias', rotulo: 'Prazo para assinar (dias)', tipo: 'numero', padrao: '7' },
     ],

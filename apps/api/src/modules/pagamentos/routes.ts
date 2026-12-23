@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { baixaManualSchema, cobrarSchema, estornoSchema, idParamSchema, pagamentoAvulsoSchema, pagamentoListQuerySchema, pagamentoResponseSchema, Role } from '@mobloc/shared';
+import { baixaManualSchema, cobrarSchema, estornoSchema, formatarBRL, gerarPixCopiaECola, idParamSchema, lerConfiguracoesTenant, normalizarChavePix, pagamentoAvulsoSchema, pagamentoListQuerySchema, pagamentoResponseSchema, Role } from '@mobloc/shared';
 import { requestContext } from '@/lib/request-context';
 import { erros, security } from '@/lib/route-schemas';
 import { buildMeta, toSkipTake } from '@/lib/pagination';
@@ -9,6 +9,9 @@ import { BusinessRuleError, NotFoundError, UnauthorizedError } from '@/lib/error
 import { registrarAuditoria } from '@/modules/audit/audit.service';
 import { BloqueioService } from '@/modules/rastreamento/bloqueio.service';
 import { PagamentoService } from './service';
+import { CartaoOnlineService } from './cartao-online';
+import { avisarEquipe } from '@/modules/alertas/equipe';
+import { chaveDoTenant } from '@/lib/storage-keys';
 
 export function criarPagamentoService(app: Parameters<FastifyPluginAsyncZod>[0]) {
   return new PagamentoService({
@@ -19,6 +22,16 @@ export function criarPagamentoService(app: Parameters<FastifyPluginAsyncZod>[0])
     log: app.log,
     bloqueio: new BloqueioService(app.prisma, (tenantId) => app.integracoes.tracker(tenantId), app.log, { blockMaxSpeedKmh: app.env.BLOCK_MAX_SPEED_KMH, notifier: app.notifier, events: app.events }),
   });
+}
+
+export function criarCartaoOnlineService(app: Parameters<FastifyPluginAsyncZod>[0]) {
+  return new CartaoOnlineService({ prisma: app.prisma, cartaoOnline: (t) => app.integracoes.cartaoOnline(t), pagamentos: criarPagamentoService(app), log: app.log });
+}
+
+/** Dados do recebedor do PIX: o que a empresa configurou ou, sem isso, a razão social e a cidade do contrato. */
+function recebedorPix(cfg: ReturnType<typeof lerConfiguracoesTenant>, nomeEmpresa: string) {
+  const cidade = cfg.pixCidade || cfg.contratoCidade.split('/')[0]?.trim() || '';
+  return { chave: cfg.pixChave, recebedor: cfg.pixRecebedor || cfg.contratoRazaoSocial || nomeEmpresa, cidade };
 }
 
 /** Financeiro (painel) e pagamentos do próprio cliente (app). */
@@ -97,6 +110,14 @@ export const pagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
     return service.cobrar(ctx.tenantId, req.params.id, req.body, { userId: ctx.userId, role: ctx.role }, ctx.audit);
   });
 
+  app.get('/:id/comprovante', { preHandler: app.requirePermission(['pagamentos.receber', 'pagamentos.gerenciar']), schema: { tags, summary: 'Comprovante do PIX enviado pelo cliente (URL temporária, acesso auditado)', security, params: idParamSchema, response: { 200: z.object({ url: z.string() }), ...erros } } }, async (req) => {
+    const ctx = requestContext(req);
+    const p = await ctx.db.pagamento.findFirst({ where: { id: req.params.id, tenantId: ctx.tenantId }, select: { id: true, comprovanteKey: true } });
+    if (!p?.comprovanteKey) throw new NotFoundError('Comprovante');
+    await registrarAuditoria(ctx.db, ctx.audit, { acao: 'COMPROVANTE_PIX_ACESSADO', entidade: 'Pagamento', entidadeId: p.id });
+    return { url: await app.storage.signedUrl(p.comprovanteKey) };
+  });
+
   app.post('/:id/baixa-manual', { preHandler: app.requirePermission('pagamentos.receber'), schema: { tags, summary: 'Receber no balcão: dinheiro (com troco), PIX e cartão na maquininha (crédito/débito, parcelas), uma ou várias formas — auditado', security, params: idParamSchema, body: baixaManualSchema, response: { 200: pagamentoResponseSchema, ...erros } } }, async (req) => {
     const ctx = requestContext(req);
     await service.baixaManual(ctx.tenantId, req.params.id, req.body, ctx.userId);
@@ -144,6 +165,68 @@ export const mePagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
     });
   });
 
+  const cartaoOnline = criarCartaoOnlineService(app);
+
+  /** Fatura aberta do próprio cliente (pela locação ou pela reserva). */
+  const faturaDoCliente = async (req: Parameters<typeof requestContext>[0], id: string) => {
+    const { db, userId, tenantId } = requestContext(req);
+    const p = await db.pagamento.findFirst({ where: { id, tenantId, OR: [{ locacao: { clienteId: userId } }, { reserva: { clienteId: userId } }] }, select: { id: true, status: true, valorCentavos: true, tipo: true, informadoPagoEm: true, locacaoId: true, reservaId: true } });
+    if (!p) throw new NotFoundError('Pagamento', { id });
+    return p;
+  };
+
+  app.get('/pagamentos/formas', { preHandler: cliente, schema: { tags, summary: 'Formas de pagamento no app: PIX pela chave da empresa e cartão de crédito/débito (Link de Pagamento Cielo)', security } }, async (req) => {
+    const { db, tenantId } = requestContext(req);
+    const t = await db.tenant.findFirst({ where: { id: tenantId }, select: { configuracoes: true } });
+    const cfg = lerConfiguracoesTenant(t?.configuracoes);
+    return { pix: { ativo: !!normalizarChavePix(cfg.pixChave) }, cartao: await cartaoOnline.disponivel(tenantId) };
+  });
+
+  app.get('/pagamentos/:id/pix', { preHandler: cliente, schema: { tags, summary: 'PIX copia e cola (BR Code) com o valor exato da fatura, na chave da empresa', security, params: idParamSchema } }, async (req) => {
+    const { db, tenantId } = requestContext(req);
+    const p = await faturaDoCliente(req, req.params.id);
+    if (p.status !== 'PENDENTE' && p.status !== 'ATRASADO') throw new BusinessRuleError(`Esta fatura está ${p.status.toLowerCase()}`, 'PAGAMENTO_NAO_COBRAVEL');
+    const t = await db.tenant.findFirst({ where: { id: tenantId }, select: { nome: true, configuracoes: true } });
+    const dados = recebedorPix(lerConfiguracoesTenant(t?.configuracoes), t?.nome ?? 'Mobloc');
+    if (!normalizarChavePix(dados.chave)) throw new BusinessRuleError('PIX ainda não configurado. Pague na loja.', 'PIX_NAO_CONFIGURADO');
+    // txid = id da fatura: o extrato do banco mostra a qual cobrança o PIX pertence.
+    const copiaECola = gerarPixCopiaECola({ ...dados, valorCentavos: p.valorCentavos, txid: p.id });
+    return { copiaECola, valorCentavos: p.valorCentavos, chave: dados.chave, recebedor: dados.recebedor, informadoPagoEm: p.informadoPagoEm };
+  });
+
+  app.post('/pagamentos/:id/informar-pago', { preHandler: cliente, config: { rateLimit: { max: 10, timeWindow: '15 minutes' } }, schema: { tags, summary: 'Cliente avisa que pagou o PIX (com comprovante opcional): a equipe confere no banco e dá baixa no painel', security, params: idParamSchema, body: z.object({ comprovanteKey: z.string().max(300).optional() }) } }, async (req) => {
+    const ctx = requestContext(req);
+    const p = await faturaDoCliente(req, req.params.id);
+    if (p.status !== 'PENDENTE' && p.status !== 'ATRASADO') throw new BusinessRuleError(`Esta fatura está ${p.status.toLowerCase()}`, 'PAGAMENTO_NAO_COBRAVEL');
+    const key = req.body.comprovanteKey;
+    if (key && (!chaveDoTenant(key, ctx.tenantId) || !key.includes('/comprovantes/'))) throw new BusinessRuleError('Comprovante inválido', 'COMPROVANTE_INVALIDO');
+    const agora = new Date();
+    await ctx.db.pagamento.update({ where: { id: p.id, tenantId: ctx.tenantId }, data: { informadoPagoEm: agora, ...(key ? { comprovanteKey: key } : {}) } });
+    await registrarAuditoria(ctx.db, ctx.audit, { acao: 'PIX_INFORMADO_PELO_CLIENTE', entidade: 'Pagamento', entidadeId: p.id, depois: { informadoPagoEm: agora, comprovante: !!key } });
+    const cliente = await ctx.db.user.findFirst({ where: { id: ctx.userId, tenantId: ctx.tenantId }, select: { nome: true } });
+    await avisarEquipe(ctx.db, app, {
+      tenantId: ctx.tenantId,
+      tipo: 'PAGAMENTO_INFORMADO',
+      severidade: 'ATENCAO',
+      titulo: 'PIX para conferir',
+      mensagem: `${cliente?.nome ?? 'Cliente'} informou o PIX de ${formatarBRL(p.valorCentavos)}${key ? ' (com comprovante)' : ''}. Confira no banco e dê baixa no Financeiro.`,
+      dados: { pagamentoId: p.id, locacaoId: p.locacaoId, reservaId: p.reservaId },
+      perfis: ['FINANCEIRO', 'ADMIN'],
+      chaveDedupe: `pix-informado:${p.id}`,
+    });
+    return { informadoPagoEm: agora };
+  });
+
+  app.post('/pagamentos/:id/cartao', { preHandler: cliente, config: { rateLimit: { max: 20, timeWindow: '15 minutes' } }, schema: { tags, summary: 'Link de pagamento Cielo (crédito ou débito) para a fatura: o cliente paga na tela segura da Cielo', security, params: idParamSchema, response: { 200: z.object({ id: z.string(), url: z.string(), expiraEm: z.date() }), ...erros, 502: erros[400] } } }, async (req) => {
+    const ctx = requestContext(req);
+    return cartaoOnline.gerarLink(ctx.tenantId, req.params.id, ctx.userId);
+  });
+
+  app.get('/pagamentos/:id/cartao', { preHandler: cliente, schema: { tags, summary: 'Situação do pagamento com cartão (consulta a Cielo e dá baixa se aprovado)', security, params: idParamSchema, response: { 200: z.object({ situacao: z.string() }), ...erros } } }, async (req) => {
+    const ctx = requestContext(req);
+    return cartaoOnline.situacaoDoCliente(ctx.tenantId, req.params.id, ctx.userId);
+  });
+
   app.get('/cartoes', { preHandler: cliente, schema: { tags, summary: 'Cartões salvos (tokenizados no gateway)', security } }, async (req) => {
     const { db, userId, tenantId } = requestContext(req);
     return db.cartaoSalvo.findMany({ where: { userId, tenantId, deletedAt: null }, select: { id: true, bandeira: true, ultimos4: true, validadeMes: true, validadeAno: true, principal: true } });
@@ -182,6 +265,34 @@ export const webhookPagamentoRoutes: FastifyPluginAsyncZod = async (app) => {
       if (!valido) throw new UnauthorizedError('Webhook não autenticado', 'INVALID_WEBHOOK_AUTH');
       if (!evento) return { resultado: 'IGNORADO' };
       return { resultado: await service.processarWebhook(evento) };
+    },
+  );
+};
+
+/** Notificação do Link de Pagamento Cielo: só dispara a consulta autenticada das cobranças da empresa. */
+export const webhookCartaoOnlineRoutes: FastifyPluginAsyncZod = async (app) => {
+  const service = criarCartaoOnlineService(app);
+  app.post(
+    '/cielo-link/:tenantId',
+    {
+      config: { rateLimit: { max: 300, timeWindow: '1 minute' } },
+      schema: {
+        tags: ['Webhooks'],
+        summary: 'Notificações do Link de Pagamento Cielo (mudança de status)',
+        description: 'No site Cielo → Configurações da loja, informe a URL de mudança de status `https://<api>/api/v1/webhooks/cielo-link/<id da empresa>`. O corpo nunca é usado como prova de pagamento: a API consulta a Cielo com as credenciais da empresa.',
+        params: z.object({ tenantId: z.string().min(1).max(40) }),
+        body: z.unknown(),
+        response: { 200: z.object({ resultado: z.string() }) },
+      },
+    },
+    async (req) => {
+      try {
+        const r = await service.sincronizarPendentes(new Date(), req.params.tenantId);
+        return { resultado: `CONFERIDAS:${r.conferidas}` };
+      } catch (err) {
+        req.log.warn({ err }, 'Notificação do Link Cielo não processada');
+        return { resultado: 'ERRO' };
+      }
     },
   );
 };

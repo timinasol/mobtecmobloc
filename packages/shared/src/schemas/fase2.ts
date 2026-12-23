@@ -130,6 +130,8 @@ export const planoCreateSchema = z.object({
   ativo: z.boolean().default(true),
   /** false: plano só da equipe (balcão, parcerias); o cliente não vê nem escolhe pela Área do cliente. */
   visivelCliente: z.boolean().default(true),
+  /** Plano exclusivo de um convênio (ex.: hóspedes do hotel parceiro). */
+  convenioId: z.string().nullable().optional(),
 });
 export const planoUpdateSchema = planoCreateSchema.partial();
 
@@ -209,5 +211,42 @@ export const configuracoesUpdateSchema = z
     contratoContato: z.string().trim().max(200),
     contratoValorReposicaoCentavos: z.number().int().min(0).max(100_000_000),
     contratoLimiteRoubo: z.string().trim().max(200),
+    reservaAppMinutos: z.number().int().min(10).max(240),
+    pixChave: z.string().trim().max(77),
+    pixRecebedor: z.string().trim().max(25),
+    pixCidade: z.string().trim().max(15),
+    caucaoPadraoCentavos: z.number().int().min(0).max(10_000_000),
   })
   .partial();
+
+// ─── Convênios (planos exclusivos de parceiros, ex.: hóspedes de hotel) ───
+export const convenioCreateSchema = z.object({
+  nome: z.string().trim().min(2).max(80),
+  descricao: z.string().trim().max(300).nullable().optional(),
+  ativo: z.boolean().default(true),
+});
+export const convenioUpdateSchema = convenioCreateSchema.partial();
+
+/** Código de hóspede gerado no painel: vale até o check-out e libera os planos do convênio uma vez. */
+export const codigoConvenioCreateSchema = z.object({
+  /** Fim da validade (check-out do hóspede). */
+  validoAte: z.coerce.date(),
+  referencia: z.string().trim().max(80).nullable().optional(),
+  quantidade: z.number().int().min(1).max(50).default(1),
+});
+
+/** Liberação direta pela equipe na ficha do cliente. */
+export const liberarConvenioSchema = z.object({
+  convenioId: z.string().min(1),
+  validoAte: z.coerce.date(),
+});
+
+export const resgatarCodigoConvenioSchema = z.object({
+  codigo: z.string().trim().min(4).max(20),
+});
+
+/** Caução padrão: valor e planos que passam a exigir caução (os demais ficam sem). */
+export const caucaoPlanosSchema = z.object({
+  valorCentavos: z.number().int().min(0).max(10_000_000),
+  planoIds: z.array(z.string()).max(200),
+});

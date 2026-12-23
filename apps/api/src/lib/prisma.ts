@@ -10,6 +10,10 @@ export function createPrismaClient(databaseUrl?: string, log: Prisma.LogLevel[] 
 /** Modelos que têm `tenantId` e portanto são sempre filtrados por tenant. */
 const TENANT_MODELS = new Set<string>([
   'ClienteProfile',
+  'Convenio',
+  'CodigoConvenio',
+  'AcessoConvenio',
+  'CobrancaOnline',
   'Documento',
   'CartaoSalvo',
   'Reserva',

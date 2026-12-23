@@ -25,3 +25,4 @@ export * from './devolucao';
 export * from './checkin';
 export * from './recebimento';
 export * from './maquininha';
+export * from './pix';

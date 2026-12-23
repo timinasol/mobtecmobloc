@@ -5,7 +5,7 @@ import { ValidationError } from '@/lib/errors';
 import { erros, security } from '@/lib/route-schemas';
 import { gerarStorageKey, TIPOS_PERMITIDOS } from '@/lib/storage-keys';
 
-const PASTAS = ['vistorias', 'motos', 'chamados', 'sinistros', 'chat', 'manutencoes'] as const;
+const PASTAS = ['vistorias', 'motos', 'chamados', 'sinistros', 'chat', 'manutencoes', 'comprovantes'] as const;
 
 /**
  * Upload genérico (multipart, campo `file`). Retorna a `storageKey` que depois é

@@ -193,6 +193,10 @@ enum TipoAlerta {
   VIOLACAO
   LOCACAO_VENCIDA
   DEVOLUCAO_NO_PONTO
+  /// Reserva ou locação feita pelo cliente no app
+  LOCACAO_APP
+  /// Cliente avisou no app que pagou o PIX pela chave: conferir no banco e dar baixa
+  PAGAMENTO_INFORMADO
 }
 
 enum SeveridadeAlerta {
@@ -298,6 +302,10 @@ model Tenant {
   pontos              PontoRetirada[]
   eventosGateway      EventoGateway[]
   integracoes         Integracao[]
+  convenios           Convenio[]
+  acessosConvenio     AcessoConvenio[]
+  codigosConvenio     CodigoConvenio[]
+  cobrancasOnline     CobrancaOnline[]
 
   @@map("tenants")
 }
@@ -334,6 +342,7 @@ model User {
   notificacoes        Notificacao[]
   inscricoesPush      InscricaoPush[]
   mensagensWhatsapp   MensagemWhatsapp[]   @relation("WhatsappCliente")
+  acessosConvenio     AcessoConvenio[]     @relation("AcessoConvenioCliente")
   whatsappEnviadas    MensagemWhatsapp[]   @relation("WhatsappAutor")
 
   @@unique([tenantId, email])
@@ -446,11 +455,14 @@ model Plano {
   ativo          Boolean   @default(true)
   /// false: só a equipe usa (balcão, parcerias); não aparece na Área do cliente.
   visivelCliente Boolean   @default(true)
+  /// Plano exclusivo de um convênio (ex.: hóspedes do Palace Hotel): só quem tem acesso válido vê e reserva.
+  convenioId     String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   deletedAt      DateTime?
 
   tenant   Tenant    @relation(fields: [tenantId], references: [id])
+  convenio Convenio? @relation(fields: [convenioId], references: [id])
   locacoes Locacao[]
 
   @@index([tenantId, ativo])
@@ -524,6 +536,9 @@ model Pagamento {
   estornadoEm          DateTime?
   baixaManualPorId     String?
   observacao           String?
+  /// Cliente avisou no app que pagou (PIX pela chave): a equipe confere e dá baixa
+  informadoPagoEm      DateTime?
+  comprovanteKey       String?
   createdAt            DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
 
@@ -533,6 +548,7 @@ model Pagamento {
   avarias             Avaria[]
   partes              PagamentoParte[]
   cobrancasMaquininha CobrancaMaquininha[]
+  cobrancasOnline     CobrancaOnline[]
 
   @@index([tenantId, status, vencimento])
   @@index([locacaoId])
@@ -862,6 +878,8 @@ model Reserva {
   planoId   String
   status    StatusReserva @default(AGUARDANDO_PAGAMENTO)
   expiraEm  DateTime
+  /// Feita pelo cliente no app: prazo curto para retirar (configuracoes.reservaAppMinutos)
+  peloApp   Boolean       @default(false)
   locacaoId String?       @unique
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
@@ -1239,4 +1257,98 @@ model MensagemWhatsapp {
   @@index([tenantId, telefone, enviadaEm])
   @@index([tenantId, enviadaEm])
   @@map("mensagens_whatsapp")
+}
+
+/// Parceria com planos exclusivos (ex.: Palace Hotel). O hóspede libera os planos com um código
+/// entregue na recepção ou a equipe libera na ficha do cliente.
+/// TODO(integracao): consultar hóspedes direto no PMS do hotel (Bitz) quando houver API liberada.
+model Convenio {
+  id        String    @id @default(cuid())
+  tenantId  String
+  nome      String
+  descricao String?
+  ativo     Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  tenant  Tenant           @relation(fields: [tenantId], references: [id])
+  planos  Plano[]
+  acessos AcessoConvenio[]
+  codigos CodigoConvenio[]
+
+  @@index([tenantId, ativo])
+  @@map("convenios")
+}
+
+/// Código de hóspede: entregue pela recepção, vale até o check-out e pode ser usado uma vez.
+model CodigoConvenio {
+  id          String    @id @default(cuid())
+  tenantId    String
+  convenioId  String
+  codigo      String
+  validoAte   DateTime
+  /// Nome/quarto do hóspede para a equipe conferir (opcional)
+  referencia  String?
+  usadoEm     DateTime?
+  usadoPorId  String?
+  criadoPorId String?
+  createdAt   DateTime  @default(now())
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id])
+  convenio Convenio @relation(fields: [convenioId], references: [id])
+
+  @@unique([tenantId, codigo])
+  @@index([convenioId, createdAt])
+  @@map("codigos_convenio")
+}
+
+/// Cliente com acesso aos planos de um convênio até `validoAte`.
+model AcessoConvenio {
+  id            String    @id @default(cuid())
+  tenantId      String
+  convenioId    String
+  clienteId     String
+  validoAte     DateTime
+  /// CODIGO (digitado no app) ou EQUIPE (liberado no painel)
+  origem        String
+  codigoId      String?
+  liberadoPorId String?
+  revogadoEm    DateTime?
+  createdAt     DateTime  @default(now())
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id])
+  convenio Convenio @relation(fields: [convenioId], references: [id])
+  cliente  User     @relation("AcessoConvenioCliente", fields: [clienteId], references: [id])
+
+  @@index([tenantId, clienteId, validoAte])
+  @@map("acessos_convenio")
+}
+
+/// Cobrança online de cartão (crédito/débito) no Link de Pagamento Cielo: o cliente paga na tela da Cielo.
+model CobrancaOnline {
+  id            String    @id @default(cuid())
+  tenantId      String
+  pagamentoId   String
+  /// CIELO_LINK
+  provedor      String
+  /// Id do link na Cielo
+  externoId     String
+  url           String
+  valorCentavos Int
+  /// AGUARDANDO, PAGO, NEGADO, EXPIRADO, CANCELADO
+  status        String    @default("AGUARDANDO")
+  detalhes      Json?
+  expiraEm      DateTime
+  pagoEm        DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id])
+  pagamento Pagamento @relation(fields: [pagamentoId], references: [id])
+
+  @@unique([provedor, externoId])
+  @@index([tenantId, status])
+  @@index([pagamentoId])
+  @@map("cobrancas_online")
 }

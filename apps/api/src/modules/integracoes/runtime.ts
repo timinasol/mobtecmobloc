@@ -3,8 +3,9 @@ import { lerTerminaisMaquininha, type ParcelamentoCielo, type ProvedorId, type T
 import type { Env } from '@/config/env';
 import { TraccarTrackerService, TrackerService, type CommandResult, type TrackerDevice, type VehicleTelemetry } from '@/integrations/tracker';
 import { PagarmeGateway, type PaymentGateway } from '@/integrations/payment';
-import { ClicksignProvider, type SignatureProvider } from '@/integrations/signature';
+import { ClicksignProvider, type AutenticacaoAssinatura, type SignatureProvider } from '@/integrations/signature';
 import { CieloSmartClient } from '@/integrations/maquininha/cielo.client';
+import { CieloLinkClient, type MeioCieloLink } from '@/integrations/cielo-link/cielo-link.client';
 import { EvolutionClient, realTransports, type NotificationTransports } from '@/integrations/notification';
 import type { IntegracaoSalva, IntegracoesService } from './service';
 
@@ -24,9 +25,15 @@ export interface MaquininhaDaEmpresa {
   parcelamento: ParcelamentoCielo;
 }
 
+export interface CartaoOnlineDaEmpresa {
+  client: CieloLinkClient;
+  parcelasMax: number;
+  meios: MeioCieloLink[];
+}
+
 export interface AssinaturaDaEmpresa {
   provider: SignatureProvider | null;
-  autenticacao: 'email' | 'whatsapp' | 'sms';
+  autenticacao: AutenticacaoAssinatura;
   prazoDias: number;
 }
 
@@ -101,7 +108,20 @@ export class IntegracoesRuntime {
     });
   }
 
+  criarCieloLink(v: Record<string, string>) {
+    return new CieloLinkClient({ clientId: v.clientId!, clientSecret: v.clientSecret!, fetchImpl: this.fetchImpl });
+  }
+
   // ─── Por empresa ───
+
+  /** Cartão de crédito/débito no app pelo Link de Pagamento Cielo (só pelo painel). `null` = não configurado. */
+  async cartaoOnline(tenantId: string): Promise<CartaoOnlineDaEmpresa | null> {
+    const i = await this.service.ativa(tenantId, 'cielo_link');
+    if (!i) return null;
+    const parcelas = Number.parseInt(i.valores.parcelasMax ?? '1', 10);
+    const meios: MeioCieloLink[] = i.valores.meios === 'credito' ? ['CreditCard'] : i.valores.meios === 'debito' ? ['DebitCard'] : ['CreditCard', 'DebitCard'];
+    return { client: this.memo(tenantId, i, () => this.criarCieloLink(i.valores)), parcelasMax: Number.isFinite(parcelas) ? Math.min(Math.max(parcelas, 1), 12) : 1, meios };
+  }
 
   /** Maquininha Cielo Smart da empresa (só pelo painel; sem .env). `null` = não configurada. */
   async maquininha(tenantId: string): Promise<MaquininhaDaEmpresa | null> {
@@ -147,7 +167,7 @@ export class IntegracoesRuntime {
     const aut = i.valores.autenticacao;
     return {
       provider: this.memo(tenantId, i, () => this.criarClicksign(i.valores)),
-      autenticacao: aut === 'email' || aut === 'sms' || aut === 'whatsapp' ? aut : 'whatsapp',
+      autenticacao: aut === 'email' || aut === 'sms' || aut === 'whatsapp' || aut === 'navegador' ? aut : 'whatsapp',
       prazoDias: Number(i.valores.prazoDias) || this.env.CLICKSIGN_PRAZO_DIAS,
     };
   }

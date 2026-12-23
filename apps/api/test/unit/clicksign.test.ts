@@ -78,6 +78,21 @@ describe('ClicksignProvider (API v3)', () => {
     expect(calls[6]!.body).toEqual({ data: { type: 'notifications', attributes: { message: null } } });
   });
 
+  it('assinatura no app (widget): requisito embedded_signature, sem link nem lembrete da Clicksign', async () => {
+    const { p, calls } = provider((url, method) => {
+      if (url.endsWith('/envelopes') && method === 'POST') return { status: 201, body: jsonapi('envelopes', 'env-3') };
+      if (url.endsWith('/documents')) return { status: 201, body: jsonapi('documents', 'doc-3') };
+      if (url.endsWith('/signers')) return { status: 201, body: jsonapi('signers', 'sig-3') };
+      if (method === 'PATCH') return { status: 200, body: jsonapi('envelopes', 'env-3', { status: 'running' }) };
+      return { status: 201, body: jsonapi('x', 'x') };
+    });
+    expect(p.widgetEndpoint).toBe('https://sandbox.clicksign.com');
+    await p.enviarEnvelope({ referencia: 'c', nome: 'Contrato', pdf: Buffer.from('%PDF'), nomeArquivo: 'c.pdf', autenticacao: 'navegador', prazo: new Date('2026-12-30T00:00:00Z'), signatario: { nome: 'Ana', email: 'a@x.com', telefone: '34991112222' } });
+    expect(calls[2]!.body).toMatchObject({ data: { attributes: { communicate_events: { signature_request: 'none', signature_reminder: 'none' } } } });
+    expect(calls[4]!.body).toMatchObject({ data: { attributes: { action: 'provide_evidence', auth: 'embedded_signature' } } });
+    expect(calls.some((c) => c.url.endsWith('/notifications'))).toBe(false);
+  });
+
   it('cancela pelo documento (o envelope só aceita draft/running) e exclui rascunho sem documento', async () => {
     const { p, calls } = provider(() => ({ status: 200, body: jsonapi('documents', 'doc-1', { status: 'canceled' }) }));
     await p.cancelar('env-1', 'doc-1');

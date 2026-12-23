@@ -37,9 +37,13 @@ export class ClicksignProvider extends SignatureProvider {
   private readonly breaker = new CircuitBreaker(5, 30_000);
   private readonly fetchImpl: typeof fetch;
 
+  /** Assinatura embutida: o widget aponta para o mesmo ambiente da API (https://app.clicksign.com ou https://sandbox.clicksign.com). */
+  override readonly widgetEndpoint: string;
+
   constructor(private readonly cfg: ClicksignConfig) {
     super();
     this.fetchImpl = cfg.fetchImpl ?? fetch;
+    this.widgetEndpoint = new URL(cfg.baseUrl).origin;
   }
 
   private async request<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
@@ -105,7 +109,9 @@ export class ClicksignProvider extends SignatureProvider {
     const cpf = s.cpf?.replace(/\D/g, '');
     const telefone = telefoneClicksign(s.telefone);
     // Sem celular válido, o link vai por e-mail (a Clicksign exige 10 ou 11 dígitos para WhatsApp/SMS).
-    const canal = input.autenticacao !== 'email' && telefone ? input.autenticacao : 'email';
+    // Assinatura embutida (widget no app): a Clicksign não manda link; o cliente assina dentro do app Mobloc.
+    const embutida = input.autenticacao === 'navegador';
+    const canal = embutida ? 'email' : input.autenticacao !== 'email' && telefone ? input.autenticacao : 'email';
     const signatario = await this.request<JsonApi<{ name: string }>>('POST', `envelopes/${envelopeId}/signers`, {
       data: {
         type: 'signers',
@@ -119,8 +125,8 @@ export class ClicksignProvider extends SignatureProvider {
           location_required_enabled: true,
           refusable: true,
           communicate_events: {
-            signature_request: canal,
-            signature_reminder: 'email',
+            signature_request: embutida ? 'none' : canal,
+            signature_reminder: embutida ? 'none' : 'email',
             document_signed: 'email',
           },
         },
@@ -134,13 +140,13 @@ export class ClicksignProvider extends SignatureProvider {
       signer: { data: { type: 'signers', id: signatarioId } },
     };
     await this.request('POST', `envelopes/${envelopeId}/requirements`, { data: { type: 'requirements', attributes: { action: 'agree', role: 'sign' }, relationships: rel } });
-    await this.request('POST', `envelopes/${envelopeId}/requirements`, { data: { type: 'requirements', attributes: { action: 'provide_evidence', auth: canal }, relationships: rel } });
+    await this.request('POST', `envelopes/${envelopeId}/requirements`, { data: { type: 'requirements', attributes: { action: 'provide_evidence', auth: embutida ? 'embedded_signature' : canal }, relationships: rel } });
 
     // 5. Ativa e 6. notifica
     const ativo = await this.request<JsonApi<{ status: string }>>('PATCH', `envelopes/${envelopeId}`, {
       data: { id: envelopeId, type: 'envelopes', attributes: { status: 'running' } },
     });
-    await this.reenviarNotificacao(envelopeId);
+    if (!embutida) await this.reenviarNotificacao(envelopeId);
     return { envelopeId, documentoId, signatarioId, status: ativo.data.attributes.status ?? 'running' };
   }
 

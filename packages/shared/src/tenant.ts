@@ -35,6 +35,16 @@ export const tenantConfiguracoesSchema = z.object({
   contratoValorReposicaoCentavos: z.number().int().min(0).default(1_099_900),
   /** Limite de responsabilidade do locatário em caso de roubo (cláusula 8.5). Vazio: a frase não entra. */
   contratoLimiteRoubo: z.string().max(200).default(''),
+  /** Reserva feita pelo cliente no app: minutos para pagar e retirar a moto, senão a reserva cai. */
+  reservaAppMinutos: z.number().int().min(10).max(240).default(30),
+  /** Chave PIX de recebimento (QR "copia e cola" com o valor exato no app; a equipe confere e dá baixa). */
+  pixChave: z.string().max(77).default('40.131.901/0001-37'),
+  /** Nome do recebedor no QR PIX (até 25 letras). Vazio: razão social do contrato ou nome da empresa. */
+  pixRecebedor: z.string().max(25).default(''),
+  /** Cidade do recebedor no QR PIX (até 15 letras). Vazio: cidade do contrato. */
+  pixCidade: z.string().max(15).default(''),
+  /** Valor da caução padrão, aplicado aos planos marcados como "com caução" (Planos → Caução). */
+  caucaoPadraoCentavos: z.number().int().min(0).default(0),
 });
 export type TenantConfiguracoes = z.infer<typeof tenantConfiguracoesSchema>;
 

@@ -1,22 +1,30 @@
 import { criarContratoService } from '@/modules/contratos/factory';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { idParamSchema, rastreadorOnline, lerConfiguracoesTenant, reservaCreateSchema, Role } from '@mobloc/shared';
+import { formatarBRL, idParamSchema, rastreadorOnline, lerConfiguracoesTenant, reservaCreateSchema, Role, rotuloMotoCliente } from '@mobloc/shared';
 import { requestContext, type RequestContext } from '@/lib/request-context';
 import { security } from '@/lib/route-schemas';
 import { BusinessRuleError, ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import { registrarAuditoria } from '@/modules/audit/audit.service';
 import { LocacaoService } from '@/modules/locacoes/service';
+import { avisarEquipe } from '@/modules/alertas/equipe';
+import { motoParaCliente } from '@/modules/me/moto-cliente';
+import { conveniosDoCliente, filtroPlanosDoCliente } from '@/modules/convenios/service';
 
-/** Minutos para pagar a reserva antes de liberar a moto. Após o pagamento, vale `reservaHoras` do tenant. */
+/** Reserva pela equipe: minutos para pagar antes de liberar a moto. Depois do pagamento vale `reservaHoras` do tenant. */
 const MINUTOS_PARA_PAGAR = 30;
 
+/** Perfis avisados de reservas, trocas e arrependimentos feitos no app. */
+const EQUIPE_RESERVAS = ['OPERACAO', 'ATENDIMENTO', 'FINANCEIRO', 'ADMIN'];
+
 async function criarReserva(ctx: RequestContext, input: { motoId: string; planoId: string; clienteId: string }, peloCliente = false) {
+  // Cliente: planos visíveis e os do convênio liberado para ele (ex.: hóspede do hotel).
+  const convenios = peloCliente ? await conveniosDoCliente(ctx.db, ctx.tenantId, input.clienteId) : [];
   return ctx.db.$transaction(async (tx) => {
     const [cliente, moto, plano, tenant] = await Promise.all([
       tx.user.findFirst({ where: { id: input.clienteId, tenantId: ctx.tenantId, role: 'CLIENTE', deletedAt: null }, include: { clienteProfile: true } }),
       tx.moto.findFirst({ where: { id: input.motoId, tenantId: ctx.tenantId, deletedAt: null } }),
-      tx.plano.findFirst({ where: { id: input.planoId, tenantId: ctx.tenantId, ativo: true, deletedAt: null, ...(peloCliente ? { visivelCliente: true } : {}) } }),
+      tx.plano.findFirst({ where: { id: input.planoId, tenantId: ctx.tenantId, ativo: true, deletedAt: null, ...(peloCliente ? filtroPlanosDoCliente(convenios) : {}) } }),
       tx.tenant.findUnique({ where: { id: ctx.tenantId } }),
     ]);
     if (!cliente) throw new NotFoundError('Cliente');
@@ -30,16 +38,21 @@ async function criarReserva(ctx: RequestContext, input: { motoId: string; planoI
     if (ativa) throw new ConflictError('Você já tem uma reserva ativa', 'RESERVA_EXISTENTE');
     const ok = await tx.moto.updateMany({ where: { id: moto.id, tenantId: ctx.tenantId, status: 'DISPONIVEL' }, data: { status: 'RESERVADA' } });
     if (!ok.count) throw new ConflictError('Moto não está mais disponível', 'MOTO_INDISPONIVEL');
+    // Pelo app: prazo curto para pagar E retirar (reservaAppMinutos); passou, a reserva cai e a moto volta ao estoque.
+    const minutos = peloCliente ? cfg.reservaAppMinutos : MINUTOS_PARA_PAGAR;
     const reserva = await tx.reserva.create({
-      data: { tenantId: ctx.tenantId, clienteId: cliente.id, motoId: moto.id, planoId: plano.id, expiraEm: new Date(Date.now() + MINUTOS_PARA_PAGAR * 60_000) },
+      data: { tenantId: ctx.tenantId, clienteId: cliente.id, motoId: moto.id, planoId: plano.id, peloApp: peloCliente, expiraEm: new Date(Date.now() + minutos * 60_000) },
     });
     const pagamento = await tx.pagamento.create({
       data: { tenantId: ctx.tenantId, reservaId: reserva.id, tipo: 'LOCACAO', descricao: `Reserva + 1º período ${plano.nome} + caução`, valorCentavos: plano.valorCentavos + plano.caucaoCentavos, vencimento: reserva.expiraEm, metodo: 'PIX' },
     });
     await registrarAuditoria(tx, ctx.audit, { acao: 'RESERVA_CRIADA', entidade: 'Reserva', entidadeId: reserva.id, depois: { ...reserva, pagamentoId: pagamento.id } });
-    return { ...reserva, pagamento };
+    return { ...reserva, pagamento, clienteNome: cliente.nome, motoCor: moto.cor, motoNome: moto.nome, planoNome: plano.nome };
   });
 }
+
+/** Mensagem curta da moto para a equipe: nome interno e cor (a equipe acha a moto pelo nome). */
+const motoEquipe = (nome: string | null, cor: string | null) => [nome, cor].filter(Boolean).join(' · ') || 'moto';
 
 export const reservaRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['Reservas'];
@@ -109,6 +122,7 @@ async function cancelarReserva(ctx: RequestContext, id: string, motivo: string, 
 export const meReservaRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['App do cliente'];
   const cliente = app.requireRole(Role.CLIENTE);
+  const contratos = criarContratoService(app);
 
   app.get('/motos-disponiveis', { preHandler: cliente, schema: { tags, summary: 'Estoque: motos disponíveis (filtro por modelo, cor, autonomia, ponto)', security, querystring: z.object({ busca: z.string().trim().max(60).optional(), modelo: z.string().optional(), cor: z.string().optional(), autonomiaMin: z.coerce.number().optional(), pontoRetiradaId: z.string().optional() }) } }, async (req) => {
     const { db, tenantId } = requestContext(req);
@@ -123,18 +137,19 @@ export const meReservaRoutes: FastifyPluginAsyncZod = async (app) => {
         imeiRastreador: { not: null },
         ultimaComunicacaoEm: { gte: new Date(Date.now() - cfg.rastreadorOnlineHoras * 3_600_000) },
         ...(q.modelo ? { modelo: { contains: q.modelo, mode: 'insensitive' } } : {}),
-        ...(q.busca ? { OR: (['nome', 'modelo', 'cor', 'marca'] as const).map((campo) => ({ [campo]: { contains: q.busca, mode: 'insensitive' as const } })) } : {}),
+        // O cliente procura pela cor (nome interno e chassi não aparecem para ele).
+        ...(q.busca ? { cor: { contains: q.busca, mode: 'insensitive' as const } } : {}),
         ...(q.cor ? { cor: { contains: q.cor, mode: 'insensitive' } } : {}),
         ...(q.autonomiaMin ? { autonomiaKm: { gte: q.autonomiaMin } } : {}),
         ...(q.pontoRetiradaId ? { pontoRetiradaId: q.pontoRetiradaId } : {}),
       },
       // Sem IMEI/posição/chassi completo para o cliente.
-      select: { id: true, nome: true, modelo: true, marca: true, cor: true, ano: true, autonomiaKm: true, potenciaW: true, bateriaAtual: true, fotos: true, valorDiariaRefCentavos: true, pontoRetirada: { select: { id: true, nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } },
-      orderBy: [{ nome: 'asc' }, { bateriaAtual: 'desc' }],
+      select: { id: true, cor: true, autonomiaKm: true, potenciaW: true, bateriaAtual: true, fotos: true, valorDiariaRefCentavos: true, pontoRetirada: { select: { id: true, nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } },
+      orderBy: [{ cor: 'asc' }, { bateriaAtual: 'desc' }],
     });
     return Promise.all(
       motos.map(async (m) => ({
-        ...m,
+        ...motoParaCliente(m),
         fotos: await Promise.all((Array.isArray(m.fotos) ? (m.fotos as Array<{ storageKey: string }>) : []).map(async (f) => ({ ...f, url: await app.storage.signedUrl(f.storageKey) }))),
       })),
     );
@@ -147,16 +162,103 @@ export const meReservaRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.get('/reservas', { preHandler: cliente, schema: { tags, summary: 'Minhas reservas', security } }, async (req) => {
     const { db, tenantId, userId } = requestContext(req);
-    return db.reserva.findMany({ where: { tenantId, clienteId: userId }, include: { moto: { select: { nome: true, modelo: true, cor: true } }, pagamentos: { omit: { gatewayPayload: true } } }, orderBy: { createdAt: 'desc' } });
+    const lista = await db.reserva.findMany({ where: { tenantId, clienteId: userId }, include: { moto: { select: { id: true, cor: true } }, pagamentos: { omit: { gatewayPayload: true } } }, orderBy: { createdAt: 'desc' } });
+    return lista.map((r) => ({ ...r, moto: motoParaCliente(r.moto) }));
   });
 
-  app.post('/reservas', { preHandler: cliente, schema: { tags, summary: 'Reservar moto (confirmada após pagamento; expira se não pagar)', security, body: reservaCreateSchema.omit({ clienteId: true }) } }, async (req, reply) => {
+  app.post('/reservas', { preHandler: cliente, schema: { tags, summary: 'Reservar moto pelo app: pagar e retirar dentro do prazo (reservaAppMinutos), senão a reserva cai', security, body: reservaCreateSchema.omit({ clienteId: true }) } }, async (req, reply) => {
     const ctx = requestContext(req);
-    return reply.status(201).send(await criarReserva(ctx, { ...req.body, clienteId: ctx.userId }, true));
+    const r = await criarReserva(ctx, { ...req.body, clienteId: ctx.userId }, true);
+    await avisarEquipe(ctx.db, app, {
+      tenantId: ctx.tenantId,
+      tipo: 'LOCACAO_APP',
+      motoId: r.motoId,
+      mensagem: `Reserva pelo app: ${r.clienteNome} · ${motoEquipe(r.motoNome, r.motoCor)} · plano ${r.planoNome} · ${formatarBRL(r.pagamento.valorCentavos)}. Retirada até ${r.expiraEm.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })}.`,
+      dados: { reservaId: r.id, pagamentoId: r.pagamento.id, clienteId: r.clienteId },
+      perfis: EQUIPE_RESERVAS,
+      titulo: 'Nova reserva pelo app',
+      chaveDedupe: `reserva-app:${r.id}`,
+    });
+    const { clienteNome: _c, motoNome: _n, motoCor: _k, planoNome: _p, ...reserva } = r;
+    return reply.status(201).send(reserva);
   });
 
-  app.post('/reservas/:id/cancelar', { preHandler: cliente, schema: { tags, summary: 'Cancelar minha reserva', security, params: idParamSchema } }, async (req) => {
+  app.post('/reservas/:id/trocar-moto', { preHandler: cliente, schema: { tags, summary: 'Trocar a moto da minha reserva antes de retirar (mesmo plano e mesmo prazo)', security, params: idParamSchema, body: z.object({ motoId: z.string().min(1) }) } }, async (req) => {
     const ctx = requestContext(req);
-    return cancelarReserva(ctx, req.params.id, 'Cancelada pelo cliente', ctx.userId);
+    const r = await ctx.db.$transaction(async (tx) => {
+      const reserva = await tx.reserva.findFirst({ where: { id: req.params.id, tenantId: ctx.tenantId, clienteId: ctx.userId } });
+      if (!reserva) throw new NotFoundError('Reserva');
+      if (reserva.status !== 'AGUARDANDO_PAGAMENTO' && reserva.status !== 'CONFIRMADA') throw new BusinessRuleError('Esta reserva não pode mais trocar de moto', 'RESERVA_NAO_ALTERAVEL');
+      if (reserva.motoId === req.body.motoId) throw new BusinessRuleError('Esta já é a moto da sua reserva', 'MESMA_MOTO');
+      const [nova, tenant] = await Promise.all([
+        tx.moto.findFirst({ where: { id: req.body.motoId, tenantId: ctx.tenantId, deletedAt: null } }),
+        tx.tenant.findUnique({ where: { id: ctx.tenantId } }),
+      ]);
+      const cfg = lerConfiguracoesTenant(tenant?.configuracoes);
+      if (!nova || !nova.imeiRastreador || !rastreadorOnline(nova.ultimaComunicacaoEm, cfg.rastreadorOnlineHoras)) throw new BusinessRuleError('Essa moto não está disponível agora. Escolha outra.', 'MOTO_INDISPONIVEL');
+      const ok = await tx.moto.updateMany({ where: { id: nova.id, tenantId: ctx.tenantId, status: 'DISPONIVEL' }, data: { status: 'RESERVADA' } });
+      if (!ok.count) throw new ConflictError('Essa moto acabou de ser reservada. Escolha outra.', 'MOTO_INDISPONIVEL');
+      await tx.moto.updateMany({ where: { id: reserva.motoId, tenantId: ctx.tenantId, status: 'RESERVADA' }, data: { status: 'DISPONIVEL' } });
+      // O prazo não muda: trocar de moto não estende a reserva.
+      const atualizada = await tx.reserva.update({ where: { id: reserva.id, tenantId: ctx.tenantId }, data: { motoId: nova.id } });
+      await registrarAuditoria(tx, ctx.audit, { acao: 'RESERVA_MOTO_TROCADA', entidade: 'Reserva', entidadeId: reserva.id, antes: { motoId: reserva.motoId }, depois: { motoId: nova.id } });
+      const antiga = await tx.moto.findFirst({ where: { id: reserva.motoId, tenantId: ctx.tenantId }, select: { nome: true, cor: true } });
+      const cliente = await tx.user.findFirst({ where: { id: ctx.userId, tenantId: ctx.tenantId }, select: { nome: true } });
+      return { atualizada, nova, antiga, cliente };
+    });
+    await avisarEquipe(ctx.db, app, {
+      tenantId: ctx.tenantId,
+      tipo: 'LOCACAO_APP',
+      motoId: r.nova.id,
+      mensagem: `Troca de moto pelo app: ${r.cliente?.nome ?? 'cliente'} trocou ${motoEquipe(r.antiga?.nome ?? null, r.antiga?.cor ?? null)} por ${motoEquipe(r.nova.nome, r.nova.cor)}.`,
+      dados: { reservaId: r.atualizada.id, clienteId: ctx.userId },
+      perfis: EQUIPE_RESERVAS,
+      titulo: 'Troca de moto na reserva',
+    });
+    return { ...r.atualizada, moto: { id: r.nova.id, cor: r.nova.cor, nome: rotuloMotoCliente(r.nova.cor) } };
+  });
+
+  app.post('/reservas/:id/cancelar', { preHandler: cliente, schema: { tags, summary: 'Arrependimento: cancelar minha reserva antes de retirar a moto (devolução de 100% do que foi pago)', security, params: idParamSchema } }, async (req) => {
+    const ctx = requestContext(req);
+    const r = await cancelarReserva(ctx, req.params.id, 'Arrependimento do cliente (antes da retirada)', ctx.userId);
+    await avisarArrependimento(ctx, app, { reservaId: req.params.id, pagamentoId: r.pagamentoAEstornar });
+    return { ...r, devolucao: r.pagamentoAEstornar ? 'Vamos devolver 100% do valor pago pelo mesmo meio de pagamento.' : null };
+  });
+
+  app.post('/locacoes/:id/arrependimento', { preHandler: cliente, schema: { tags, summary: 'Arrependimento: cancelar a locação antes de retirar a moto (antes da vistoria de entrega), com devolução de 100%', security, params: idParamSchema } }, async (req) => {
+    const ctx = requestContext(req);
+    const loc = await ctx.db.locacao.findFirst({ where: { id: req.params.id, tenantId: ctx.tenantId, clienteId: ctx.userId, deletedAt: null } });
+    if (!loc) throw new NotFoundError('Locação');
+    if (loc.locacaoOrigemId) throw new BusinessRuleError('Para desistir de uma renovação, fale com o atendimento', 'ARREPENDIMENTO_RENOVACAO');
+    if (loc.status !== 'PENDENTE_ASSINATURA' && loc.status !== 'PENDENTE_VISTORIA') {
+      throw new BusinessRuleError('Você já retirou a moto. Para cancelar agora, fale com o atendimento.', 'ARREPENDIMENTO_FORA_DO_PRAZO');
+    }
+    const service = new LocacaoService(ctx.db, ctx.tenantId, { contratos, log: req.log });
+    const r = await service.cancelar(loc.id, 'Arrependimento do cliente (antes da retirada)', ctx.audit);
+    await avisarArrependimento(ctx, app, { locacaoId: loc.id, pagamentoId: r.pagamentosAEstornar[0] ?? null, pagamentoIds: r.pagamentosAEstornar });
+    return { ok: true, pagamentosAEstornar: r.pagamentosAEstornar, devolucao: r.pagamentosAEstornar.length ? 'Vamos devolver 100% do valor pago pelo mesmo meio de pagamento.' : null };
   });
 };
+
+/** Arrependimento com dinheiro recebido: o financeiro devolve 100% (estorno do cartão ou PIX de volta). */
+async function avisarArrependimento(
+  ctx: RequestContext,
+  app: Parameters<typeof avisarEquipe>[1],
+  info: { reservaId?: string; locacaoId?: string; pagamentoId: string | null; pagamentoIds?: string[] },
+) {
+  const ids = info.pagamentoIds ?? (info.pagamentoId ? [info.pagamentoId] : []);
+  const pagos = ids.length ? await ctx.db.pagamento.findMany({ where: { id: { in: ids }, tenantId: ctx.tenantId }, select: { id: true, valorPagoCentavos: true, valorCentavos: true, metodo: true } }) : [];
+  const total = pagos.reduce((s, p) => s + (p.valorPagoCentavos ?? p.valorCentavos), 0);
+  const cliente = await ctx.db.user.findFirst({ where: { id: ctx.userId, tenantId: ctx.tenantId }, select: { nome: true } });
+  await avisarEquipe(ctx.db, app, {
+    tenantId: ctx.tenantId,
+    tipo: 'LOCACAO_APP',
+    severidade: total ? 'CRITICO' : 'INFO',
+    mensagem: total
+      ? `Arrependimento: ${cliente?.nome ?? 'cliente'} desistiu antes de retirar a moto. Devolver ${formatarBRL(total)} (estornar no Financeiro).`
+      : `Arrependimento: ${cliente?.nome ?? 'cliente'} desistiu antes de pagar. Moto liberada.`,
+    dados: { ...info, valorADevolverCentavos: total, clienteId: ctx.userId },
+    perfis: total ? ['FINANCEIRO', 'ADMIN'] : ['OPERACAO', 'ADMIN'],
+    titulo: total ? 'Devolver pagamento (arrependimento)' : 'Reserva cancelada pelo cliente',
+  });
+}

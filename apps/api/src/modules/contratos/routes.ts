@@ -64,6 +64,11 @@ export const meContratoRoutes: FastifyPluginAsyncZod = async (app) => {
     return { ok: true };
   });
 
+  app.get('/contratos/:id/assinatura-embutida', { preHandler: cliente, schema: { tags, summary: 'Dados do widget da Clicksign para assinar dentro do app (null = a empresa não usa assinatura embutida)', security, params: idParamSchema, response: { 200: z.object({ signatarioId: z.string(), endpoint: z.string() }).nullable() } } }, async (req) => {
+    const ctx = requestContext(req);
+    return service.assinaturaEmbutida(ctx.tenantId, req.params.id, ctx.userId);
+  });
+
   app.post('/contratos/:id/assinar', { preHandler: cliente, schema: { tags, summary: 'Assinar contrato no app (leitura completa + aceite + desenho de assinatura/selfie)', security, params: idParamSchema, body: assinarContratoSchema } }, async (req) => {
     const ctx = requestContext(req);
     return service.assinar(ctx.tenantId, req.params.id, ctx.userId, { ...req.body, ip: req.ip, userAgent: req.headers['user-agent'] ?? null });

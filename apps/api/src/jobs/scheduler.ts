@@ -8,10 +8,11 @@ export const AGENDA = {
   // Aviso antes do fim, vencimento, bloqueio e desbloqueio por vencimento
   'locacoes:vencimentos': '* * * * *',
   'bloqueios:reprocessar': '*/2 * * * *',
-  'reservas:expirar': '*/5 * * * *',
+  'reservas:expirar': '* * * * *',
   'rastreadores:offline': '*/10 * * * *',
   'chamados:sla': '*/15 * * * *',
   'maquininha:sincronizar': '* * * * *',
+  'cartoes:sincronizar': '* * * * *',
 } as const;
 export type NomeTarefa = keyof typeof AGENDA;
 
@@ -64,6 +65,7 @@ export async function iniciarAgendador(
     'rastreadores:offline': () => tarefas.verificarRastreadoresOffline(),
     'chamados:sla': () => tarefas.verificarSlaChamados(),
     'maquininha:sincronizar': () => tarefas.sincronizarMaquininhas(),
+    'cartoes:sincronizar': () => tarefas.sincronizarCartoesOnline(),
   };
   const worker = new Worker(
     FILA,

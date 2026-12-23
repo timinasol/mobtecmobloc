@@ -1,3 +1,4 @@
+import { conveniosDoCliente } from '@/modules/convenios/service';
 import {
   calcularFimPlano,
   calcularInicioRenovacao,
@@ -155,6 +156,10 @@ export class LocacaoService {
       if (!plano.ativo) throw new BusinessRuleError('Plano inativo', 'PLANO_INATIVO');
       // Pelo app o cliente pode renovar no mesmo plano, mas não escolher um plano só da equipe.
       if (solicitante && !plano.visivelCliente && plano.id !== origem.planoId) throw new NotFoundError('Plano', { planoId: plano.id });
+      // Plano de convênio (ex.: hóspede do hotel): só com o acesso ainda válido, salvo renovar no mesmo plano.
+      if (solicitante && plano.convenioId && plano.id !== origem.planoId && !(await conveniosDoCliente(tx, this.tenantId, solicitante.clienteId)).includes(plano.convenioId)) {
+        throw new NotFoundError('Plano', { planoId: plano.id });
+      }
 
       const dataInicio = calcularInicioRenovacao(origem.dataFim, this.now());
       const dataFim = calcularFimPlano(dataInicio, plano);

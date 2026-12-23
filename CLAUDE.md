@@ -139,10 +139,11 @@ Por tenant (`/admin/configuracoes`): tolerância, bloqueio automático, lembrete
 | `cobranca:regua` | 15 min | lembretes, atraso, bloqueio automático |
 | `bloqueios:reprocessar` | 2 min | reenvia bloqueios agendados (moto estava andando) |
 | `locacoes:vencimentos` | 1 min | `segurancaLocacoes`: aviso `avisoTerminoMinutos` antes do fim, ATIVA → VENCIDA (origem com renovação ativa → ENCERRADA), bloqueio ao vencer (trava de segurança), desbloqueio ao renovar/devolver |
-| `reservas:expirar` | 5 min | libera motos de reservas vencidas |
+| `reservas:expirar` | 1 min | libera motos de reservas vencidas (pelo app: prazo `reservaAppMinutos`, aviso 10 min antes) |
 | `rastreadores:offline` | 10 min | alerta de rastreador sem comunicação |
 | `chamados:sla` | 15 min | avisa SLA estourado |
 | `maquininha:sincronizar` | 1 min | consulta cobranças da maquininha esperando, refaz baixas automáticas, expira pedidos parados há 1 h |
+| `cartoes:sincronizar` | 1 min | confere os links de pagamento Cielo (cartão no app) esperando, dá baixa nos aprovados e expira os vencidos |
 
 ## 8. Operação
 - Produção: ver [`DEPLOY.md`](./DEPLOY.md) — `docker-compose.prod.yml` (Caddy HTTPS → `admin` + `api`; `migrate` → `api` + `worker`), `deploy/mobloc.sh`. API sem estado; escale horizontalmente (Socket.IO multi-instância exigirá o adapter Redis — ponto de extensão).

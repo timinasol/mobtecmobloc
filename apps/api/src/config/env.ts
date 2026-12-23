@@ -57,7 +57,7 @@ export const envSchema = z
     CLICKSIGN_ACCESS_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
     CLICKSIGN_WEBHOOK_SECRET: z.preprocess(emptyToUndefined, z.string().optional()),
     /** Autenticação do signatário: token por e-mail, WhatsApp ou SMS. */
-    CLICKSIGN_AUTH: z.enum(['email', 'whatsapp', 'sms']).default('email'),
+    CLICKSIGN_AUTH: z.enum(['email', 'whatsapp', 'sms', 'navegador']).default('email'),
     CLICKSIGN_PRAZO_DIAS: z.coerce.number().int().min(1).max(90).default(7),
     CLICKSIGN_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
 

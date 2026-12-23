@@ -1,8 +1,8 @@
 import type { PrismaClient, TipoContrato } from '@prisma/client';
-import { formatarBRL, formatarCpf, lerConfiguracoesTenant, renderizarTemplate, rotuloDuracaoPlano, statusAposAssinatura } from '@mobloc/shared';
+import { formatarBRL, formatarCpf, lerConfiguracoesTenant, renderizarTemplate, rotuloDuracaoPlano, rotuloMotoCliente, statusAposAssinatura } from '@mobloc/shared';
 import { BusinessRuleError, ConflictError, ExternalServiceError, NotFoundError, ValidationError } from '@/lib/errors';
 import type { FastifyBaseLogger } from 'fastify';
-import type { EventoAssinatura, SignatarioInput, SignatureProvider } from '@/integrations/signature';
+import type { AutenticacaoAssinatura, EventoAssinatura, SignatarioInput, SignatureProvider } from '@/integrations/signature';
 import type { NotificationService } from '@/integrations/notification';
 import { forTenant } from '@/lib/prisma';
 import { decodeBase64Image, sha256 } from '@/lib/crypto';
@@ -65,12 +65,12 @@ export interface AssinaturaInput {
 
 export interface AssinaturaExternaOpts {
   provider: SignatureProvider | null;
-  autenticacao: 'email' | 'whatsapp' | 'sms';
+  autenticacao: AutenticacaoAssinatura;
   prazoDias: number;
   notifier?: NotificationService;
   log?: FastifyBaseLogger;
   /** Provedor por empresa (Configurações → Integrações). Sem isso, vale `provider` (do .env). */
-  porEmpresa?: (tenantId: string) => Promise<{ provider: SignatureProvider | null; autenticacao: 'email' | 'whatsapp' | 'sms'; prazoDias: number }>;
+  porEmpresa?: (tenantId: string) => Promise<{ provider: SignatureProvider | null; autenticacao: AutenticacaoAssinatura; prazoDias: number }>;
 }
 
 export class ContratoService {
@@ -199,7 +199,7 @@ export class ContratoService {
       cpf: loc.cliente.cpf,
       telefone: loc.cliente.telefone,
       dataNascimento: p?.dataNascimento ?? null,
-    }, `${tipo === 'CONTRATO' ? 'Contrato de locação' : 'Aditivo de renovação'} — ${loc.cliente.nome} — ${loc.moto.chassi}`);
+    }, `${tipo === 'CONTRATO' ? 'Contrato de locação' : 'Aditivo de renovação'} — ${loc.cliente.nome} — ${rotuloMotoCliente(loc.moto.cor)}`);
   }
 
   /** Cria o envelope na Clicksign (documento + signatário + requisitos), ativa e notifica o cliente. */
@@ -207,7 +207,7 @@ export class ContratoService {
     tenantId: string,
     contratoId: string,
     pdf: Buffer,
-    assinatura: { provider: SignatureProvider; autenticacao: 'email' | 'whatsapp' | 'sms'; prazoDias: number },
+    assinatura: { provider: SignatureProvider; autenticacao: AutenticacaoAssinatura; prazoDias: number },
     signatario: SignatarioInput,
     nome: string,
   ) {
@@ -248,10 +248,30 @@ export class ContratoService {
     if (!c.envelopeId) {
       const pdf = await this.storage.get(c.pdfKey);
       const cl = c.locacao.cliente;
-      return this.enviarParaProvedor(tenantId, c.id, pdf, { ...assinatura, provider }, { nome: cl.nome, email: cl.email, cpf: cl.cpf, telefone: cl.telefone, dataNascimento: cl.clienteProfile?.dataNascimento ?? null }, `Contrato — ${cl.nome} — ${c.locacao.moto.chassi}`);
+      return this.enviarParaProvedor(tenantId, c.id, pdf, { ...assinatura, provider }, { nome: cl.nome, email: cl.email, cpf: cl.cpf, telefone: cl.telefone, dataNascimento: cl.clienteProfile?.dataNascimento ?? null }, `Contrato — ${cl.nome} — ${rotuloMotoCliente(c.locacao.moto.cor)}`);
     }
+    // Assinatura no app: não há link a reenviar, o cliente assina na tela do contrato.
+    if (assinatura.autenticacao === 'navegador') return c;
     await provider.reenviarNotificacao(c.envelopeId);
     return c;
+  }
+
+  /**
+   * Dados para o cliente assinar dentro do app com o widget da Clicksign (assinatura embutida).
+   * `null` quando a empresa não usa a Clicksign no navegador (aí vale o link por WhatsApp/e-mail/SMS ou a assinatura interna).
+   */
+  async assinaturaEmbutida(tenantId: string, contratoId: string, clienteId: string) {
+    const db = forTenant(this.prisma, tenantId);
+    let c = await db.contrato.findFirst({ where: { id: contratoId, tenantId, locacao: { clienteId } } });
+    if (!c) throw new NotFoundError('Contrato');
+    if (c.status !== 'PENDENTE') throw new ConflictError(`Contrato está ${c.status}`, 'CONTRATO_NAO_PENDENTE');
+    const assinatura = await this.assinaturaDe(tenantId);
+    if (c.provedorAssinatura !== 'CLICKSIGN' || !assinatura.provider || assinatura.autenticacao !== 'navegador') return null;
+    // Envio que falhou antes (ou contrato gerado sem envelope): cria agora.
+    if (!c.signatarioExternoId) c = await this.reenviar(tenantId, c.id, clienteId);
+    const endpoint = assinatura.provider.widgetEndpoint;
+    if (!c.signatarioExternoId || !endpoint) return null;
+    return { signatarioId: c.signatarioExternoId, endpoint };
   }
 
   /** Cancela contratos pendentes de uma locação (inclusive o envelope no provedor). */

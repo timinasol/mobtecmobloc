@@ -16,6 +16,8 @@ export interface TarefasDeps {
   log: FastifyBaseLogger;
   /** Maquininha (Cielo Smart): consulta cobranças esperando, refaz baixas e expira pedidos parados. */
   maquininha?: { sincronizarPendentes(agora?: Date): Promise<unknown> };
+  /** Cartão no app (Link de Pagamento Cielo): confere cobranças esperando e dá baixa nas aprovadas. */
+  cartaoOnline?: { sincronizarPendentes(agora?: Date): Promise<unknown> };
 }
 
 /**
@@ -295,12 +297,35 @@ export class TarefasAgendadas {
           depois: { politica: pago ? 'CREDITO_OU_ESTORNO_PENDENTE' : 'SEM_PAGAMENTO', pagamentoId: pago?.id },
         });
       });
-      await this.d.notifier.notificar({ tenantId: r.tenantId, userId: r.clienteId, tipo: 'RESERVA_EXPIRADA', titulo: 'Reserva expirada', corpo: 'Sua reserva expirou. Se você pagou, o valor vira crédito ou será estornado.', chaveDedupe: `reserva-exp:${r.id}` });
-      if (r.pagamentos.some((p) => p.status === 'PAGO')) {
-        await this.d.notifier.notificarEquipe(r.tenantId, ['FINANCEIRO', 'ADMIN'], { tipo: 'RESERVA_EXPIRADA_PAGA', titulo: 'Reserva paga expirou', corpo: `Reserva ${r.id} expirou com pagamento confirmado: decidir crédito ou estorno.`, chaveDedupe: `reserva-exp-fin:${r.id}` });
+      const corpo = r.peloApp
+        ? 'O prazo para retirar a moto acabou e a reserva caiu. Se você pagou, vamos devolver o valor ou deixar como crédito.'
+        : 'Sua reserva expirou. Se você pagou, o valor vira crédito ou será estornado.';
+      await this.d.notifier.notificar({ tenantId: r.tenantId, userId: r.clienteId, tipo: 'RESERVA_EXPIRADA', titulo: 'Reserva expirada', corpo, chaveDedupe: `reserva-exp:${r.id}` });
+      const pago = r.pagamentos.find((p) => p.status === 'PAGO');
+      if (pago) {
+        const valor = formatarBRL(pago.valorPagoCentavos ?? pago.valorCentavos);
+        await forTenant(this.d.prisma, r.tenantId).alerta.create({
+          data: { tenantId: r.tenantId, motoId: r.motoId, tipo: 'LOCACAO_APP', severidade: 'CRITICO', mensagem: `Reserva paga expirou sem retirada: devolver ${valor} ou deixar como crédito (Financeiro).`, dados: { reservaId: r.id, pagamentoId: pago.id, clienteId: r.clienteId } },
+        });
+        await this.d.notifier.notificarEquipe(r.tenantId, ['FINANCEIRO', 'ADMIN'], { tipo: 'RESERVA_EXPIRADA_PAGA', titulo: 'Reserva paga expirou', corpo: `Reserva paga (${valor}) expirou sem retirada: decidir crédito ou estorno.`, chaveDedupe: `reserva-exp-fin:${r.id}` });
       }
     }
-    return { expiradas: expiradas.length };
+    // Lembrete para quem reservou pelo app: faltam 10 minutos para retirar.
+    const quaseVencendo = await this.d.prisma.reserva.findMany({
+      where: { peloApp: true, status: { in: ['AGUARDANDO_PAGAMENTO', 'CONFIRMADA'] }, expiraEm: { gt: agora, lte: new Date(agora.getTime() + 10 * 60_000) } },
+      select: { id: true, tenantId: true, clienteId: true, status: true },
+    });
+    for (const r of quaseVencendo) {
+      await this.d.notifier.notificar({
+        tenantId: r.tenantId,
+        userId: r.clienteId,
+        tipo: 'RESERVA_PRAZO',
+        titulo: 'Faltam 10 minutos ⏱️',
+        corpo: r.status === 'AGUARDANDO_PAGAMENTO' ? 'Pague e retire a moto em até 10 minutos, senão a reserva cai.' : 'Retire a moto em até 10 minutos, senão a reserva cai.',
+        chaveDedupe: `reserva-10min:${r.id}`,
+      });
+    }
+    return { expiradas: expiradas.length, avisadas: quaseVencendo.length };
   }
 
   /** Rastreadores sem comunicação → alerta RASTREADOR_OFFLINE. */
@@ -326,6 +351,11 @@ export class TarefasAgendadas {
   async sincronizarMaquininhas(agora = new Date()) {
     if (!this.d.maquininha) return { ignorado: true };
     return this.d.maquininha.sincronizarPendentes(agora);
+  }
+
+  async sincronizarCartoesOnline(agora = new Date()) {
+    if (!this.d.cartaoOnline) return { ignorado: true };
+    return this.d.cartaoOnline.sincronizarPendentes(agora);
   }
 
   async verificarSlaChamados(agora = new Date()) {

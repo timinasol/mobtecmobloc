@@ -1,3 +1,4 @@
+import { motoParaCliente } from './moto-cliente';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { booleanoQuery, calcularProgressoLocacao, documentoTipoSchema, isCpfValido, lerConfiguracoesTenant, perfilUpdateSchema, provaVidaSchema, Role, type ProvaVida } from '@mobloc/shared';
@@ -174,7 +175,7 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
       orderBy: { dataInicio: 'desc' },
       include: {
         plano: { select: { nome: true, tipo: true, duracaoDias: true, duracaoHoras: true, valorCentavos: true } },
-        moto: { select: { id: true, nome: true, modelo: true, marca: true, cor: true, chassi: true, bateriaAtual: true, bloqueada: true, status: true, autonomiaKm: true, fotos: true, ultimaComunicacaoEm: true, pontoRetirada: { select: { nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } } },
+        moto: { select: { id: true, cor: true, bateriaAtual: true, bloqueada: true, status: true, autonomiaKm: true, fotos: true, ultimaComunicacaoEm: true, pontoRetirada: { select: { nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } } },
         renovacoes: { where: { status: { not: 'CANCELADA' } }, select: { id: true, dataInicio: true, dataFim: true, status: true, statusPagamento: true, pagamentos: { where: { status: { in: ['PENDENTE', 'ATRASADO'] } }, orderBy: { vencimento: 'asc' } }, contratos: { select: { id: true, tipo: true, status: true } } } },
         pagamentos: { where: { status: { in: ['PENDENTE', 'ATRASADO'] } }, orderBy: { vencimento: 'asc' } },
         contratos: { select: { id: true, tipo: true, status: true } },
@@ -185,7 +186,7 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
       const renovacao = await db.locacao.findFirst({
         where: { clienteId: userId, tenantId, deletedAt: null, status: { in: ['ATIVA', 'VENCIDA', 'PENDENTE_ASSINATURA'] } },
         orderBy: { dataInicio: 'desc' },
-        include: { plano: true, moto: { select: { id: true, nome: true, modelo: true, marca: true, cor: true, chassi: true, bateriaAtual: true, bloqueada: true, status: true, autonomiaKm: true, fotos: true, ultimaComunicacaoEm: true, pontoRetirada: { select: { nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } } }, pagamentos: { where: { status: { in: ['PENDENTE', 'ATRASADO'] } } }, contratos: { select: { id: true, tipo: true, status: true } } },
+        include: { plano: true, moto: { select: { id: true, cor: true, bateriaAtual: true, bloqueada: true, status: true, autonomiaKm: true, fotos: true, ultimaComunicacaoEm: true, pontoRetirada: { select: { nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } } }, pagamentos: { where: { status: { in: ['PENDENTE', 'ATRASADO'] } } }, contratos: { select: { id: true, tipo: true, status: true } } },
       });
       if (!renovacao) {
         // Sem locação: mostra a reserva em andamento (moto separada, pagamento e onde retirar).
@@ -193,8 +194,8 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
           where: { clienteId: userId, tenantId, status: { in: ['AGUARDANDO_PAGAMENTO', 'CONFIRMADA'] } },
           orderBy: { createdAt: 'desc' },
           select: {
-            id: true, status: true, expiraEm: true, planoId: true, createdAt: true,
-            moto: { select: { nome: true, modelo: true, marca: true, cor: true, bateriaAtual: true, autonomiaKm: true, pontoRetirada: { select: { nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } } },
+            id: true, status: true, expiraEm: true, planoId: true, createdAt: true, peloApp: true,
+            moto: { select: { cor: true, bateriaAtual: true, autonomiaKm: true, pontoRetirada: { select: { nome: true, endereco: true, lat: true, lng: true, telefone: true, horario: true } } } },
             pagamentos: { where: { status: { in: ['PENDENTE', 'ATRASADO', 'PAGO'] } }, select: { id: true, status: true, valorCentavos: true, vencimento: true } },
           },
         });
@@ -203,14 +204,14 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
         const plano = await db.plano.findFirst({ where: { id: planoId, tenantId }, select: { nome: true, valorCentavos: true, caucaoCentavos: true } });
         // Início do prazo atual, para a contagem regressiva do app: pagamento (criação da reserva) ou retirada (confirmação).
         let prazoInicio = createdAt;
-        if (r.status === 'CONFIRMADA') {
+        if (r.status === 'CONFIRMADA' && !r.peloApp) {
           const t = await db.tenant.findFirst({ where: { id: tenantId }, select: { configuracoes: true } });
           const inicio = new Date(r.expiraEm.getTime() - lerConfiguracoesTenant(t?.configuracoes).reservaHoras * 3_600_000);
           prazoInicio = inicio > createdAt ? inicio : createdAt;
         }
-        return { locacao: null, reserva: { ...r, plano, prazoInicio } };
+        return { locacao: null, reserva: { ...r, moto: motoParaCliente(r.moto), plano, prazoInicio } };
       }
-      return { locacao: renovacao, progresso: calcularProgressoLocacao(renovacao.dataInicio, renovacao.dataFim), chassiMascarado: '•••' + renovacao.moto.chassi.slice(-6) };
+      return { locacao: { ...renovacao, moto: motoParaCliente(renovacao.moto) }, progresso: calcularProgressoLocacao(renovacao.dataInicio, renovacao.dataFim) };
     }
     const fimEfetivo = loc.renovacoes.filter((r) => r.status === 'ATIVA').reduce((d, r) => (r.dataFim > d ? r.dataFim : d), loc.dataFim);
     const progresso = calcularProgressoLocacao(loc.dataInicio, fimEfetivo);
@@ -220,25 +221,28 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
     const { renovacoes, ...base } = loc;
     const locacao = {
       ...base,
+      moto: motoParaCliente(base.moto),
       dataFimEfetiva: fimEfetivo,
       renovacoes: renovacoes.map(({ pagamentos: _p, contratos: _c, ...r }) => r),
       pagamentos: [...loc.pagamentos, ...renovacoes.flatMap((r) => r.pagamentos)],
       contratos: [...loc.contratos, ...renovacoes.flatMap((r) => r.contratos)],
     };
     const renovacaoPendente = renovacoes.find((r) => r.status === 'PENDENTE_ASSINATURA' || r.status === 'PENDENTE_PAGAMENTO');
-    return { locacao, progresso, situacao, chassiMascarado: '•••' + loc.moto.chassi.slice(-6), renovacaoPendente: renovacaoPendente ? { id: renovacaoPendente.id, status: renovacaoPendente.status, dataFim: renovacaoPendente.dataFim } : null };
+    return { locacao, progresso, situacao, renovacaoPendente: renovacaoPendente ? { id: renovacaoPendente.id, status: renovacaoPendente.status, dataFim: renovacaoPendente.dataFim } : null };
   });
 
   app.get('/locacoes', { preHandler: cliente, schema: { tags, summary: 'Histórico de locações', security } }, async (req) => {
     const { db, userId, tenantId } = requestContext(req);
-    return db.locacao.findMany({ where: { clienteId: userId, tenantId, deletedAt: null }, orderBy: { createdAt: 'desc' }, include: { plano: { select: { nome: true } }, moto: { select: { nome: true, modelo: true, cor: true } } } });
+    const lista = await db.locacao.findMany({ where: { clienteId: userId, tenantId, deletedAt: null }, orderBy: { createdAt: 'desc' }, include: { plano: { select: { nome: true } }, moto: { select: { cor: true } } } });
+    return lista.map((l) => ({ ...l, moto: motoParaCliente(l.moto) }));
   });
 
   app.get('/vistorias', { preHandler: cliente, schema: { tags, summary: 'Minhas vistorias (entrega/devolução) com fotos e checklist', security } }, async (req) => {
     const { db, userId, tenantId } = requestContext(req);
     const vistorias = await db.vistoria.findMany({ where: { tenantId, locacao: { clienteId: userId } }, include: { fotos: true, avarias: true }, orderBy: { realizadaEm: 'desc' } });
     return Promise.all(
-      vistorias.map(async (v) => ({ ...v, fotos: await Promise.all(v.fotos.map(async (f) => ({ ...f, url: f.storageKey ? await app.storage.signedUrl(f.storageKey) : f.url }))) })),
+      // Chassi conferido é dado interno da vistoria: o cliente vê fotos, checklist, km, bateria e avarias.
+      vistorias.map(async ({ chassiConferido: _chassi, ...v }) => ({ ...v, fotos: await Promise.all(v.fotos.filter((f) => f.posicao !== 'CHASSI').map(async (f) => ({ ...f, url: f.storageKey ? await app.storage.signedUrl(f.storageKey) : f.url }))) })),
     );
   });
 

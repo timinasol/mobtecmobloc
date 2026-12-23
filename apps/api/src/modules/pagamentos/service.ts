@@ -220,7 +220,8 @@ export class PagamentoService {
         const reserva = await tx.reserva.findFirst({ where: { id: p.reservaId, tenantId } });
         if (reserva?.status === 'AGUARDANDO_PAGAMENTO') {
           const cfg = lerConfiguracoesTenant((await tx.tenant.findUnique({ where: { id: tenantId } }))?.configuracoes);
-          await tx.reserva.update({ where: { id: reserva.id, tenantId }, data: { status: 'CONFIRMADA', expiraEm: new Date(Date.now() + cfg.reservaHoras * 3_600_000) } });
+          // Reserva do app mantém o prazo curto de retirada; a da equipe passa a valer por `reservaHoras`.
+          await tx.reserva.update({ where: { id: reserva.id, tenantId }, data: { status: 'CONFIRMADA', ...(reserva.peloApp ? {} : { expiraEm: new Date(Date.now() + cfg.reservaHoras * 3_600_000) }) } });
         }
       }
       await registrarAuditoria(tx, { tenantId, usuarioId: info.usuarioId ?? null }, {

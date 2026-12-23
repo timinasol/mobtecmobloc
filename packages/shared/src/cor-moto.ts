@@ -57,3 +57,25 @@ export function corClara(hex: string): boolean {
   const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.8;
 }
+
+const MASCULINO: Record<string, string> = {
+  preta: 'preto', branca: 'branco', vermelha: 'vermelho', amarela: 'amarelo', roxa: 'roxo', dourada: 'dourado',
+  prateada: 'prateado', escura: 'escuro', clara: 'claro', fosca: 'fosco', metalica: 'metálico', metálica: 'metálico',
+};
+
+/**
+ * Como o cliente vê a moto no app: só a cor e a marca da locadora, nunca chassi, nome interno ou placa.
+ * Ex.: "Preta" → "Veículo Preto - Mobloc".
+ */
+export function rotuloMotoCliente(cor: string | null | undefined, marca = 'Mobloc'): string {
+  const palavras = (cor ?? '').trim().split(/\s+/).filter(Boolean);
+  if (!palavras.length) return `Veículo ${marca}`;
+  const corMasc = palavras
+    .map((p) => {
+      const m = MASCULINO[p.toLowerCase()] ?? MASCULINO[normalizar(p)];
+      const w = m ?? p.toLowerCase();
+      return w.charAt(0).toUpperCase() + w.slice(1);
+    })
+    .join(' ');
+  return `Veículo ${corMasc} - ${marca}`;
+}

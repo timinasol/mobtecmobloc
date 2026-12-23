@@ -146,7 +146,10 @@ describe('jornada completa do locatário', () => {
     const minha = (await api('GET', '/me/locacao-atual', tokenCliente)).json();
     expect(minha.situacao).toBe('ATIVA');
     expect(minha.progresso.totalDias).toBe(7);
-    expect(minha.chassiMascarado).toBe('•••' + moto.chassi.slice(-6));
+    // O cliente vê a moto só pela cor e pela marca da locadora: nada de chassi, modelo ou nome interno.
+    expect(minha.chassiMascarado).toBeUndefined();
+    expect(minha.locacao.moto).not.toHaveProperty('chassi');
+    expect(minha.locacao.moto.nome).toMatch(/^Veículo .*Mobloc$/);
     const renov = await api('POST', `/me/locacoes/${locacaoId}/renovar`, tokenCliente, {});
     expect(renov.statusCode).toBe(201);
     expect(await ctx.prisma.contrato.count({ where: { locacaoId: renov.json().id, tipo: 'ADITIVO' } })).toBe(1);

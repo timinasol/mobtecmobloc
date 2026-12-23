@@ -131,6 +131,8 @@ export const TipoAlerta = e(
   'VIOLACAO',
   'LOCACAO_VENCIDA',
   'DEVOLUCAO_NO_PONTO',
+  'LOCACAO_APP',
+  'PAGAMENTO_INFORMADO',
 );
 export type TipoAlerta = keyof typeof TipoAlerta;
 export const SeveridadeAlerta = e('INFO', 'ATENCAO', 'CRITICO');

@@ -4,6 +4,7 @@ import { TrackerDeviceNotFoundError } from '@/integrations/tracker';
 import { SignatureProviderError } from '@/integrations/signature';
 import { verificarSmtp } from '@/integrations/notification';
 import { CieloError } from '@/integrations/maquininha/cielo.client';
+import { CieloLinkError } from '@/integrations/cielo-link/cielo-link.client';
 import type { IntegracoesRuntime } from './runtime';
 
 export interface ResultadoTeste {
@@ -57,6 +58,17 @@ export async function testarConexao(rt: IntegracoesRuntime, provedor: ProvedorId
         const s = err instanceof CieloError ? err.status : undefined;
         if (s === 404) return { ok: true, mensagem: 'Conectado à Cielo.' };
         if (falhaAuth(s)) return { ok: false, mensagem: 'A Cielo recusou as credenciais: confira Client-ID, Access token, Merchant ID e o ambiente (produção ou sandbox).' };
+        return { ok: false, mensagem: (err as Error).message };
+      }
+    }
+    case 'cielo_link': {
+      try {
+        // Só gera o token (POST /v2/token): não cria link nem cobrança.
+        await rt.criarCieloLink(v).obterToken();
+        return { ok: true, mensagem: 'Conectado ao Link de Pagamento Cielo.' };
+      } catch (err) {
+        const s = err instanceof CieloLinkError ? err.status : undefined;
+        if (s === 400 || falhaAuth(s)) return { ok: false, mensagem: 'A Cielo recusou o ClientId e o ClientSecret do Link de Pagamento.' };
         return { ok: false, mensagem: (err as Error).message };
       }
     }

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
-import { calcularFimPlano, distanciaKm, lerConfiguracoesTenant, podeTransicionarMoto, ROTULO_ITEM_CHECKIN, rotuloDuracaoPlano, type ItemCheckin } from '@mobloc/shared';
+import { calcularFimPlano, distanciaKm, lerConfiguracoesTenant, podeTransicionarMoto, ROTULO_ITEM_CHECKIN, rotuloDuracaoPlano, rotuloMotoCliente, type ItemCheckin } from '@mobloc/shared';
 import { BusinessRuleError, ConflictError, DomainError, NotFoundError } from '@/lib/errors';
 import { forTenant } from '@/lib/prisma';
 import type { EventBus } from '@/lib/events';
@@ -73,10 +73,9 @@ export class CheckinService {
     const loc = await this.carregar(tenantId, { clienteId });
     if (!loc) return { locacao: null, itens: [], pronto: false };
     const itens = this.verificar(loc);
-    const { checkinToken, ultimaLat, ultimaLng, ...moto } = loc.moto;
-    void checkinToken;
-    void ultimaLat;
-    void ultimaLng;
+    const { checkinToken: _t, ultimaLat: _la, ultimaLng: _ln, marca: _ma, modelo: _mo, ...resto } = loc.moto;
+    // O cliente vê a moto pela cor ("Veículo Preto - Mobloc"), nunca por modelo, nome interno ou chassi.
+    const moto = { ...resto, cor: resto.cor ?? '', nome: rotuloMotoCliente(resto.cor) };
     return {
       locacao: { id: loc.id, plano: loc.plano.nome, duracaoDias: loc.plano.duracaoDias, duracao: rotuloDuracaoPlano(loc.plano), moto },
       itens,
@@ -91,7 +90,7 @@ export class CheckinService {
     const pendentes = this.verificar(loc).filter((i) => !i.ok);
     if (pendentes.length) throw new BusinessRuleError(`Ainda não dá para liberar: ${pendentes.map((p) => p.detalhe.toLowerCase()).join('; ')}.`, 'CHECKIN_PENDENTE', { pendentes });
     if (!loc.moto.checkinToken || loc.moto.checkinToken !== input.token) {
-      throw new BusinessRuleError(`Esse QR Code não é da sua moto. Procure a ${[loc.moto.marca, loc.moto.modelo].filter(Boolean).join(' ')}${loc.moto.cor ? ` ${loc.moto.cor.toLowerCase()}` : ''}${loc.moto.pontoRetirada ? ` em ${loc.moto.pontoRetirada.nome}` : ''}.`, 'QR_DE_OUTRA_MOTO');
+      throw new BusinessRuleError(`Esse QR Code não é da sua moto. Procure o ${rotuloMotoCliente(loc.moto.cor)}${loc.moto.pontoRetirada ? ` em ${loc.moto.pontoRetirada.nome}` : ''}.`, 'QR_DE_OUTRA_MOTO');
     }
     const tenant = await this.prisma.tenant.findUnique({ where: { id: input.tenantId }, select: { configuracoes: true } });
     const cfg = lerConfiguracoesTenant(tenant?.configuracoes);

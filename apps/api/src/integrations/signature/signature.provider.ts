@@ -3,6 +3,9 @@
  * Implementações: ClicksignProvider (produção) e MockSignatureProvider (dev/testes).
  * `SIGNATURE_PROVIDER=interno` dispensa o provedor: o cliente assina no próprio app (fluxo nativo).
  */
+/** Como o cliente recebe e autentica a assinatura: token por canal ou dentro do app (widget embutido). */
+export type AutenticacaoAssinatura = 'email' | 'whatsapp' | 'sms' | 'navegador';
+
 export interface SignatarioInput {
   nome: string;
   email: string;
@@ -19,7 +22,7 @@ export interface EnviarEnvelopeInput {
   nomeArquivo: string;
   signatario: SignatarioInput;
   /** Canal de autenticação do signatário (token). */
-  autenticacao: 'email' | 'whatsapp' | 'sms';
+  autenticacao: AutenticacaoAssinatura;
   prazo: Date;
 }
 
@@ -47,6 +50,8 @@ export interface EventoAssinatura {
 
 export abstract class SignatureProvider {
   abstract readonly provider: string;
+  /** Endereço do widget de assinatura embutida (Clicksign: app ou sandbox). `null` = o provedor não tem widget. */
+  readonly widgetEndpoint: string | null = null;
   /** Cria envelope + documento + signatário + requisitos, ativa e notifica o signatário. */
   abstract enviarEnvelope(input: EnviarEnvelopeInput): Promise<EnvelopeEnviado>;
   /** Reenvia a notificação (e-mail/WhatsApp) ao signatário. */
