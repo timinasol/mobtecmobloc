@@ -23,8 +23,8 @@ export default function Cadastro() {
   const [carregando, setCarregando] = useState(false);
 
   const set = (k: keyof Form, v: string) => setF((x) => ({ ...x, [k]: v }));
-  // Erro só aparece depois de sair do campo e some ao voltar a digitar nele.
-  const sair = (k: keyof Form) => () => setTocado((t) => ({ ...t, [k]: true }));
+  // Erro aparece ao sair de um campo preenchido (os vazios, ao tocar em Continuar) e some ao voltar a digitar.
+  const sair = (k: keyof Form) => () => f[k].trim() && setTocado((t) => ({ ...t, [k]: true }));
   const editar = (k: keyof Form) => setTocado((t) => ({ ...t, [k]: false }));
 
   const erros: Partial<Record<keyof Form, string>> = {

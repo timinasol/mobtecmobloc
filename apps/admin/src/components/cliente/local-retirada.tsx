@@ -10,7 +10,7 @@ export interface PontoRetirada {
   horario: string | null;
 }
 
-const link = 'inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl px-4 text-base font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue focus-visible:ring-offset-2';
+const link = 'inline-flex min-h-12 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 text-base font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue focus-visible:ring-offset-2';
 
 /** Onde retirar (e devolver) a moto, com rota no mapa e atalho para ligar. */
 export function LocalRetirada({ ponto, titulo = 'Local de retirada' }: { ponto: PontoRetirada | null | undefined; titulo?: string }) {
