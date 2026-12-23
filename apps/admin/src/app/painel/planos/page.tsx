@@ -11,7 +11,7 @@ import { brl, reaisParaCentavos } from '@/lib/utils';
 import { mascaraMoeda, rotuloDuracaoPlano } from '@mobloc/shared';
 import { rotulo } from '@/lib/rotulos';
 
-interface Plano { id: string; nome: string; tipo: string; duracaoDias: number; duracaoHoras: number | null; valorCentavos: number; caucaoCentavos: number; franquiaKm: number | null; ativo: boolean }
+interface Plano { id: string; nome: string; tipo: string; duracaoDias: number; duracaoHoras: number | null; valorCentavos: number; caucaoCentavos: number; franquiaKm: number | null; ativo: boolean; visivelCliente: boolean }
 const DIAS: Record<string, number> = { DIARIO: 1, SEMANAL: 7, QUINZENAL: 15, MENSAL: 30, PERSONALIZADO: 10 };
 
 export default function PlanosPage() {
@@ -27,7 +27,7 @@ export default function PlanosPage() {
         { titulo: 'Valor', render: (p) => brl(p.valorCentavos) },
         { titulo: 'Caução', render: (p) => brl(p.caucaoCentavos) },
         { titulo: 'Franquia', render: (p) => (p.franquiaKm ? `${p.franquiaKm} km` : 'livre') },
-        { titulo: 'Situação', render: (p) => <Badge tom={p.ativo ? 'verde' : 'neutro'}>{p.ativo ? 'Ativo' : 'Inativo'}</Badge> },
+        { titulo: 'Situação', render: (p) => <div className="flex flex-wrap gap-1"><Badge tom={p.ativo ? 'verde' : 'neutro'}>{p.ativo ? 'Ativo' : 'Inativo'}</Badge>{!p.visivelCliente && <Badge tom="neutro">Só equipe</Badge>}</div> },
       ]} />
       {editar && <PlanoDialog plano={editar === 'novo' ? null : editar} onFechar={() => setEditar(null)} />}
     </>
@@ -35,10 +35,10 @@ export default function PlanosPage() {
 }
 
 function PlanoDialog({ plano, onFechar }: { plano: Plano | null; onFechar: () => void }) {
-  const [f, setF] = useState({ nome: plano?.nome ?? '', tipo: plano?.tipo ?? 'SEMANAL', unidade: plano?.duracaoHoras ? 'horas' : 'dias', duracaoDias: String(plano?.duracaoHoras ?? plano?.duracaoDias ?? 7), valor: plano ? (plano.valorCentavos / 100).toFixed(2).replace('.', ',') : '', caucao: plano ? (plano.caucaoCentavos / 100).toFixed(2).replace('.', ',') : '', franquiaKm: plano?.franquiaKm ? String(plano.franquiaKm) : '', ativo: plano?.ativo ?? true });
+  const [f, setF] = useState({ nome: plano?.nome ?? '', tipo: plano?.tipo ?? 'SEMANAL', unidade: plano?.duracaoHoras ? 'horas' : 'dias', duracaoDias: String(plano?.duracaoHoras ?? plano?.duracaoDias ?? 7), valor: plano ? (plano.valorCentavos / 100).toFixed(2).replace('.', ',') : '', caucao: plano ? (plano.caucaoCentavos / 100).toFixed(2).replace('.', ',') : '', franquiaKm: plano?.franquiaKm ? String(plano.franquiaKm) : '', ativo: plano?.ativo ?? true, visivelCliente: plano?.visivelCliente ?? true });
   const qtd = Number(f.duracaoDias);
   const qtdValida = Number.isInteger(qtd) && qtd >= 1 && qtd <= (f.unidade === 'horas' ? 720 : 366);
-  const body = () => ({ nome: f.nome, tipo: f.tipo, duracaoDias: f.unidade === 'horas' ? Math.max(1, Math.ceil(qtd / 24)) : qtd, duracaoHoras: f.unidade === 'horas' ? qtd : null, valorCentavos: reaisParaCentavos(f.valor), caucaoCentavos: reaisParaCentavos(f.caucao || '0'), franquiaKm: f.franquiaKm ? Number(f.franquiaKm) : null, ativo: f.ativo });
+  const body = () => ({ nome: f.nome, tipo: f.tipo, duracaoDias: f.unidade === 'horas' ? Math.max(1, Math.ceil(qtd / 24)) : qtd, duracaoHoras: f.unidade === 'horas' ? qtd : null, valorCentavos: reaisParaCentavos(f.valor), caucaoCentavos: reaisParaCentavos(f.caucao || '0'), franquiaKm: f.franquiaKm ? Number(f.franquiaKm) : null, ativo: f.ativo, visivelCliente: f.visivelCliente });
   const acao = useAcao(() => (plano ? patch(`/planos/${plano.id}`, body()) : post('/planos', body())), { sucesso: 'Plano salvo', onSucesso: onFechar });
   const [confirmar, setConfirmar] = useState(false);
   const excluir = useAcao(() => del(`/planos/${plano?.id}`), { sucesso: 'Plano excluído', onSucesso: onFechar });
@@ -67,7 +67,8 @@ function PlanoDialog({ plano, onFechar }: { plano: Plano | null; onFechar: () =>
         <Field label="Valor (R$)"><Input value={f.valor} onChange={(e) => setF({ ...f, valor: mascaraMoeda(e.target.value) })} placeholder="249,00" inputMode="numeric" /></Field>
         <Field label="Caução (R$)"><Input value={f.caucao} onChange={(e) => setF({ ...f, caucao: mascaraMoeda(e.target.value) })} placeholder="0,00" inputMode="numeric" /></Field>
         <Field label="Franquia (km, vazio = livre)"><Input type="number" value={f.franquiaKm} onChange={(e) => setF({ ...f, franquiaKm: e.target.value })} /></Field>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.ativo} onChange={(e) => setF({ ...f, ativo: e.target.checked })} /> Ativo</label>
+        <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={f.ativo} onChange={(e) => setF({ ...f, ativo: e.target.checked })} /> Ativo</label>
+        <label className="flex min-h-11 items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={f.visivelCliente} onChange={(e) => setF({ ...f, visivelCliente: e.target.checked })} /> <span>Mostrar na Área do cliente<span className="block text-xs text-muted">Desmarcado, só a equipe usa no balcão (ex.: parceria com hotel). O cliente não vê nem escolhe.</span></span></label>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {plano && <Button variant="ghost" className="text-red-600" onClick={() => setConfirmar(true)}><Trash2 className="h-4 w-4" aria-hidden /> Excluir plano</Button>}

@@ -16,6 +16,7 @@ const planoSchema = z.object({
   caucaoCentavos: z.number().int(),
   franquiaKm: z.number().int().nullable(),
   ativo: z.boolean(),
+  visivelCliente: z.boolean(),
 });
 
 /** Plano por horas: `duracaoDias` acompanha as horas (arredondado para cima) para relatórios e ordenação. */
@@ -28,10 +29,11 @@ export const planoRoutes: FastifyPluginAsyncZod = async (app) => {
   const ler = app.requireRole(...ROLES_INTERNOS, Role.CLIENTE);
   const gerir = app.requirePermission('planos.gerenciar');
 
-  app.get('/', { preHandler: ler, schema: { tags, summary: 'Listar planos (cliente vê só os ativos)', security, querystring: z.object({ incluirInativos: booleanoQuery.default(false) }), response: { 200: z.array(planoSchema), ...erros } } }, async (req) => {
+  app.get('/', { preHandler: ler, schema: { tags, summary: 'Listar planos (cliente vê só os ativos e visíveis na Área do cliente)', security, querystring: z.object({ incluirInativos: booleanoQuery.default(false) }), response: { 200: z.array(planoSchema), ...erros } } }, async (req) => {
     const { db, tenantId, role } = requestContext(req);
-    const soAtivos = role === 'CLIENTE' || !req.query.incluirInativos;
-    return db.plano.findMany({ where: { tenantId, deletedAt: null, ...(soAtivos ? { ativo: true } : {}) }, orderBy: [{ duracaoDias: 'asc' }, { duracaoHoras: { sort: 'asc', nulls: 'last' } }] });
+    const cliente = role === 'CLIENTE';
+    const soAtivos = cliente || !req.query.incluirInativos;
+    return db.plano.findMany({ where: { tenantId, deletedAt: null, ...(soAtivos ? { ativo: true } : {}), ...(cliente ? { visivelCliente: true } : {}) }, orderBy: [{ duracaoDias: 'asc' }, { duracaoHoras: { sort: 'asc', nulls: 'last' } }] });
   });
 
   app.post('/', { preHandler: gerir, schema: { tags, summary: 'Criar plano', security, body: planoCreateSchema, response: { 201: planoSchema, ...erros } } }, async (req, reply) => {

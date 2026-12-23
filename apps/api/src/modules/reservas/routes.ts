@@ -11,12 +11,12 @@ import { LocacaoService } from '@/modules/locacoes/service';
 /** Minutos para pagar a reserva antes de liberar a moto. Após o pagamento, vale `reservaHoras` do tenant. */
 const MINUTOS_PARA_PAGAR = 30;
 
-async function criarReserva(ctx: RequestContext, input: { motoId: string; planoId: string; clienteId: string }) {
+async function criarReserva(ctx: RequestContext, input: { motoId: string; planoId: string; clienteId: string }, peloCliente = false) {
   return ctx.db.$transaction(async (tx) => {
     const [cliente, moto, plano, tenant] = await Promise.all([
       tx.user.findFirst({ where: { id: input.clienteId, tenantId: ctx.tenantId, role: 'CLIENTE', deletedAt: null }, include: { clienteProfile: true } }),
       tx.moto.findFirst({ where: { id: input.motoId, tenantId: ctx.tenantId, deletedAt: null } }),
-      tx.plano.findFirst({ where: { id: input.planoId, tenantId: ctx.tenantId, ativo: true, deletedAt: null } }),
+      tx.plano.findFirst({ where: { id: input.planoId, tenantId: ctx.tenantId, ativo: true, deletedAt: null, ...(peloCliente ? { visivelCliente: true } : {}) } }),
       tx.tenant.findUnique({ where: { id: ctx.tenantId } }),
     ]);
     if (!cliente) throw new NotFoundError('Cliente');
@@ -152,7 +152,7 @@ export const meReservaRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/reservas', { preHandler: cliente, schema: { tags, summary: 'Reservar moto (confirmada após pagamento; expira se não pagar)', security, body: reservaCreateSchema.omit({ clienteId: true }) } }, async (req, reply) => {
     const ctx = requestContext(req);
-    return reply.status(201).send(await criarReserva(ctx, { ...req.body, clienteId: ctx.userId }));
+    return reply.status(201).send(await criarReserva(ctx, { ...req.body, clienteId: ctx.userId }, true));
   });
 
   app.post('/reservas/:id/cancelar', { preHandler: cliente, schema: { tags, summary: 'Cancelar minha reserva', security, params: idParamSchema } }, async (req) => {

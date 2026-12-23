@@ -444,6 +444,8 @@ model Plano {
   /// Franquia de km opcional (null = ilimitado)
   franquiaKm     Int?
   ativo          Boolean   @default(true)
+  /// false: só a equipe usa (balcão, parcerias); não aparece na Área do cliente.
+  visivelCliente Boolean   @default(true)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   deletedAt      DateTime?

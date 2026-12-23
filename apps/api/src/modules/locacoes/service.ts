@@ -153,6 +153,8 @@ export class LocacaoService {
       const plano = await repo.findPlano(input.planoId ?? origem.planoId);
       if (!plano) throw new NotFoundError('Plano', { planoId: input.planoId ?? origem.planoId });
       if (!plano.ativo) throw new BusinessRuleError('Plano inativo', 'PLANO_INATIVO');
+      // Pelo app o cliente pode renovar no mesmo plano, mas não escolher um plano só da equipe.
+      if (solicitante && !plano.visivelCliente && plano.id !== origem.planoId) throw new NotFoundError('Plano', { planoId: plano.id });
 
       const dataInicio = calcularInicioRenovacao(origem.dataFim, this.now());
       const dataFim = calcularFimPlano(dataInicio, plano);

@@ -128,6 +128,8 @@ export const planoCreateSchema = z.object({
   caucaoCentavos: z.number().int().min(0).default(0),
   franquiaKm: z.number().int().min(1).nullable().optional(),
   ativo: z.boolean().default(true),
+  /** false: plano só da equipe (balcão, parcerias); o cliente não vê nem escolhe pela Área do cliente. */
+  visivelCliente: z.boolean().default(true),
 });
 export const planoUpdateSchema = planoCreateSchema.partial();
 
