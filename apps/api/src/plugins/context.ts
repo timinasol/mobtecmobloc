@@ -6,7 +6,7 @@ import type { TrackerService } from '@/integrations/tracker';
 import type { PaymentGateway } from '@/integrations/payment';
 import type { StorageService } from '@/integrations/storage';
 import type { SignatureProvider } from '@/integrations/signature';
-import { NotificationService, logTransports, realTransports, type NotificationTransports } from '@/integrations/notification';
+import { NotificationService, logTransports, realTransports, vapidDoEnv, type NotificationTransports } from '@/integrations/notification';
 import { EventBus } from '@/lib/events';
 import { DocumentCipher } from '@/lib/crypto';
 import { IntegracoesService } from '@/modules/integracoes/service';
@@ -34,7 +34,7 @@ export default fp<ContextOptions>(
       opts.notificationTransports ??
       (opts.env.NOTIFICATION_PROVIDER === 'real'
         ? realTransports({
-            expoAccessToken: opts.env.EXPO_ACCESS_TOKEN,
+            vapid: vapidDoEnv(opts.env),
             smtpUrl: opts.env.SMTP_URL,
             smtpFrom: opts.env.SMTP_FROM,
             whatsappUrl: opts.env.WHATSAPP_API_URL,

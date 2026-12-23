@@ -8,8 +8,9 @@ import { sha256 } from '@/lib/crypto';
 import { gerarStorageKey, TIPOS_PERMITIDOS } from '@/lib/storage-keys';
 import { registrarAuditoria } from '@/modules/audit/audit.service';
 import { LgpdService } from './lgpd.service';
+import { vapidDoEnv } from '@/integrations/notification';
 
-/** Rotas do próprio cliente (App Android/iOS). */
+/** Rotas do próprio cliente (webapp em /app). */
 export const meRoutes: FastifyPluginAsyncZod = async (app) => {
   const tags = ['App do cliente'];
   const cliente = app.requireRole(Role.CLIENTE);
@@ -37,13 +38,50 @@ export const meRoutes: FastifyPluginAsyncZod = async (app) => {
     return user;
   });
 
-  app.patch('/', { preHandler: qualquer, schema: { tags, summary: 'Atualizar dados, endereço e token de push', security, body: perfilUpdateSchema } }, async (req) => {
+  app.patch('/', { preHandler: qualquer, schema: { tags, summary: 'Atualizar dados e endereço', security, body: perfilUpdateSchema } }, async (req) => {
     const { db, userId, tenantId } = requestContext(req);
     const { endereco, ...dados } = req.body;
     await db.user.update({ where: { id: userId, tenantId }, data: dados });
     if (endereco) await db.clienteProfile.updateMany({ where: { userId, tenantId }, data: endereco });
     return { ok: true };
   });
+
+  // ─── Notificações do navegador (Web Push) ───
+  const inscricaoSchema = z.object({
+    endpoint: z.string().url().max(2000),
+    keys: z.object({ p256dh: z.string().min(10).max(300), auth: z.string().min(4).max(100) }),
+  });
+
+  app.get('/push/config', { preHandler: cliente, schema: { tags, summary: 'Chave pública VAPID para o navegador se inscrever', security, response: { 200: z.object({ chavePublica: z.string() }) } } }, async () => ({
+    chavePublica: vapidDoEnv(app.env).publica,
+  }));
+
+  app.post(
+    '/push/inscricoes',
+    { preHandler: cliente, schema: { tags, summary: 'Inscrever este aparelho nas notificações (PushSubscription do navegador)', security, body: inscricaoSchema, response: { 201: z.object({ ok: z.literal(true) }), ...erros } } },
+    async (req, reply) => {
+      const { userId, tenantId } = requestContext(req);
+      const { endpoint, keys } = req.body;
+      const userAgent = (req.headers['user-agent'] ?? '').slice(0, 300) || null;
+      // O endpoint é único no mundo: se o aparelho trocou de conta, a inscrição passa para a conta atual.
+      await app.prisma.inscricaoPush.upsert({
+        where: { endpoint },
+        create: { tenantId, userId, endpoint, p256dh: keys.p256dh, auth: keys.auth, userAgent },
+        update: { tenantId, userId, p256dh: keys.p256dh, auth: keys.auth, userAgent },
+      });
+      return reply.code(201).send({ ok: true });
+    },
+  );
+
+  app.delete(
+    '/push/inscricoes',
+    { preHandler: cliente, schema: { tags, summary: 'Cancelar as notificações deste aparelho', security, body: z.object({ endpoint: z.string().url().max(2000) }), response: { 200: z.object({ ok: z.literal(true) }) } } },
+    async (req) => {
+      const { db, userId, tenantId } = requestContext(req);
+      await db.inscricaoPush.deleteMany({ where: { endpoint: req.body.endpoint, userId, tenantId } });
+      return { ok: true as const };
+    },
+  );
 
   // ─── Documentos (KYC) ───
   app.get('/documentos', { preHandler: cliente, schema: { tags, summary: 'Meus documentos enviados', security } }, async (req) => {

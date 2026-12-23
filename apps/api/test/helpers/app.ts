@@ -21,7 +21,7 @@ export interface TestContext {
   enviados: Array<{ canal: string; destino: string; titulo: string }>;
 }
 
-export async function createTestContext(opts: { signature?: SignatureProvider | null; integracoesFetch?: typeof fetch; appUpdatesFetch?: typeof fetch; env?: Partial<ReturnType<typeof loadEnv>> } = {}): Promise<TestContext> {
+export async function createTestContext(opts: { signature?: SignatureProvider | null; integracoesFetch?: typeof fetch; env?: Partial<ReturnType<typeof loadEnv>> } = {}): Promise<TestContext> {
   const env = { ...loadEnv(), ...opts.env };
   const prisma = createPrismaClient(env.DATABASE_URL, []);
   const tracker = new MockTrackerService();
@@ -30,11 +30,11 @@ export async function createTestContext(opts: { signature?: SignatureProvider | 
   const events = new EventBus();
   const enviados: TestContext['enviados'] = [];
   const notificationTransports: NotificationTransports = {
-    push: async (destino, titulo) => void enviados.push({ canal: 'PUSH', destino, titulo }),
+    push: async (inscricao, titulo) => void enviados.push({ canal: 'PUSH', destino: inscricao.endpoint, titulo }),
     email: async (destino, titulo) => void enviados.push({ canal: 'EMAIL', destino, titulo }),
     whatsapp: async (destino, titulo) => void enviados.push({ canal: 'WHATSAPP', destino, titulo }),
   };
-  const app = await buildApp({ env, prisma, tracker, payment, storage, events, notificationTransports, logger: false, realtime: false, signature: opts.signature ?? null, integracoesFetch: opts.integracoesFetch, appUpdatesFetch: opts.appUpdatesFetch });
+  const app = await buildApp({ env, prisma, tracker, payment, storage, events, notificationTransports, logger: false, realtime: false, signature: opts.signature ?? null, integracoesFetch: opts.integracoesFetch });
   await app.ready();
   return { app, prisma, tracker, payment, storage, events, enviados };
 }
@@ -45,6 +45,7 @@ export async function closeTestContext(ctx: TestContext) {
 }
 
 const TABELAS = [
+  'inscricoes_push',
   'mensagens_whatsapp',
   'cobrancas_maquininha',
   'atividades_usuario',
@@ -107,7 +108,11 @@ export async function seedBase(ctx: TestContext, nome = 'Mobloc Teste') {
     data: { tenantId: tenant.id, nome: 'Admin', email: `admin${n}@teste.com`, senhaHash: 'x', role: Role.ADMIN },
   });
   const cliente = await prisma.user.create({
-    data: { tenantId: tenant.id, nome: 'Cliente', email: `cliente${n}@teste.com`, cpf: String(n).padStart(11, '0'), senhaHash: 'x', role: Role.CLIENTE, telefone: '34999998888', expoPushToken: 'ExponentPushToken[teste]' },
+    data: { tenantId: tenant.id, nome: 'Cliente', email: `cliente${n}@teste.com`, cpf: String(n).padStart(11, '0'), senhaHash: 'x', role: Role.CLIENTE, telefone: '34999998888' },
+  });
+  // Aparelho do cliente inscrito nas notificações do navegador (webapp).
+  await prisma.inscricaoPush.create({
+    data: { tenantId: tenant.id, userId: cliente.id, endpoint: `https://push.teste/${cliente.id}`, p256dh: 'BTeste-p256dh-chave', auth: 'auth-teste' },
   });
   await prisma.clienteProfile.create({
     data: { tenantId: tenant.id, userId: cliente.id, statusKyc: 'APROVADO', logradouro: 'Av. Rondon Pacheco', numero: '100', bairro: 'Centro', cidade: 'Uberlândia', uf: 'MG', cep: '38400000' },

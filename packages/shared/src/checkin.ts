@@ -1,15 +1,18 @@
 /**
  * Check-in pelo QR Code colado na moto. A etiqueta leva só um token aleatório (nada de chassi
- * ou IMEI), num link que abre o app: `mobloc://checkin/<token>`.
+ * ou IMEI), num link que abre o webapp: `https://<painel>/app/checkin/<token>`. A câmera comum do
+ * celular já abre o link. Etiquetas antigas (`mobloc://checkin/<token>`, do app nativo) continuam
+ * valendo quando lidas pelo leitor do webapp.
  */
 export const PREFIXO_QR_CHECKIN = 'mobloc://checkin/';
 const TOKEN = /^[A-Za-z0-9_-]{20,64}$/;
 
-export function textoQrCheckin(token: string): string {
-  return `${PREFIXO_QR_CHECKIN}${token}`;
+/** Link gravado no QR. `appUrl` = endereço do painel (o webapp fica em /app). */
+export function textoQrCheckin(token: string, appUrl: string): string {
+  return `${appUrl.replace(/\/+$/, '')}/app/checkin/${token}`;
 }
 
-/** Extrai o token de um QR lido (aceita o link do app, um link https com /checkin/<token> ou o token puro). */
+/** Extrai o token de um QR lido (aceita o link do webapp, o link antigo do app ou o token puro). */
 export function lerQrCheckin(texto: string): string | null {
   const t = texto.trim();
   const m = t.match(/(?:^mobloc:\/\/checkin\/|^https?:\/\/[^\s/]+(?:\/[^\s?#]*)?\/checkin\/)([^/?#\s]+)\/?(?:[?#].*)?$/i);

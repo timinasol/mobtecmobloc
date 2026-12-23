@@ -25,6 +25,7 @@ const TENANT_MODELS = new Set<string>([
   'ChamadoSuporte',
   'MensagemChat',
   'Notificacao',
+  'InscricaoPush',
   'Integracao',
   'User',
   'Moto',

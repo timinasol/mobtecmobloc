@@ -55,7 +55,9 @@ describe('jornada completa do locatário', () => {
     const tokenCliente = cad.json().token as string;
     const clienteId = cad.json().user.id as string;
     // O app registra o token de push logo após o login.
-    expect((await api('PATCH', '/me', tokenCliente, { expoPushToken: 'ExponentPushToken[maria]' })).statusCode).toBe(200);
+    const chave = (await api('GET', '/me/push/config', tokenCliente)).json() as { chavePublica: string };
+    expect(chave.chavePublica).toMatch(/^[A-Za-z0-9_-]{80,}$/);
+    expect((await api('POST', '/me/push/inscricoes', tokenCliente, { endpoint: 'https://push.teste/maria', keys: { p256dh: 'BMaria-p256dh-chave', auth: 'auth-maria' } })).statusCode).toBe(201);
 
     // 2. Sem KYC aprovado não aluga
     const moto = await criarMoto(ctx, base.tenant.id);
@@ -71,12 +73,12 @@ describe('jornada completa do locatário', () => {
       return ctx.app.inject({ method: 'POST', url: `/api/v1/me/documentos?tipo=SELFIE${query}`, headers: { ...auth(tokenCliente), ...mp.headers }, payload: mp.payload });
     };
     expect((await enviarSelfie('')).statusCode).toBe(400);
-    const rapida = { versao: 'mlkit-1', desafios: ['PISCAR', 'SORRIR'], quadrosAnalisados: 2, duracaoMs: 300, concluidaEm: new Date().toISOString() };
+    const rapida = { versao: 'web-1', desafios: ['PISCAR', 'SORRIR'], quadrosAnalisados: 2, duracaoMs: 300, concluidaEm: new Date().toISOString() };
     expect((await enviarSelfie(`&provaVida=${encodeURIComponent(JSON.stringify(rapida))}`)).statusCode).toBe(400);
     const provaVida = { ...rapida, quadrosAnalisados: 14, duracaoMs: 7200 };
     expect((await enviarSelfie(`&provaVida=${encodeURIComponent(JSON.stringify(provaVida))}`)).statusCode).toBe(201);
     const doc = await ctx.prisma.documento.findFirstOrThrow({ where: { userId: clienteId, tipo: 'SELFIE', deletedAt: null } });
-    expect(doc.provaVida).toMatchObject({ versao: 'mlkit-1', desafios: ['PISCAR', 'SORRIR'] });
+    expect(doc.provaVida).toMatchObject({ versao: 'web-1', desafios: ['PISCAR', 'SORRIR'] });
     expect(ctx.storage.arquivos.get(doc.storageKey)!.body.equals(PNG_BUF)).toBe(false); // criptografado em repouso
     // Com a aprovação automática desligada, o cadastro vai para a análise da equipe.
     expect((await api('PATCH', '/admin/configuracoes', base.adminToken, { kycAutomaticoApp: false })).statusCode).toBe(200);
@@ -173,7 +175,7 @@ describe('jornada completa do locatário', () => {
 });
 
 describe('KYC automático pelo app', () => {
-  const provaVida = { versao: 'mlkit-1', desafios: ['PISCAR', 'SORRIR'], quadrosAnalisados: 14, duracaoMs: 7200, concluidaEm: new Date().toISOString() };
+  const provaVida = { versao: 'web-1', desafios: ['PISCAR', 'SORRIR'], quadrosAnalisados: 14, duracaoMs: 7200, concluidaEm: new Date().toISOString() };
   async function cadastrarComSelfie(cpf: string, email: string) {
     const cad = await ctx.app.inject({
       method: 'POST',

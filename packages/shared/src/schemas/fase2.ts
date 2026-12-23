@@ -90,7 +90,6 @@ export const perfilUpdateSchema = z
     nome: z.string().trim().min(3).max(120),
     telefone: z.string().trim().min(10).max(20),
     endereco: enderecoSchema,
-    expoPushToken: z.string().max(200).nullable(),
   })
   .partial();
 

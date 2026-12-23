@@ -1,6 +1,7 @@
 import type { PrismaClient, Prisma } from '@prisma/client';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { EvolutionClient } from './evolution';
+import { enviarWebPush, InscricaoPushExpirada, type ChavesVapid, type InscricaoPush } from './web-push';
 import type { FastifyBaseLogger } from 'fastify';
 import type { EventBus } from '@/lib/events';
 
@@ -20,21 +21,22 @@ export interface NotificarInput {
 
 /** Transportes externos — cada um é um ponto de extensão (TODO(notificacao)). */
 export interface NotificationTransports {
-  push(token: string, titulo: string, corpo: string, dados?: Record<string, unknown>): Promise<void>;
+  /** Notificação do navegador para um aparelho. Inscrição que não existe mais lança `InscricaoPushExpirada`. */
+  push(inscricao: InscricaoPush, titulo: string, corpo: string, dados?: Record<string, unknown>): Promise<void>;
   email(para: string, assunto: string, texto: string): Promise<void>;
   whatsapp(telefone: string, texto: string): Promise<void>;
 }
 
 /** Só registra em log (dev/testes). */
 export const logTransports = (log: FastifyBaseLogger): NotificationTransports => ({
-  push: async (token, titulo) => log.info({ token: token.slice(0, 12), titulo }, '[push:log]'),
+  push: async (inscricao, titulo) => log.info({ endpoint: inscricao.endpoint.slice(0, 40), titulo }, '[push:log]'),
   email: async (para, assunto) => log.info({ para, assunto }, '[email:log]'),
   whatsapp: async (telefone, texto) => log.info({ telefone, texto: texto.slice(0, 40) }, '[whatsapp:log]'),
 });
 
-/** Transportes reais. Expo Push é público e funciona com o token do app. */
+/** Transportes reais. O push é o Web Push padrão (VAPID), aceito por Chrome, Edge, Firefox e Safari. */
 export const realTransports = (cfg: {
-  expoAccessToken?: string;
+  vapid?: ChavesVapid;
   smtpUrl?: string;
   /** Remetente dos e-mails (ex.: "Mobloc <nao-responda@mobtec.com.br>"). */
   smtpFrom?: string;
@@ -49,18 +51,12 @@ export const realTransports = (cfg: {
   const http = cfg.fetchImpl ?? fetch;
   let smtp: Transporter | null = null;
   return {
-  async push(token, titulo, corpo, dados) {
-    const res = await http('https://exp.host/--/api/v2/push/send', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        ...(cfg.expoAccessToken ? { Authorization: `Bearer ${cfg.expoAccessToken}` } : {}),
-      },
-      body: JSON.stringify({ to: token, title: titulo, body: corpo, data: dados, sound: 'default' }),
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) throw new Error(`Expo push HTTP ${res.status}`);
+  async push(inscricao, titulo, corpo, dados) {
+    if (!cfg.vapid) {
+      cfg.log.warn('Push não enviado: chaves VAPID ausentes');
+      return;
+    }
+    await enviarWebPush(cfg.vapid, inscricao, { titulo, corpo, dados });
   },
   async email(para, assunto, texto) {
     if (!cfg.smtpUrl) {
@@ -143,13 +139,13 @@ export class NotificationService {
 
     const user = await this.prisma.user.findUnique({
       where: { id: input.userId },
-      select: { email: true, telefone: true, expoPushToken: true },
+      select: { email: true, telefone: true, inscricoesPush: { select: { endpoint: true, p256dh: true, auth: true } } },
     });
     const erros: string[] = [];
     const transports = this.porEmpresa ? await this.porEmpresa(input.tenantId).catch(() => this.transports) : this.transports;
     for (const canal of canais) {
       try {
-        if (canal === 'PUSH' && user?.expoPushToken) await transports.push(user.expoPushToken, input.titulo, input.corpo, input.dados);
+        if (canal === 'PUSH' && user?.inscricoesPush.length) await this.pushTodos(transports, user.inscricoesPush, input);
         if (canal === 'EMAIL' && user?.email) await transports.email(user.email, input.titulo, input.corpo);
         if ((canal === 'WHATSAPP' || canal === 'SMS') && user?.telefone) await transports.whatsapp(user.telefone, `${input.titulo}\n${input.corpo}`);
       } catch (err) {
@@ -163,6 +159,22 @@ export class NotificationService {
     });
     this.events.emit('notificacao.criada', { tenantId: input.tenantId, userId: input.userId, notificacaoId: notif.id, titulo: input.titulo });
     return notif;
+  }
+
+  /** Envia a todos os aparelhos inscritos; apaga as inscrições que o serviço de push diz não existirem mais. */
+  private async pushTodos(transports: NotificationTransports, inscricoes: InscricaoPush[], input: NotificarInput) {
+    let enviados = 0;
+    let ultimoErro: unknown = null;
+    for (const i of inscricoes) {
+      try {
+        await transports.push(i, input.titulo, input.corpo, input.dados);
+        enviados++;
+      } catch (err) {
+        if (err instanceof InscricaoPushExpirada) await this.prisma.inscricaoPush.deleteMany({ where: { endpoint: i.endpoint } });
+        else ultimoErro = err;
+      }
+    }
+    if (!enviados && ultimoErro) throw ultimoErro;
   }
 
   /** Notifica todos os usuários internos com os perfis informados (ex.: central de operação). */

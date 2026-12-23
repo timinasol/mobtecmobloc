@@ -64,7 +64,7 @@ export const checkinRoutes: FastifyPluginAsyncZod = async (app) => {
     const { db, tenantId } = requestContext(req);
     const moto = await db.moto.findFirst({ where: { id: req.params.id, tenantId, deletedAt: null }, select: { checkinToken: true } });
     if (!moto) throw new NotFoundError('Moto');
-    return { token: moto.checkinToken, texto: moto.checkinToken ? textoQrCheckin(moto.checkinToken) : null };
+    return { token: moto.checkinToken, texto: moto.checkinToken ? textoQrCheckin(moto.checkinToken, app.env.APP_URL) : null };
   });
 
   app.post('/motos/:id/checkin-qr', {
@@ -79,6 +79,6 @@ export const checkinRoutes: FastifyPluginAsyncZod = async (app) => {
       await tx.moto.update({ where: { id: moto.id, tenantId: ctx.tenantId }, data: { checkinToken: token } });
       await registrarAuditoria(tx, ctx.audit, { acao: moto.checkinToken ? 'MOTO_QR_CHECKIN_TROCADO' : 'MOTO_QR_CHECKIN_GERADO', entidade: 'Moto', entidadeId: moto.id });
     });
-    return { token, texto: textoQrCheckin(token) };
+    return { token, texto: textoQrCheckin(token, app.env.APP_URL) };
   });
 };

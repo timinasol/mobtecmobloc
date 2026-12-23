@@ -274,6 +274,7 @@ model Tenant {
   pagamentoPartes     PagamentoParte[]
   cobrancasMaquininha CobrancaMaquininha[]
   mensagensWhatsapp   MensagemWhatsapp[]
+  inscricoesPush      InscricaoPush[]
   vistorias           Vistoria[]
   logsRastreamento    LogRastreamento[]
   comandosRastreador  ComandoRastreador[]
@@ -331,8 +332,7 @@ model User {
   mensagensCliente    MensagemChat[]       @relation("ChatCliente")
   mensagensAutor      MensagemChat[]       @relation("ChatAutor")
   notificacoes        Notificacao[]
-  /// Token Expo para push (app do cliente)
-  expoPushToken       String?
+  inscricoesPush      InscricaoPush[]
   mensagensWhatsapp   MensagemWhatsapp[]   @relation("WhatsappCliente")
   whatsappEnviadas    MensagemWhatsapp[]   @relation("WhatsappAutor")
 
@@ -340,6 +340,25 @@ model User {
   @@unique([tenantId, cpf])
   @@index([tenantId, role])
   @@map("users")
+}
+
+/// Notificação do navegador (Web Push) de um aparelho do cliente no webapp.
+model InscricaoPush {
+  id        String   @id @default(cuid())
+  tenantId  String
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId])
+  @@map("inscricoes_push")
 }
 
 // ─── Frota ────────────────────────────────────────────────

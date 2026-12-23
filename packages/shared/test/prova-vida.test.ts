@@ -45,8 +45,12 @@ describe('prova de vida — desafios', () => {
 });
 
 describe('prova de vida — resumo enviado', () => {
-  const ok = { versao: 'mlkit-1', desafios: ['PISCAR', 'SORRIR'], quadrosAnalisados: 12, duracaoMs: 6000, concluidaEm: '2026-12-02T15:00:00.000Z' };
-  it('aceita um resumo válido', () => expect(provaVidaSchema.safeParse(ok).success).toBe(true));
+  const ok = { versao: 'web-1', desafios: ['PISCAR', 'SORRIR'], quadrosAnalisados: 12, duracaoMs: 6000, concluidaEm: '2026-12-02T15:00:00.000Z' };
+  it('aceita um resumo válido do webapp e os antigos do app', () => {
+    expect(provaVidaSchema.safeParse(ok).success).toBe(true);
+    expect(provaVidaSchema.safeParse({ ...ok, versao: 'mlkit-1' }).success).toBe(true);
+    expect(provaVidaSchema.safeParse({ ...ok, versao: 'outra' }).success).toBe(false);
+  });
   it('recusa poucos desafios, repetidos ou rápido demais', () => {
     expect(provaVidaSchema.safeParse({ ...ok, desafios: ['PISCAR'] }).success).toBe(false);
     expect(provaVidaSchema.safeParse({ ...ok, desafios: ['PISCAR', 'PISCAR'] }).success).toBe(false);

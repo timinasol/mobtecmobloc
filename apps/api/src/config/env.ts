@@ -74,7 +74,11 @@ export const envSchema = z
 
     // ─── Notificações ───
     NOTIFICATION_PROVIDER: z.enum(['log', 'real']).default('log'),
-    EXPO_ACCESS_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
+    /** Chaves VAPID do Web Push (notificações do webapp). Em branco: derivadas do JWT_SECRET. */
+    WEB_PUSH_PUBLIC_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+    WEB_PUSH_PRIVATE_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+    /** Contato enviado ao serviço de push (mailto: ou https://). Em branco: APP_URL. */
+    WEB_PUSH_SUBJECT: z.preprocess(emptyToUndefined, z.string().optional()),
     SMTP_URL: z.preprocess(emptyToUndefined, z.string().optional()),
     SMTP_FROM: z.preprocess(emptyToUndefined, z.string().optional()),
     EMAIL_FROM: z.string().default('Mobloc <nao-responda@mobloc.com.br>'),
@@ -93,8 +97,6 @@ export const envSchema = z
     JOBS_IN_PROCESS: booleanish.default(false),
     APP_URL: z.string().url().default('http://localhost:3000'),
     METRICS_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
-    /** Repositório GitHub (público) cujas releases `app-update-*` trazem as atualizações do app (servidor próprio de Expo Updates). */
-    APP_UPDATES_REPO: z.string().regex(/^[\w.-]+\/[\w.-]+$/).default('timinasol/mobtecmobloc'),
 
     /** Swagger em /docs (desligue em produção se a API for pública). */
     DOCS_ENABLED: booleanish.default(true),

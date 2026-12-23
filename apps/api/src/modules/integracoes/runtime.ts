@@ -174,7 +174,6 @@ export class IntegracoesRuntime {
     const [wpp, email] = await Promise.all([this.service.ativa(tenantId, 'whatsapp'), this.service.ativa(tenantId, 'email')]);
     if (!wpp && !email) return this.padroes.transports;
     const daEmpresa = realTransports({
-      expoAccessToken: this.env.EXPO_ACCESS_TOKEN,
       smtpUrl: email?.valores.smtpUrl,
       smtpFrom: email?.valores.remetente,
       whatsappUrl: wpp?.valores.apiUrl,

@@ -1,9 +1,10 @@
 import { z } from 'zod';
 
 /**
- * Prova de vida da selfie do cadastro (detecção de rosto no aparelho, Google ML Kit).
+ * Prova de vida da selfie do cadastro (detecção de rosto no próprio celular: MediaPipe no
+ * navegador do webapp; selfies antigas vieram do app com Google ML Kit).
  *
- * O app pede desafios sorteados (piscar, sorrir, virar o rosto) e só tira a selfie final com o
+ * O webapp pede desafios sorteados (piscar, sorrir, virar o rosto) e só tira a selfie final com o
  * rosto de frente depois de todos cumpridos. Uma foto impressa ou exibida em outra tela não pisca
  * nem muda de expressão sob comando, então não passa. Regras puras: o app as aplica a cada quadro
  * e a API confere o resumo enviado (`provaVidaSchema`).
@@ -102,7 +103,8 @@ export function sortearDesafios(n = 2, rng: () => number = Math.random): Desafio
 
 /** Resumo enviado com a selfie; a API recusa selfie sem prova de vida válida. */
 export const provaVidaSchema = z.object({
-  versao: z.literal('mlkit-1'),
+  /** `web-1` = webapp (MediaPipe); `mlkit-1` = app Android/iOS antigo. */
+  versao: z.enum(['web-1', 'mlkit-1']),
   desafios: z.array(z.enum(DESAFIOS_VIDA)).min(2).refine((d) => new Set(d).size === d.length, 'Desafios repetidos'),
   quadrosAnalisados: z.number().int().min(3).max(2000),
   duracaoMs: z.number().int().min(1500, 'Prova de vida rápida demais').max(300_000),

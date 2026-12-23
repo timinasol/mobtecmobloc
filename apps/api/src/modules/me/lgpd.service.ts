@@ -40,13 +40,14 @@ export class LgpdService {
     await db.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: userId, tenantId },
-        data: { nome: 'Titular anonimizado', email: `${anon}@anonimizado.local`, cpf: null, telefone: null, expoPushToken: null, ativo: false, deletedAt: new Date(), senhaHash: '!' },
+        data: { nome: 'Titular anonimizado', email: `${anon}@anonimizado.local`, cpf: null, telefone: null, ativo: false, deletedAt: new Date(), senhaHash: '!' },
       });
       await tx.clienteProfile.updateMany({
         where: { userId, tenantId },
         data: { dataNascimento: null, cep: null, logradouro: null, numero: null, complemento: null, bairro: null, cidade: null, uf: null, cnhNumero: null, cnhValidade: null, anonimizadoEm: new Date() },
       });
       await tx.documento.updateMany({ where: { userId, tenantId }, data: { deletedAt: new Date() } });
+      await tx.inscricaoPush.deleteMany({ where: { userId, tenantId } });
       await tx.cartaoSalvo.updateMany({ where: { userId, tenantId }, data: { deletedAt: new Date() } });
       await tx.mensagemChat.updateMany({ where: { clienteId: userId, tenantId, deAtendente: false }, data: { texto: '[mensagem removida — LGPD]', anexoKey: null } });
       await registrarAuditoria(tx, audit, { acao: 'LGPD_ANONIMIZACAO', entidade: 'User', entidadeId: userId });

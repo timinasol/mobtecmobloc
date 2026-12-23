@@ -4,8 +4,12 @@ import { contagemRegressiva, lerQrCheckin, percentualRestante, textoQrCheckin } 
 const TOKEN = 'aB3dE5fG7hJ9kL1mN3pQ5r';
 
 describe('QR do check-in', () => {
-  it('lê o link do app, um link https e o token puro', () => {
-    expect(lerQrCheckin(textoQrCheckin(TOKEN))).toBe(TOKEN);
+  it('grava o link do webapp no QR', () => {
+    expect(textoQrCheckin(TOKEN, 'https://painelmobloc.mobtec.com.br/')).toBe(`https://painelmobloc.mobtec.com.br/app/checkin/${TOKEN}`);
+  });
+  it('lê o link do webapp, o link antigo do app e o token puro', () => {
+    expect(lerQrCheckin(textoQrCheckin(TOKEN, 'https://painelmobloc.mobtec.com.br'))).toBe(TOKEN);
+    expect(lerQrCheckin(`mobloc://checkin/${TOKEN}`)).toBe(TOKEN);
     expect(lerQrCheckin(`https://painelmobloc.mobtec.com.br/checkin/${TOKEN}`)).toBe(TOKEN);
     expect(lerQrCheckin(`  ${TOKEN}\n`)).toBe(TOKEN);
   });
